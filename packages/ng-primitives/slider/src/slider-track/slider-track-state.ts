@@ -39,7 +39,9 @@ export const [
 
     const rect = element.nativeElement.getBoundingClientRect();
     const isHorizontal = slider().orientation() === 'horizontal';
-    const position = isHorizontal ? event.clientX - rect.left : event.clientY - rect.top;
+    const isRTL = getComputedStyle(element.nativeElement).direction === 'rtl';
+    const offsetX = isRTL ? rect.right - event.clientX : event.clientX - rect.left;
+    const position = isHorizontal ? offsetX : event.clientY - rect.top;
     const size = isHorizontal ? rect.width : rect.height;
     const rawPercentage = size === 0 ? 0 : position / size;
     // Invert percentage for vertical sliders so bottom = min, top = max

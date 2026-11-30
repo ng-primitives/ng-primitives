@@ -579,6 +579,50 @@ describe('NgpSlider', () => {
     expect(valueChange).toHaveBeenCalledWith(70);
   });
 
+  it('should respect step value when setting value via pointer in RTL', async () => {
+    const valueChange = vi.fn();
+    const { getByTestId, fixture } = await render(
+      createTemplate(
+        `dir="rtl" [ngpSliderValue]="value" [ngpSliderMin]="0" [ngpSliderMax]="100" [ngpSliderStep]="10"`,
+      ),
+      {
+        imports: [NgpSlider, NgpSliderTrack, NgpSliderRange, NgpSliderThumb],
+        componentProperties: { value: 50, valueChange },
+      },
+    );
+
+    const track = getByTestId('track');
+
+    // Mock getBoundingClientRect to return realistic dimensions
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 100,
+      bottom: 20,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 0,
+
+      toJSON: () => ({}),
+    });
+
+    // Wait for change detection to complete
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    // Create and dispatch a MouseEvent at 73% from the left, which is 27% from the right edge (min side in RTL, should snap to 30)
+    const pointerEvent = new MouseEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 73,
+      clientY: 10,
+    });
+    track.dispatchEvent(pointerEvent);
+
+    expect(valueChange).toHaveBeenCalledWith(30);
+  });
+
   describe('controlled mode (no round-trip)', () => {
     it('should emit valueChange but not update the DOM when the parent does not update the binding', async () => {
       const valueChange = vi.fn();
