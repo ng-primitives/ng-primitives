@@ -143,9 +143,11 @@ export const [
         return;
       }
 
+      const isRTL = getComputedStyle(elementRef.nativeElement).direction === 'rtl';
+      const offsetX = isRTL ? rect.right - event.clientX : event.clientX - rect.left;
       const percentage =
         slider().orientation() === 'horizontal'
-          ? (event.clientX - rect.left) / rect.width
+          ? offsetX / rect.width
           : 1 - (event.clientY - rect.top) / rect.height;
 
       const value =

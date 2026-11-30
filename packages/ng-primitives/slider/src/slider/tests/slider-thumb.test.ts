@@ -340,4 +340,80 @@ describe('NgpSliderThumb', () => {
 
     expect(focusViaSpy).not.toHaveBeenCalled();
   });
+
+  it('should set the value from the left edge of the track when dragging in LTR', async () => {
+    const valueChange = vi.fn();
+
+    const { getByTestId, fixture } = await render(
+      createTemplate(`(ngpSliderValueChange)="valueChange($event)"`),
+      {
+        imports: [NgpSlider, NgpSliderTrack, NgpSliderRange, NgpSliderThumb],
+        componentProperties: { value: 50, valueChange, onDragStart: vi.fn(), onDragEnd: vi.fn() },
+      },
+    );
+
+    const thumb = getByTestId('thumb');
+    const track = getByTestId('track');
+
+    // Mock track dimensions
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 100,
+      bottom: 20,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    // Drag to 75% from the left edge
+    fireEvent.pointerDown(thumb);
+    fireEvent.pointerMove(document, { clientX: 75, clientY: 10 });
+    fireEvent.pointerUp(document);
+
+    expect(valueChange).toHaveBeenCalledWith(75);
+  });
+
+  it('should set the value from the right edge of the track when dragging in RTL', async () => {
+    const valueChange = vi.fn();
+
+    const { getByTestId, fixture } = await render(
+      createTemplate(`dir="rtl" (ngpSliderValueChange)="valueChange($event)"`),
+      {
+        imports: [NgpSlider, NgpSliderTrack, NgpSliderRange, NgpSliderThumb],
+        componentProperties: { value: 50, valueChange, onDragStart: vi.fn(), onDragEnd: vi.fn() },
+      },
+    );
+
+    const thumb = getByTestId('thumb');
+    const track = getByTestId('track');
+
+    // Mock track dimensions
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 100,
+      bottom: 20,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    // Drag to 75% from the left edge, which is 25% from the right edge (min side in RTL)
+    fireEvent.pointerDown(thumb);
+    fireEvent.pointerMove(document, { clientX: 75, clientY: 10 });
+    fireEvent.pointerUp(document);
+
+    expect(valueChange).toHaveBeenCalledWith(25);
+  });
 });
