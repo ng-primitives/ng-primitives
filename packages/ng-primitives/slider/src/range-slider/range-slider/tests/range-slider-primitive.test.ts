@@ -852,6 +852,64 @@ describe('NgpRangeSlider', () => {
 
       expect(component.high()).toBe(70);
     });
+
+    it('should respect step value when setting low value via pointer in RTL', async () => {
+      const { fixture } = await render(TestComponent);
+      const component = fixture.componentInstance;
+
+      // apply RTL to the slider so getComputedStyle().direction resolves to 'rtl'
+      screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+
+      component.low.set(20);
+      component.high.set(80);
+      component.step.set(10);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const track = screen.getByTestId('slider-track');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(horizontalRect);
+
+      // Click at 67% from the left, which is 33% from the right (closer to low thumb at 20%) - snaps to 30 with step=10
+      track.dispatchEvent(
+        new MouseEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 67,
+          clientY: 10,
+        }),
+      );
+
+      expect(component.low()).toBe(30);
+    });
+
+    it('should respect step value when setting high value via pointer in RTL', async () => {
+      const { fixture } = await render(TestComponent);
+      const component = fixture.componentInstance;
+
+      // apply RTL to the slider so getComputedStyle().direction resolves to 'rtl'
+      screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+
+      component.low.set(20);
+      component.high.set(80);
+      component.step.set(10);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const track = screen.getByTestId('slider-track');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(horizontalRect);
+
+      // Click at 27% from the left, which is 73% from the right (closer to high thumb at 80%) - snaps to 70 with step=10
+      track.dispatchEvent(
+        new MouseEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 27,
+          clientY: 10,
+        }),
+      );
+
+      expect(component.high()).toBe(70);
+    });
   });
 
   describe('range', () => {

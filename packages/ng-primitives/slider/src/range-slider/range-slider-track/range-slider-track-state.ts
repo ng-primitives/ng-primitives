@@ -41,12 +41,13 @@ export const [
     const isHorizontal = rangeSlider().orientation() === 'horizontal';
     const max = rangeSlider().max();
     const min = rangeSlider().min();
-    const position = isHorizontal ? event.clientX : event.clientY;
     const rect = element.nativeElement.getBoundingClientRect();
+    const isRTL = getComputedStyle(element.nativeElement).direction === 'rtl';
+    const offsetX = isRTL ? rect.right - event.clientX : event.clientX - rect.left;
+    const position = isHorizontal ? offsetX : event.clientY - rect.top;
 
-    const start = isHorizontal ? rect.left : rect.top;
     const size = isHorizontal ? rect.width : rect.height;
-    const rawPercentage = (position - start) / size;
+    const rawPercentage = position / size;
     // Invert percentage for vertical sliders so bottom = min, top = max
     const percentage = isHorizontal ? rawPercentage : 1 - rawPercentage;
 
