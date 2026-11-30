@@ -945,6 +945,73 @@ describe('NgpRangeSlider', () => {
         new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }),
       );
     });
+
+    it('should set the value from the left edge of the track when dragging in LTR', async () => {
+      const { fixture } = await render(TestComponent);
+      const component = fixture.componentInstance;
+
+      const lowThumb = screen.getByTestId('low-thumb');
+      const track = screen.getByTestId('slider-track');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(horizontalRect);
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      lowThumb.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1 }),
+      );
+
+      // Drag to 30% from the left edge
+      document.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          clientX: 30,
+          clientY: 10,
+        }),
+      );
+      expect(component.low()).toBe(30);
+
+      document.dispatchEvent(
+        new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }),
+      );
+    });
+
+    it('should set the value from the right edge of the track when dragging in RTL', async () => {
+      const { fixture } = await render(TestComponent);
+      const component = fixture.componentInstance;
+
+      // apply RTL to the slider so getComputedStyle().direction resolves to 'rtl'
+      screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+
+      const lowThumb = screen.getByTestId('low-thumb');
+      const track = screen.getByTestId('slider-track');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(horizontalRect);
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      lowThumb.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1 }),
+      );
+
+      // Drag to 70% from the left edge, which is 30% from the right edge (min side in RTL)
+      document.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          clientX: 70,
+          clientY: 10,
+        }),
+      );
+      expect(component.low()).toBe(30);
+
+      document.dispatchEvent(
+        new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }),
+      );
+    });
   });
 
   describe('thumb drag events', () => {
