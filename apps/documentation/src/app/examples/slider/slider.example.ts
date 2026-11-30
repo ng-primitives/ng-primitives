@@ -53,6 +53,10 @@ import { NgpSlider, NgpSliderRange, NgpSliderThumb, NgpSliderTrack } from 'ng-pr
       transform: translateX(-50%);
     }
 
+    [ngpSliderThumb]:dir(rtl) {
+      transform: translateX(50%);
+    }
+
     [ngpSliderThumb][data-focus-visible] {
       outline: 2px solid var(--ngp-focus-ring);
       outline-offset: 2px;

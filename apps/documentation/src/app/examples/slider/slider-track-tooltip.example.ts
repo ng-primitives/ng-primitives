@@ -65,6 +65,10 @@ import { NgpTooltip, NgpTooltipTrigger } from 'ng-primitives/tooltip';
       transform: translateX(-50%);
     }
 
+    [ngpSliderThumb]:dir(rtl) {
+      transform: translateX(50%);
+    }
+
     [ngpSliderThumb][data-focus-visible] {
       outline: 2px solid var(--ngp-focus-ring);
       outline-offset: 0;
@@ -174,7 +178,9 @@ export default class SliderTrackTooltipExample {
     const rect = trackElement.getBoundingClientRect();
 
     // Calculate percentage position along the track
-    const percentage = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const isRTL = getComputedStyle(trackElement).direction === 'rtl';
+    const offsetX = isRTL ? rect.right - event.clientX : event.clientX - rect.left;
+    const percentage = Math.max(0, Math.min(1, offsetX / rect.width));
 
     // Calculate the preview value
     const previewValue = Math.round(this.min + percentage * (this.max - this.min));

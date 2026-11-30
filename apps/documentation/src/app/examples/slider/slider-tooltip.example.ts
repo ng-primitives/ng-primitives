@@ -65,6 +65,10 @@ import { NgpTooltip, NgpTooltipTrigger } from 'ng-primitives/tooltip';
       transform: translateX(-50%);
     }
 
+    [ngpSliderThumb]:dir(rtl) {
+      transform: translateX(50%);
+    }
+
     [ngpSliderThumb][data-focus-visible] {
       outline: 2px solid var(--ngp-focus-ring);
       outline-offset: 0;

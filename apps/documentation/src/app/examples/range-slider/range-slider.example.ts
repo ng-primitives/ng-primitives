@@ -59,6 +59,10 @@ import {
       z-index: 1;
     }
 
+    [ngpRangeSliderThumb]:dir(rtl) {
+      transform: translateX(50%);
+    }
+
     [ngpRangeSliderThumb][data-focus-visible] {
       outline: 2px solid var(--ngp-focus-ring);
       outline-offset: 2px;
