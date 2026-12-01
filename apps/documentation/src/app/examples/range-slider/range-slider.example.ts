@@ -55,12 +55,8 @@ import {
       background-color: white;
       box-shadow: var(--ngp-button-shadow);
       outline: none;
-      transform: translateX(-50%);
+      margin-inline-start: -10px;
       z-index: 1;
-    }
-
-    [ngpRangeSliderThumb]:dir(rtl) {
-      transform: translateX(50%);
     }
 
     [ngpRangeSliderThumb][data-focus-visible] {
