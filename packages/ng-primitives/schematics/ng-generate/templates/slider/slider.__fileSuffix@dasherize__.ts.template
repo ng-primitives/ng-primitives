@@ -72,8 +72,9 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
       transform: translateX(-50%);
     }
 
-    [ngpSliderThumb]:dir(rtl) {
-      transform: translateX(50%);
+    [ngpSliderThumb][data-orientation='horizontal'] {
+      transform: none;
+      margin-inline-start: -10px;
     }
 
     [ngpSliderThumb][data-focus-visible] {
