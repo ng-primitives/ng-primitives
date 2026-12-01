@@ -1070,6 +1070,67 @@ describe('NgpRangeSlider', () => {
         new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }),
       );
     });
+
+    describe('thumb direction differs from track direction', () => {
+      const offsetRect = {
+        ...horizontalRect,
+        left: 20,
+        right: 120,
+        x: 20,
+      } as DOMRect;
+
+      // renders a range slider where the slider (and therefore its track) are RTL, but the thumbs are LTR
+      async function renderMixedDirections() {
+        const view = await render(TestComponent);
+        screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+        screen.getByTestId('low-thumb').setAttribute('dir', 'ltr');
+        screen.getByTestId('high-thumb').setAttribute('dir', 'ltr');
+        vi.spyOn(screen.getByTestId('slider-track'), 'getBoundingClientRect').mockReturnValue(
+          offsetRect,
+        );
+        view.fixture.detectChanges();
+        await view.fixture.whenStable();
+        return view.fixture.componentInstance;
+      }
+
+      it('should map a track click using the direction of the thumb', async () => {
+        const component = await renderMixedDirections();
+
+        screen
+          .getByTestId('slider-track')
+          .dispatchEvent(
+            new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 95 }),
+          );
+
+        // LTR thumb: x=95 on a track from 20 to 120 is 75%
+        expect(component.high()).toBe(75);
+      });
+
+      it('should map a thumb drag using the direction of the thumb', async () => {
+        const component = await renderMixedDirections();
+
+        screen
+          .getByTestId('high-thumb')
+          .dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1 }),
+          );
+        document.dispatchEvent(
+          new PointerEvent('pointermove', {
+            bubbles: true,
+            cancelable: true,
+            pointerId: 1,
+            clientX: 95,
+            clientY: 10,
+          }),
+        );
+        document.dispatchEvent(
+          new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }),
+        );
+
+        // LTR thumb: x=95 on a track from 20 to 120 is 75%
+        expect(component.high()).toBe(75);
+      });
+    });
   });
 
   describe('thumb drag events', () => {

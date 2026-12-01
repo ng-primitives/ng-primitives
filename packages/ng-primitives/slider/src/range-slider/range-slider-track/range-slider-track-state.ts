@@ -42,7 +42,11 @@ export const [
     const max = rangeSlider().max();
     const min = rangeSlider().min();
     const rect = element.nativeElement.getBoundingClientRect();
-    const isRTL = isHorizontal && getComputedStyle(element.nativeElement).direction === 'rtl';
+    // use the direction of the thumb as it may differ from the track direction
+    const direction = getComputedStyle(
+      (rangeSlider().thumbs()[0] ?? element).nativeElement,
+    ).direction;
+    const isRTL = isHorizontal && direction === 'rtl';
     const offsetX = isRTL ? rect.right - event.clientX : event.clientX - rect.left;
     const position = isHorizontal ? offsetX : event.clientY - rect.top;
 

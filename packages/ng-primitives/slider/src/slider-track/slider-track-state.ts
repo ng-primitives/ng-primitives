@@ -39,7 +39,9 @@ export const [
 
     const rect = element.nativeElement.getBoundingClientRect();
     const isHorizontal = slider().orientation() === 'horizontal';
-    const isRTL = isHorizontal && getComputedStyle(element.nativeElement).direction === 'rtl';
+    // use the direction of the thumb as it may differ from the track direction
+    const direction = getComputedStyle((slider().thumb() ?? element).nativeElement).direction;
+    const isRTL = isHorizontal && direction === 'rtl';
     const offsetX = isRTL ? rect.right - event.clientX : event.clientX - rect.left;
     const position = isHorizontal ? offsetX : event.clientY - rect.top;
     const size = isHorizontal ? rect.width : rect.height;

@@ -416,4 +416,65 @@ describe('NgpSliderThumb', () => {
 
     expect(valueChange).toHaveBeenCalledWith(25);
   });
+
+  describe('thumb direction differs from the track direction', () => {
+    // renders a range slider where the slider (and therefore its track) are RTL, but the thumbs are LTR
+    async function renderMixedDirections() {
+      const valueChange = vi.fn();
+
+      const { getByTestId, fixture } = await render(
+        createTemplate(`dir="rtl" (ngpSliderValueChange)="valueChange($event)"`),
+        {
+          imports: [NgpSlider, NgpSliderTrack, NgpSliderRange, NgpSliderThumb],
+          componentProperties: {
+            value: 50,
+            valueChange,
+            onDragStart: vi.fn(),
+            onDragEnd: vi.fn(),
+          },
+        },
+      );
+
+      const thumb = getByTestId('thumb');
+      const track = getByTestId('track');
+      thumb.setAttribute('dir', 'ltr');
+
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
+        left: 20,
+        top: 0,
+        right: 120,
+        bottom: 20,
+        width: 100,
+        height: 20,
+        x: 20,
+        y: 0,
+        toJSON: () => ({}),
+      });
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      return { thumb, track, valueChange };
+    }
+
+    it('should map a track click using the direction of the thumb', async () => {
+      const { track, valueChange } = await renderMixedDirections();
+
+      fireEvent.pointerDown(track, { clientX: 95, clientY: 10 });
+
+      // LTR thumb: x=95 on a track from 20 to 120 is 75%
+      expect(valueChange).toHaveBeenCalledWith(75);
+    });
+
+    it('should map a thumb drag using the direction of the thumb', async () => {
+      const { thumb, valueChange } = await renderMixedDirections();
+
+      fireEvent.pointerDown(thumb);
+      fireEvent.pointerMove(document, { clientX: 95, clientY: 10 });
+      fireEvent.pointerUp(document);
+
+      // LTR thumb: x=95 on a track from 20 to 120 is 75%
+      expect(valueChange).toHaveBeenCalledWith(75);
+    });
+  });
 });
