@@ -1,7 +1,7 @@
 import { Signal, WritableSignal } from '@angular/core';
 import { NgpOrientation } from 'ng-primitives/common';
 import { injectElementRef } from 'ng-primitives/internal';
-import { ngpRovingFocusGroup } from 'ng-primitives/roving-focus';
+import { injectRovingFocusGroupState, ngpRovingFocusGroup } from 'ng-primitives/roving-focus';
 import {
   attrBinding,
   controlled,
@@ -82,6 +82,12 @@ export interface NgpToggleGroupState<T = string> {
    * Set the orientation of the toggle group.
    */
   setOrientation(newOrientation: NgpOrientation): void;
+
+  /**
+   * Whether the selected item should claim the roving tab stop.
+   * @internal
+   */
+  selectedItemClaimsTabStop(): boolean;
 }
 
 /**
@@ -165,7 +171,12 @@ export const [
     // `orientation` signals directly. This keeps keyboard navigation in sync
     // with programmatic/form-driven changes (e.g. `setDisabled`, `setOrientation`)
     // without needing to re-push each value across a directive boundary.
-    ngpRovingFocusGroup({ orientation, disabled, wrap });
+    const parentRovingFocusGroup = injectRovingFocusGroupState({ optional: true, skipSelf: true });
+    const rovingFocusGroup = ngpRovingFocusGroup({ orientation, disabled, wrap });
+
+    // A group nested in another roving focus group (a toolbar's) joins it rather than owning one,
+    // so the tab stop belongs to that outer group.
+    const ownsRovingFocusGroup = rovingFocusGroup !== parentRovingFocusGroup();
 
     // Host bindings
     attrBinding(element, 'role', 'group');
@@ -239,6 +250,22 @@ export const [
       orientation.set(newOrientation);
     }
 
+    /**
+     * In a single-select group the items are radios, so the selected one holds the tab stop and
+     * Tab enters the group on it. A multiple-select group is a set of toggle buttons, which the
+     * toolbar pattern enters on the first control instead. While focus is inside the group the
+     * focused item keeps the tab stop, so a value set from outside does not pull it away.
+     * @internal
+     */
+    function selectedItemClaimsTabStop(): boolean {
+      if (type() !== 'single' || !ownsRovingFocusGroup) {
+        return false;
+      }
+
+      const host = element.nativeElement;
+      return !host.contains(host.ownerDocument.activeElement);
+    }
+
     return {
       select,
       deselect,
@@ -252,6 +279,7 @@ export const [
       setDefaultValue: defaultValue.set,
       setDisabled,
       setOrientation,
+      selectedItemClaimsTabStop,
       valueChange,
     } satisfies NgpToggleGroupState<T>;
   },
