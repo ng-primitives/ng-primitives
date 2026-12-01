@@ -179,7 +179,11 @@ export const [
       const isHorizontal = rangeSlider().orientation() === 'horizontal';
       let percentage: number;
       if (isHorizontal) {
-        const isRTL = getComputedStyle(element.nativeElement).direction === 'rtl';
+        // use the same direction source as the track so clicks and drags map identically
+        const direction = getComputedStyle(
+          (rangeSlider().thumbs()[0] ?? element).nativeElement,
+        ).direction;
+        const isRTL = direction === 'rtl';
         const offsetX = isRTL ? rect.right - event.clientX : event.clientX - rect.left;
         percentage = (offsetX / rect.width) * 100;
       } else {

@@ -1079,12 +1079,11 @@ describe('NgpRangeSlider', () => {
         x: 20,
       } as DOMRect;
 
-      // renders a range slider where the slider (and therefore its track) are RTL, but the thumbs are LTR
+      // renders an RTL range slider where only the first (low) thumb is LTR
       async function renderMixedDirections() {
         const view = await render(TestComponent);
         screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
         screen.getByTestId('low-thumb').setAttribute('dir', 'ltr');
-        screen.getByTestId('high-thumb').setAttribute('dir', 'ltr');
         vi.spyOn(screen.getByTestId('slider-track'), 'getBoundingClientRect').mockReturnValue(
           offsetRect,
         );
@@ -1093,7 +1092,7 @@ describe('NgpRangeSlider', () => {
         return view.fixture.componentInstance;
       }
 
-      it('should map a track click using the direction of the thumb', async () => {
+      it('should map a track click using the direction of the first thumb', async () => {
         const component = await renderMixedDirections();
 
         screen
@@ -1106,7 +1105,7 @@ describe('NgpRangeSlider', () => {
         expect(component.high()).toBe(75);
       });
 
-      it('should map a thumb drag using the direction of the thumb', async () => {
+      it('should map a thumb drag using the direction of the first thumb, not the dragged thumb', async () => {
         const component = await renderMixedDirections();
 
         screen
@@ -1127,7 +1126,7 @@ describe('NgpRangeSlider', () => {
           new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }),
         );
 
-        // LTR thumb: x=95 on a track from 20 to 120 is 75%
+        // first thumb is LTR: x=95 on a track from 20 to 120 is 75%, even though the dragged thumb is RTL
         expect(component.high()).toBe(75);
       });
     });
