@@ -39,7 +39,7 @@ export const [
 
     const rect = element.nativeElement.getBoundingClientRect();
     const isHorizontal = slider().orientation() === 'horizontal';
-    const isRTL = getComputedStyle(element.nativeElement).direction === 'rtl';
+    const isRTL = isHorizontal && getComputedStyle(element.nativeElement).direction === 'rtl';
     const offsetX = isRTL ? rect.right - event.clientX : event.clientX - rect.left;
     const position = isHorizontal ? offsetX : event.clientY - rect.top;
     const size = isHorizontal ? rect.width : rect.height;

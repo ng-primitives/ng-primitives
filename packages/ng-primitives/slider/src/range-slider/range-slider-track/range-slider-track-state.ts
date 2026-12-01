@@ -42,7 +42,7 @@ export const [
     const max = rangeSlider().max();
     const min = rangeSlider().min();
     const rect = element.nativeElement.getBoundingClientRect();
-    const isRTL = getComputedStyle(element.nativeElement).direction === 'rtl';
+    const isRTL = isHorizontal && getComputedStyle(element.nativeElement).direction === 'rtl';
     const offsetX = isRTL ? rect.right - event.clientX : event.clientX - rect.left;
     const position = isHorizontal ? offsetX : event.clientY - rect.top;
 
