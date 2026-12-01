@@ -76,8 +76,9 @@ import { merge } from 'rxjs';
       transform: translateX(-50%);
     }
 
-    [ngpRangeSliderThumb]:dir(rtl) {
-      transform: translateX(50%);
+    [ngpRangeSliderThumb][data-orientation='horizontal'] {
+      transform: none;
+      margin-inline-start: -10px;
     }
 
     [ngpRangeSliderThumb][data-focus-visible] {
