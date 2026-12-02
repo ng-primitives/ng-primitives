@@ -136,9 +136,6 @@ export class NgpOverlayRegistry {
   /** Ordered list of visible overlay entries (oldest first, newest/topmost last) */
   private readonly entries: NgpOverlayEntry[] = [];
 
-  // Exiting content can still own focus, but it no longer participates in dismissal.
-  private readonly exiting = new Map<string, NgpOverlayEntry>();
-
   // A view being inserted or replaced can run hooks before it joins the dismiss stack.
   private readonly transitioningPanels = new Map<string, NgpPanelOwner>();
 
@@ -162,6 +159,12 @@ export class NgpOverlayRegistry {
    */
   private pressOutsideModal: boolean | null = null;
 
+  /**
+   * Overlays animating out after they deregistered, with their parent and the elements still on
+   * screen, so focus left in one still counts as inside the overlays it was opened from.
+   */
+  private readonly closing = new Map<string, NgpOverlayEntry>();
+
   /** Open order of each entry, parallel to `entries`, which stays sorted by it. */
   private readonly orders = new Map<string, number>();
 
@@ -181,7 +184,7 @@ export class NgpOverlayRegistry {
       return existing;
     }
 
-    this.endExit(entry.id);
+    this.closing.delete(entry.id);
     const entryOrder = order ?? this.nextOrder++;
     const index = this.entries.findIndex(e => this.orders.get(e.id)! > entryOrder);
     this.entries.splice(index === -1 ? this.entries.length : index, 0, entry);
@@ -199,9 +202,12 @@ export class NgpOverlayRegistry {
    * Remove an overlay from the registry.
    * Detaches document listeners if no entries remain.
    */
-  deregister(id: string): void {
+  deregister(id: string, closingElements?: () => HTMLElement[]): void {
     const index = this.entries.findIndex(e => e.id === id);
     if (index !== -1) {
+      if (closingElements) {
+        this.closing.set(id, { ...this.entries[index], getElements: closingElements });
+      }
       this.entries.splice(index, 1);
       this.orders.delete(id);
       this.pendingGuardIds.delete(id);
@@ -213,24 +219,67 @@ export class NgpOverlayRegistry {
     }
   }
 
-  /** @internal */
-  startExit(id: string, getElements: () => HTMLElement[]): void {
-    const entry = this.entries.find(e => e.id === id);
-    if (entry) {
-      this.exiting.set(id, { ...entry, getElements });
-    }
-  }
-
-  /** @internal */
-  endExit(id: string): void {
-    this.exiting.delete(id);
-  }
-
-  /** @internal */
+  /**
+   * Whether `element` is in a descendant of `id` that closes with it, open or still animating
+   * out.
+   * @internal
+   */
   containsDescendant(id: string, element: Element): boolean {
     return this.getCascadingDescendants(id, true).some(entry =>
       entry.getElements().some(root => root.contains(element)),
     );
+  }
+
+  /** Forget an overlay `deregister()` kept as closing, once its exit animation has ended. */
+  releaseClosing(id: string): void {
+    this.closing.delete(id);
+  }
+
+  /**
+   * Whether `element` is in an overlay that closes with `ancestorId`, open or still animating
+   * out. The overlay whose element sits innermost around it decides, so a closing child
+   * rendered inside an unrelated open overlay is still judged by its own parent chain.
+   */
+  isInDescendant(element: Element, ancestorId: string): boolean {
+    let open: { id: string; host: Element } | null = null;
+    // topmost first, as in `findContainingOverlay()`
+    for (let i = this.entries.length - 1; i >= 0 && !open; i--) {
+      const host = this.entries[i].getElements().find(el => el.contains(element));
+      if (host) {
+        open = { id: this.entries[i].id, host };
+      }
+    }
+
+    let closing: { id: string; host: Element } | null = null;
+    for (const [id, entry] of this.closing) {
+      const host = entry.getElements().find(el => el.contains(element));
+      if (host && (!closing || closing.host.contains(host))) {
+        closing = { id, host };
+      }
+    }
+
+    if (closing && (!open || open.host.contains(closing.host))) {
+      return this.cascadesTo(closing.id, ancestorId);
+    }
+    return open !== null && this.cascadesTo(open.id, ancestorId);
+  }
+
+  /** Whether `id` closes with `ancestorId`, walking parents through open and closing overlays. */
+  private cascadesTo(id: string, ancestorId: string): boolean {
+    const visited = new Set<string>();
+    for (let currentId: string | null = id; currentId && !visited.has(currentId); ) {
+      visited.add(currentId);
+      const entry: Pick<NgpOverlayEntry, 'parentId' | 'cascadeClose'> | undefined =
+        this.entries.find(e => e.id === currentId) ?? this.closing.get(currentId);
+      if (!entry || entry.cascadeClose === false) {
+        return false;
+      }
+      if (entry.parentId === ancestorId) {
+        return true;
+      }
+      currentId = entry.parentId;
+    }
+    return false;
   }
 
   /**
@@ -258,7 +307,7 @@ export class NgpOverlayRegistry {
    * out, leaving its own subtree open too.
    */
   private getCascadingDescendants(id: string, includeExiting = false): NgpOverlayEntry[] {
-    const entries = includeExiting ? [...this.entries, ...this.exiting.values()] : this.entries;
+    const entries = includeExiting ? [...this.entries, ...this.closing.values()] : this.entries;
     return this.collectDescendants(id, entry => entry.cascadeClose !== false, entries);
   }
 
@@ -339,7 +388,7 @@ export class NgpOverlayRegistry {
     return (
       [...this.transitioningPanels.values()].reverse().find(contains) ??
       this.findContainingEntry(element) ??
-      [...this.exiting.values()].find(contains) ??
+      [...this.closing.values()].find(contains) ??
       null
     );
   }
