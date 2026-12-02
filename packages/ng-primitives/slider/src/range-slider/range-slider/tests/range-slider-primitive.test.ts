@@ -951,6 +951,50 @@ describe('NgpRangeSlider', () => {
         document.dispatchEvent(pointer('pointerup', 50));
       });
 
+      it('should move the low thumb when pressing exactly on thumbs stacked at the maximum', async () => {
+        const { component, fixture, track } = await setup();
+        component.low.set(100);
+        component.high.set(100);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        track.dispatchEvent(pointer('pointerdown', 100));
+        document.dispatchEvent(pointer('pointermove', 70));
+        expect(component.low()).toBe(70);
+        expect(component.high()).toBe(100);
+
+        document.dispatchEvent(pointer('pointerup', 70));
+      });
+
+      it('should move the low thumb when pressing exactly between separated thumbs', async () => {
+        const { component, track } = await setup();
+
+        track.dispatchEvent(pointer('pointerdown', 50));
+        expect(component.low()).toBe(50);
+        expect(component.high()).toBe(80);
+
+        document.dispatchEvent(pointer('pointerup', 50));
+      });
+
+      it('should ignore presses from a non-primary mouse button', async () => {
+        const { component, track } = await setup();
+
+        track.dispatchEvent(
+          new PointerEvent('pointerdown', {
+            bubbles: true,
+            cancelable: true,
+            clientX: 10,
+            clientY: 10,
+            pointerId: 1,
+            button: 2,
+          }),
+        );
+        document.dispatchEvent(pointer('pointermove', 5));
+
+        expect(component.low()).toBe(20);
+        document.dispatchEvent(pointer('pointerup', 5));
+      });
+
       it('should move the low thumb when pressing below thumbs stacked at the maximum', async () => {
         const { component, fixture, track } = await setup();
         component.low.set(100);
@@ -1155,7 +1199,7 @@ describe('NgpRangeSlider', () => {
       document.dispatchEvent(pointer('pointerup', 30));
     });
 
-    it('should drag the pressed thumb when thumbs are stacked mid-track', async () => {
+    it('should drag the high thumb when stacked mid-track thumbs are dragged up', async () => {
       const { component, highThumb } = await setup(50, 50);
 
       highThumb.dispatchEvent(pointer('pointerdown', 50));
@@ -1166,9 +1210,51 @@ describe('NgpRangeSlider', () => {
 
       document.dispatchEvent(pointer('pointerup', 70));
     });
+
+    it('should drag the low thumb when stacked mid-track thumbs are dragged down', async () => {
+      const { component, lowThumb, highThumb } = await setup(50, 50);
+
+      highThumb.dispatchEvent(pointer('pointerdown', 50));
+      document.dispatchEvent(pointer('pointermove', 40));
+      expect(component.low()).toBe(40);
+      expect(component.high()).toBe(50);
+      expect(document.activeElement).toBe(lowThumb);
+
+      document.dispatchEvent(pointer('pointermove', 30));
+      expect(component.low()).toBe(30);
+      expect(component.high()).toBe(50);
+
+      document.dispatchEvent(pointer('pointerup', 30));
+    });
   });
 
   describe('thumb drag events', () => {
+    it('should hand the drag events to the low thumb when stacked mid-track thumbs are dragged down', async () => {
+      const { fixture } = await render(DragEventsTestComponent);
+      const component = fixture.componentInstance;
+      component.low.set(50);
+      component.high.set(50);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const highThumb = screen.getByTestId('high-thumb');
+      vi.spyOn(screen.getByTestId('slider-track'), 'getBoundingClientRect').mockReturnValue(
+        horizontalRect,
+      );
+      vi.spyOn(highThumb, 'getBoundingClientRect').mockReturnValue(thumbRectAt(50));
+      const move = (type: string, clientX: number) =>
+        new PointerEvent(type, { bubbles: true, cancelable: true, clientX, pointerId: 1 });
+
+      highThumb.dispatchEvent(move('pointerdown', 50));
+      document.dispatchEvent(move('pointermove', 40));
+      document.dispatchEvent(move('pointerup', 40));
+
+      expect(component.highDragStartCount).toBe(1);
+      expect(component.highDragEndCount).toBe(1);
+      expect(component.lowDragStartCount).toBe(1);
+      expect(component.lowDragEndCount).toBe(1);
+    });
+
     it('should emit drag events on the thumb that moves when stacked at the maximum', async () => {
       const { fixture } = await render(DragEventsTestComponent);
       const component = fixture.componentInstance;

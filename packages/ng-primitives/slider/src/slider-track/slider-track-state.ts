@@ -44,7 +44,8 @@ export const [
 
   // Pressing the track jumps the thumb to the pointer, then the thumb takes over the drag
   listener(element, 'pointerdown', (event: PointerEvent) => {
-    if (slider().disabled()) {
+    // only the primary button drags, so a right-click doesn't move the value
+    if (slider().disabled() || event.button !== 0) {
       return;
     }
 

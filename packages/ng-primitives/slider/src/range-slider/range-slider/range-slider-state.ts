@@ -268,11 +268,12 @@ export const [
       const value = min() + (max() - min()) * (percentage / 100);
       const distanceToLow = Math.abs(value - low());
       const distanceToHigh = Math.abs(value - high());
-      // stacked thumbs are equally close, so pick the one that can move towards the press
-      if (distanceToLow === distanceToHigh) {
-        return value < low() ? 'low' : 'high';
+      // stacked thumbs are equally close, so pick the one that can move towards the press;
+      // at max only low can move at all
+      if (low() === high()) {
+        return value < low() || low() === max() ? 'low' : 'high';
       }
-      return distanceToLow < distanceToHigh ? 'low' : 'high';
+      return distanceToLow <= distanceToHigh ? 'low' : 'high';
     }
 
     const startDragOnThumb = new Map<

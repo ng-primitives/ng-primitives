@@ -64,6 +64,7 @@ export const [
     let dragging = false;
     let activePointerId: number | null = null;
     let grabOffset = 0;
+    let stackedAtDragStart = false;
     let cleanupDocumentListeners: (() => void)[] = [];
 
     // Determine which thumb this is based on registration order
@@ -139,6 +140,7 @@ export const [
       dragging = true;
       activePointerId = event.pointerId;
       grabOffset = offset;
+      stackedAtDragStart = rangeSlider().low() === rangeSlider().high();
       onDragStart?.();
 
       // Clean up any existing listeners
@@ -164,10 +166,12 @@ export const [
     }
 
     function handlePointerEnd(event: PointerEvent): void {
-      if (event.pointerId !== activePointerId) {
-        return;
+      if (event.pointerId === activePointerId) {
+        stopDrag();
       }
+    }
 
+    function stopDrag(): void {
       dragging = false;
       activePointerId = null;
       onDragEnd?.();
@@ -210,12 +214,48 @@ export const [
       const clampedPercentage = Math.max(0, Math.min(100, percentage));
       const computedValue = min + rangeSize * (clampedPercentage / 100);
 
+      if (stackedAtDragStart && handOffStackedDrag(event, computedValue)) {
+        return;
+      }
+
       // Update the appropriate value based on thumb type
       if (thumb() === 'low') {
         rangeSlider().setLowValue(computedValue);
       } else {
         rangeSlider().setHighValue(computedValue);
       }
+    }
+
+    /**
+     * Stacked thumbs can only separate one way each, so the first real move decides which
+     * thumb follows: if it heads where this thumb cannot go, the other thumb takes over.
+     * Returns whether this move was handled.
+     */
+    function handOffStackedDrag(event: PointerEvent, computedValue: number): boolean {
+      const delta = computedValue - value();
+      // ignore jitter that would not change the stepped value
+      if (Math.abs(delta) < rangeSlider().step() / 2) {
+        return true;
+      }
+      stackedAtDragStart = false;
+
+      const movingDown = delta < 0;
+      if (movingDown !== (thumb() === 'high')) {
+        return false;
+      }
+
+      const other = thumb() === 'low' ? 'high' : 'low';
+      const offset = grabOffset;
+      stopDrag();
+      rangeSlider().focusThumb(other, event.pointerType === 'touch' ? 'touch' : 'mouse');
+      rangeSlider().startThumbDrag(other, event, offset);
+      // the other thumb's listeners attach mid-dispatch, so apply this move for it
+      if (other === 'low') {
+        rangeSlider().setLowValue(computedValue);
+      } else {
+        rangeSlider().setHighValue(computedValue);
+      }
+      return true;
     }
 
     function handleKeydown(event: KeyboardEvent): void {

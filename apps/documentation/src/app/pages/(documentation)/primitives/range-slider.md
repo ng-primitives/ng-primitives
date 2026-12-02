@@ -114,8 +114,8 @@ Each thumb can be focused and controlled independently:
 - <kbd>Home</kbd>: Set the value to the minimum.
 - <kbd>End</kbd>: Set the value to the maximum.
 
-### Mouse Interactions
+### Pointer Interactions
 
 - Pressing the track moves the closest thumb to that position, and holding and dragging continues to move it. The thumb's drag events fire as if the thumb itself was pressed.
 - Dragging a thumb updates its corresponding value while respecting the boundaries (low ≤ high). The thumb keeps the point you grabbed under the pointer rather than jumping to center on it.
-- When both thumbs share a value, pressing them drags whichever thumb can move in that direction.
+- When both thumbs share a value, dragging them moves whichever thumb can go in the drag direction.

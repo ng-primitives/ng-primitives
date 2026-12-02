@@ -670,6 +670,25 @@ describe('NgpSlider', () => {
       document.dispatchEvent(pointer('pointerup', 150));
     });
 
+    it('should ignore presses from a non-primary mouse button', async () => {
+      const { track, valueChange } = await setup();
+
+      track.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 30,
+          clientY: 10,
+          pointerId: 1,
+          button: 2,
+        }),
+      );
+      document.dispatchEvent(pointer('pointermove', 60));
+
+      expect(valueChange).not.toHaveBeenCalled();
+      document.dispatchEvent(pointer('pointerup', 60));
+    });
+
     it('should not drag when disabled', async () => {
       const { track, valueChange } = await setup('[ngpSliderDisabled]="true"');
 

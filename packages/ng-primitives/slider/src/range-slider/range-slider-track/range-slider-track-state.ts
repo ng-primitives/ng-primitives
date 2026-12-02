@@ -50,7 +50,8 @@ export const [
 
   // Pressing the track jumps the nearest thumb to the pointer, then that thumb takes over the drag
   function handlePointerDown(event: PointerEvent): void {
-    if (rangeSlider().disabled()) {
+    // only the primary button drags, so a right-click doesn't move the value
+    if (rangeSlider().disabled() || event.button !== 0) {
       return;
     }
 
