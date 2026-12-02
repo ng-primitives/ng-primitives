@@ -706,19 +706,16 @@ describe('NgpComboboxList', () => {
   });
 
   describe('a mouse press in a dropdown without a list', () => {
-    it('should keep its default and close the dropdown when it blurs the input to nothing', async () => {
+    it('should keep focus on the input when a button in the dropdown is pressed', async () => {
       await render(ComboboxListComponent, {
         componentProperties: { withList: signal(false) },
       });
       const input = await openDropdown();
 
       const notPrevented = fireEvent.mouseDown(screen.getByRole('button', { name: 'Apply' }));
-      input.blur();
 
-      expect(notPrevented).toBe(true);
-      await waitFor(() => {
-        expect(input).toHaveAttribute('aria-expanded', 'false');
-      });
+      expect(notPrevented).toBe(false);
+      expect(input).toHaveAttribute('aria-expanded', 'true');
     });
   });
 

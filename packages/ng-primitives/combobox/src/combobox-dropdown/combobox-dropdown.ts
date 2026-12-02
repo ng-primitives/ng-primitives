@@ -1,5 +1,5 @@
 import { computed, Directive, input } from '@angular/core';
-import { injectElementRef, observeResize } from 'ng-primitives/internal';
+import { injectElementRef, observeResize, preventFocusLossOnPress } from 'ng-primitives/internal';
 import { provideControlContainerIsolation } from 'ng-primitives/portal';
 import { uniqueId } from 'ng-primitives/utils';
 import { injectComboboxState } from '../combobox/combobox-state';
@@ -64,11 +64,13 @@ export class NgpComboboxDropdown {
   }
 
   /**
-   * With a list, the dropdown holds content beside the options, and a press that moved focus onto
-   * it, or to nothing, would take the keys from the combobox. The press still clicks.
+   * The combobox closes the dropdown when it loses focus, so a press keeps focus unless it lands on
+   * a field. With a list, the dropdown also holds custom controls, and `takesFocusOnPress` decides.
    */
   protected keepFocusOnPress(event: MouseEvent): void {
-    if (this.state().list() && !takesFocusOnPress(event)) {
+    if (!this.state().list()) {
+      preventFocusLossOnPress(event);
+    } else if (!takesFocusOnPress(event)) {
       event.preventDefault();
     }
   }
