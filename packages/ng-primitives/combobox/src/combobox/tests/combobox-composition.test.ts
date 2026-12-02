@@ -188,6 +188,17 @@ describe('NgpComboboxOption disabled', () => {
     expect(screen.getByTestId('root')).toHaveAttribute('data-open');
   });
 
+  it('exposes the disabled state of an option as aria-disabled', async () => {
+    const { fixture } = await render(ComposedHost);
+    fixture.componentInstance.disabledId.set(2);
+    fixture.detectChanges();
+
+    await userEvent.click(screen.getByTestId('button'));
+
+    expect(option('Two')).toHaveAttribute('aria-disabled', 'true');
+    expect(option('One')).toHaveAttribute('aria-disabled', 'false');
+  });
+
   it('skips disabled options during keyboard navigation', async () => {
     const { fixture } = await render(ComposedHost);
     fixture.componentInstance.disabledId.set(2);

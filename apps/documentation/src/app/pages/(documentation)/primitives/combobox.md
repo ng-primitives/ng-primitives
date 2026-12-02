@@ -359,6 +359,8 @@ Adheres to the [WAI-ARIA](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) gu
 
 When an `ngpComboboxList` is used, it takes `role="listbox"` and `aria-multiselectable`, and while the dropdown is open the `aria-controls` of the input and of the button point at it. The dropdown takes no role, since focus stays on the input, or on the combobox itself when it has no input, and the list is the popup being controlled. Naming is left to the consumer, so add an `aria-label` (or `aria-labelledby`) to the list.
 
+A disabled option exposes `aria-disabled`.
+
 ### Keyboard Interactions
 
 The combobox supports comprehensive keyboard navigation whether or not an input field is present:

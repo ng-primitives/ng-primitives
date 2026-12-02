@@ -25,6 +25,7 @@ type T = any;
     '[id]': 'id()',
     '[attr.tabindex]': '-1',
     '[attr.aria-selected]': 'selected() ? "true" : undefined',
+    '[attr.aria-disabled]': 'disabled()',
     '[attr.data-selected]': 'selected() ? "" : undefined',
     '[attr.data-active]': 'active() ? "" : undefined',
     '[attr.data-disabled]': 'disabled() ? "" : undefined',
