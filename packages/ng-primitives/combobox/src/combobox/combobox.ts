@@ -707,7 +707,7 @@ export class NgpCombobox {
    * @internal
    */
   unregisterDropdown(dropdown: NgpComboboxDropdown): void {
-    // a dropdown registered since has replaced this one, and stays
+    // a newer dropdown may have replaced this one; keep it
     this.dropdown.update(registered => (registered === dropdown ? undefined : registered));
   }
 

@@ -287,7 +287,7 @@ describe('NgpCombobox', () => {
       });
     });
 
-    it('should remove aria-controls from the button once the dropdown is removed', async () => {
+    it('should remove aria-controls from the button when the dropdown closes', async () => {
       await render(TestComponent);
       const button = screen.getByTestId('combobox-button');
       await userEvent.click(button);
