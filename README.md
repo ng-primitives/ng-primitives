@@ -117,6 +117,9 @@ We welcome contributions from the community. Please refer to our [contributing g
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/anton-lebodkin"><img src="https://avatars.githubusercontent.com/u/48487334?v=4&size=100" width="100px" height="100px" alt="anton-lebodkin"/><br /><sub><b>anton-lebodkin</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=anton-lebodkin" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://ajitpanigrahi.com"><img src="https://avatars.githubusercontent.com/u/19947758?v=4&size=100" width="100px" height="100px" alt="Ajit Panigrahi"/><br /><sub><b>Ajit Panigrahi</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=ajitzero" title="Code">💻</a> <a href="https://github.com/ng-primitives/ng-primitives/commits?author=ajitzero" title="Documentation">📖</a></td>
     </tr>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://awdr74100.github.io/"><img src="https://avatars.githubusercontent.com/u/47501692?v=4&size=100" width="100px" height="100px" alt="Roya"/><br /><sub><b>Roya</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=awdr74100" title="Code">💻</a></td>
+    </tr>
   </tbody>
 </table>
 
