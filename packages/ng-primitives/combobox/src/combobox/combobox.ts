@@ -324,8 +324,15 @@ export class NgpCombobox {
       await Promise.resolve();
     }
 
+    // Without a portal nothing can open, so emit no openChange. Checked after the wait above,
+    // during which the portal can be removed.
+    const portal = this.portal();
+    if (!portal) {
+      return;
+    }
+
     this.openChange.emit(true);
-    await this.portal()?.show();
+    await portal.show();
 
     if (!this.open()) {
       return;

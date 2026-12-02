@@ -229,7 +229,7 @@ class TwoDropdownsComboboxComponent {
     NgpComboboxPortal,
   ],
   template: `
-    <div ngpCombobox data-testid="combobox">
+    <div (ngpComboboxOpenChange)="openChanges.push($event)" ngpCombobox data-testid="combobox">
       @if (withInput()) {
         <input ngpComboboxInput />
       }
@@ -247,6 +247,7 @@ class ConditionalPartsComboboxComponent {
   readonly withInput = signal(true);
   readonly withButton = signal(true);
   readonly withPortal = signal(true);
+  readonly openChanges: boolean[] = [];
 }
 
 /** Both inputs sit in a block, so they register in template order. */
@@ -419,6 +420,7 @@ describe('NgpCombobox', () => {
 
       expect(combobox.open()).toBe(false);
       expect(screen.queryByText('Options')).not.toBeInTheDocument();
+      expect(fixture.componentInstance.openChanges).toEqual([]);
     });
 
     it('should render the dropdown with role="listbox"', async () => {
