@@ -411,6 +411,9 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
   /** Portal currently being destroyed (for cancel support during exit animations) */
   private destroyingPortal: NgpPortal | null = null;
+  // Bumped by every close and cancelled close: a reopened overlay closes again on the same
+  // portal, so the portal alone cannot tell a stale close from the current one.
+  private closeRun = 0;
 
   /**
    * Portal kept alive (detached from the DOM but not destroyed) after a keepMounted hide,
@@ -875,6 +878,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     }
 
     this.destroyingPortal = null;
+    this.closeRun++;
+    this.registry.releaseClosing(this.id());
     portal.cancelDetach();
 
     // An immediate keepMounted detach has already pulled the live view out of the DOM.
@@ -1192,9 +1197,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       );
     }
 
-    const containingId =
-      element instanceof HTMLElement ? this.registry.findContainingOverlay(element) : null;
-    return containingId !== null && this.registry.closesWith(containingId, this.id());
+    return this.registry.isInDescendant(element, this.id());
   }
 
   /** Where the press that opens the overlay landed, if a press opens it. */
@@ -1506,12 +1509,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   }
 
   /** Remove the overlay from the registry, and lift its `inert` layer. */
-  private deregisterFromRegistry(portal?: NgpPortal): void {
-    const id = this.id();
-    if (portal) {
-      this.registry.startExit(id, () => portal.getElements());
-    }
-    this.registry.deregister(id);
+  private deregisterFromRegistry(closingElements?: () => HTMLElement[]): void {
+    this.registry.deregister(this.id(), closingElements);
 
     if (this.hidingLayer) {
       this.outsideHiding.remove(this.hidingLayer);
@@ -1655,42 +1654,53 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       },
     });
 
-    const options = { immediate, canEnter: () => this.portal() === portal };
-    if (canReuse) {
-      portal.reattach(container, options);
-    } else {
-      portal.attach(container, options);
-    }
-
-    if (this.instantTransition() && isCurrent()) {
-      for (const element of portal.getElements()) {
-        element.setAttribute('data-instant', '');
-      }
-    }
-
-    // Construction and change detection can synchronously close the overlay.
-    if (isCurrent()) {
-      portal.detectChanges();
-    }
-    if (!isCurrent()) {
-      if (attachment.close) {
-        attachment.close();
+    let outletElement: HTMLElement | null;
+    try {
+      const options = { immediate, canEnter: () => this.portal() === portal };
+      if (canReuse) {
+        portal.reattach(container, options);
       } else {
-        this.closing.next();
-        this.closePortal('program', { onlyIfInside: true });
+        portal.attach(container, options);
       }
-      return false;
-    }
 
-    // find a dedicated outlet element
-    // this is the element that has the `data-overlay` attribute
-    // if no such element exists, we use the first element in the portal
-    const outletElement = this.findOutletElement(portal);
+      if (this.instantTransition() && isCurrent()) {
+        for (const element of portal.getElements()) {
+          element.setAttribute('data-instant', '');
+        }
+      }
 
-    if (!outletElement) {
-      throw new Error(
-        'Overlay element is not available. The overlay content must render an element at its root; move any condition inside that element.',
-      );
+      // Construction and change detection can synchronously close the overlay.
+      if (isCurrent()) {
+        portal.detectChanges();
+      }
+      if (!isCurrent()) {
+        if (attachment.close) {
+          attachment.close();
+        } else {
+          this.closing.next();
+          this.closePortal('program', { onlyIfInside: true });
+        }
+        return false;
+      }
+
+      // find a dedicated outlet element
+      // this is the element that has the `data-overlay` attribute
+      // if no such element exists, we use the first element in the portal
+      outletElement = this.findOutletElement(portal);
+
+      if (!outletElement) {
+        throw new Error(
+          'Overlay element is not available. The overlay content must render an element at its root; move any condition inside that element.',
+        );
+      }
+    } catch (error) {
+      // Nothing else holds the view until it is published, so a failed mount would leave an
+      // orphaned panel in the DOM that a retry renders a second time.
+      if (this.portal() !== portal) {
+        void portal.detach({ immediate: true });
+        this.registeredOutletElement = null;
+      }
+      throw error;
     }
 
     this.portal.set(portal);
@@ -1923,14 +1933,15 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       return;
     }
 
-    // Keep the outgoing roots discoverable as an exiting panel while descendant close
-    // hooks run. Those hooks can request another opening from the outgoing DOM.
-    this.deregisterFromRegistry(portal);
+    // Deregister first, keeping the outgoing roots as a closing panel while descendant close
+    // hooks run: those hooks can request another opening from the outgoing DOM.
+    this.deregisterFromRegistry(() => portal.getElements());
     this.retirePanel();
 
     // Track the destroying portal so cancelDestruction() can restore it
     // if show() is called during the exit animation.
     this.destroyingPortal = portal;
+    const run = ++this.closeRun;
 
     this.disableScrollStrategy();
 
@@ -1957,13 +1968,14 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // view/component instance alive so attachPortal() can reuse it later.
     await portal.detach({ immediate, keepMounted: reusableContent !== null });
 
-    // Only complete destruction if it was not cancelled during exit animation.
+    // Only complete destruction if it was not cancelled, or superseded by a later close,
+    // during the exit animation.
     // finalPlacement and instantTransition are intentionally cleared here
     // (not before the await) so they remain valid if destruction is cancelled.
-    if (this.destroyingPortal === portal) {
-      this.registry.endExit(this.id());
+    if (run === this.closeRun) {
       const outletElement = this.registeredOutletElement;
       this.destroyingPortal = null;
+      this.registry.releaseClosing(this.id());
       this.registeredOutletElement = null;
 
       if (reusableContent) {
