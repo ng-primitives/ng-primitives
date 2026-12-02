@@ -1,17 +1,19 @@
-import { Directive, input } from '@angular/core';
+import { computed, Directive, input } from '@angular/core';
 import { injectElementRef, observeResize, preventFocusLossOnPress } from 'ng-primitives/internal';
 import { provideControlContainerIsolation } from 'ng-primitives/portal';
 import { uniqueId } from 'ng-primitives/utils';
 import { injectComboboxState } from '../combobox/combobox-state';
+import { takesFocusOnPress } from '../utils';
 
 @Directive({
   selector: '[ngpComboboxDropdown]',
   exportAs: 'ngpComboboxDropdown',
   providers: [provideControlContainerIsolation()],
   host: {
-    role: 'listbox',
+    '[attr.role]': 'isListbox() ? "listbox" : null',
     '[id]': 'id()',
-    '[attr.aria-multiselectable]': 'state().multiple()',
+    '[attr.aria-multiselectable]': 'isListbox() ? state().multiple() : null',
+    '(mousedown)': 'keepFocusOnPress($event)',
     '[attr.data-reference-hidden]': 'state().overlay()?.referenceHidden() ? "" : null',
     '[style.left.px]': 'state().overlay()?.position()?.x',
     '[style.top.px]': 'state().overlay()?.position()?.y',
@@ -21,13 +23,14 @@ import { injectComboboxState } from '../combobox/combobox-state';
     '[style.--ngp-combobox-width.px]': 'comboboxDimensions().width',
     '[style.--ngp-combobox-input-width.px]': 'inputDimensions().width',
     '[style.--ngp-combobox-button-width.px]': 'buttonDimensions().width',
-    // the combobox, or its input, closes the dropdown when it loses focus
-    '(mousedown)': 'keepFocusOnPress($event)',
   },
 })
 export class NgpComboboxDropdown {
   /** Access the combobox state. */
   protected readonly state = injectComboboxState();
+
+  /** Whether the dropdown is the listbox: an ngpComboboxList takes that over, with its attributes. */
+  protected readonly isListbox = computed(() => !this.state().list());
 
   /** The dimensions of the combobox. */
   protected readonly comboboxDimensions = observeResize(
@@ -60,7 +63,15 @@ export class NgpComboboxDropdown {
     this.state().overlay()?.registerAvailableSizePrefix('--ngp-combobox');
   }
 
+  /**
+   * The combobox closes the dropdown when it loses focus, so a press keeps focus unless it lands on
+   * a field. With a list, the dropdown also holds custom controls, and `takesFocusOnPress` decides.
+   */
   protected keepFocusOnPress(event: MouseEvent): void {
-    preventFocusLossOnPress(event);
+    if (!this.state().list()) {
+      preventFocusLossOnPress(event);
+    } else if (!takesFocusOnPress(event)) {
+      event.preventDefault();
+    }
   }
 }
