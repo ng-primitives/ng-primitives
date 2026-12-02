@@ -167,16 +167,17 @@ export const [
       onChange: onValueChange,
     });
 
+    // A group nested in another roving focus group (a toolbar's) joins it rather than owning one,
+    // so the tab stop belongs to that outer group. Read before the group is created: a hoisted
+    // provider shares its signal with this group, and creating the group fills it.
+    const ownsRovingFocusGroup =
+      injectRovingFocusGroupState({ optional: true, skipSelf: true })() === null;
+
     // Own the roving focus group so it shares the group's `disabled` and
     // `orientation` signals directly. This keeps keyboard navigation in sync
     // with programmatic/form-driven changes (e.g. `setDisabled`, `setOrientation`)
     // without needing to re-push each value across a directive boundary.
-    const parentRovingFocusGroup = injectRovingFocusGroupState({ optional: true, skipSelf: true });
-    const rovingFocusGroup = ngpRovingFocusGroup({ orientation, disabled, wrap });
-
-    // A group nested in another roving focus group (a toolbar's) joins it rather than owning one,
-    // so the tab stop belongs to that outer group.
-    const ownsRovingFocusGroup = rovingFocusGroup !== parentRovingFocusGroup();
+    ngpRovingFocusGroup({ orientation, disabled, wrap });
 
     // Host bindings
     attrBinding(element, 'role', 'group');
@@ -262,8 +263,9 @@ export const [
         return false;
       }
 
+      // the root node's active element, since the document's is retargeted to a shadow host
       const host = element.nativeElement;
-      return !host.contains(host.ownerDocument.activeElement);
+      return !host.contains((host.getRootNode() as Document | ShadowRoot).activeElement);
     }
 
     return {

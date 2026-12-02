@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal, ViewEncapsulation } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { fireEvent, render } from '@testing-library/angular';
 import { NgpRovingFocusItem, provideRovingFocusGroupState } from 'ng-primitives/roving-focus';
@@ -828,6 +828,59 @@ describe('NgpToggleGroup', () => {
 
       expect(three).toHaveFocus();
       expect(three).toHaveAttribute('tabindex', '0');
+      expect(getByRole('radio', { name: 'One' })).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should keep the tab stop on the focused item inside a shadow root when the value changes from outside', async () => {
+      @Component({
+        selector: 'app-shadow-toggle-group',
+        imports: [NgpToggleGroup, NgpToggleGroupItem],
+        encapsulation: ViewEncapsulation.ShadowDom,
+        template: `
+          <div [ngpToggleGroupValue]="value()" ngpToggleGroup>
+            <button ngpToggleGroupItem ngpToggleGroupItemValue="1">One</button>
+            <button ngpToggleGroupItem ngpToggleGroupItemValue="2">Two</button>
+            <button ngpToggleGroupItem ngpToggleGroupItemValue="3">Three</button>
+          </div>
+        `,
+      })
+      class ShadowToggleGroup {
+        readonly value = signal<string[]>([]);
+      }
+
+      const { fixture } = await render(ShadowToggleGroup);
+      const shadowRoot = (fixture.nativeElement as HTMLElement).shadowRoot as ShadowRoot;
+      const item = (value: string) =>
+        shadowRoot.querySelector(`[ngpToggleGroupItemValue="${value}"]`) as HTMLElement;
+
+      // document.activeElement is the shadow host here, not the focused item
+      item('3').focus();
+      fixture.componentInstance.value.set(['1']);
+      await fixture.whenStable();
+
+      expect(shadowRoot.activeElement).toBe(item('3'));
+      expect(item('3')).toHaveAttribute('tabindex', '0');
+      expect(item('1')).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should give the tab stop to the selected item when the roving focus state is hoisted', async () => {
+      @Component({
+        selector: 'app-hoisted-roving-focus-toggle-group',
+        imports: [NgpToggleGroup, NgpToggleGroupItem],
+        providers: [provideRovingFocusGroupState()],
+        template: `
+          <div [ngpToggleGroupValue]="['2']" ngpToggleGroup>
+            <button ngpToggleGroupItem ngpToggleGroupItemValue="1">One</button>
+            <button ngpToggleGroupItem ngpToggleGroupItemValue="2">Two</button>
+          </div>
+        `,
+      })
+      class HoistedRovingFocusToggleGroup {}
+
+      // the wrapper provides the roving focus state but no group, so the toggle group still owns its own
+      const { getByRole } = await render(HoistedRovingFocusToggleGroup);
+
+      expect(getByRole('radio', { name: 'Two' })).toHaveAttribute('tabindex', '0');
       expect(getByRole('radio', { name: 'One' })).toHaveAttribute('tabindex', '-1');
     });
 
