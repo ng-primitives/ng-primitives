@@ -324,14 +324,23 @@ export class NgpCombobox {
       await Promise.resolve();
     }
 
-    // Without a portal nothing can open, so emit no openChange. Checked after the wait above,
-    // during which the portal can be removed.
-    const portal = this.portal();
-    if (!portal) {
+    // Every openChange(true) is answered by an openChange(false), so without a portal, which
+    // leaves nothing to open, emit neither. Checked after the wait above, during which the
+    // portal can be removed.
+    if (!this.portal()) {
       return;
     }
 
     this.openChange.emit(true);
+
+    // Read again: a handler of the notification above may have replaced the portal, or removed
+    // it, which is answered here because no overlay is left to report the close.
+    const portal = this.portal();
+    if (!portal) {
+      this.openChange.emit(false);
+      return;
+    }
+
     await portal.show();
 
     if (!this.open()) {

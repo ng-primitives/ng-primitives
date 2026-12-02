@@ -1,4 +1,5 @@
 import {
+  ChangeDetectorRef,
   Component,
   Directive,
   TemplateRef,
@@ -302,6 +303,41 @@ class ReopenOnCloseComboboxComponent {
   }
 }
 
+/** Swaps or removes the portal from the open notification, before the dropdown is shown. */
+@Component({
+  imports: [NgpCombobox, NgpComboboxDropdown, NgpComboboxInput, NgpComboboxPortal],
+  template: `
+    <div (ngpComboboxOpenChange)="onOpenChange($event)" ngpCombobox>
+      <input ngpComboboxInput />
+      @switch (shownPortal()) {
+        @case ('first') {
+          <div *ngpComboboxPortal ngpComboboxDropdown>First options</div>
+        }
+        @case ('second') {
+          <div *ngpComboboxPortal ngpComboboxDropdown>Second options</div>
+        }
+      }
+    </div>
+  `,
+})
+class ChangePortalOnOpenComboboxComponent {
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  readonly combobox = viewChild.required(NgpCombobox);
+  readonly shownPortal = signal<'first' | 'second' | 'none'>('first');
+  readonly openChanges: boolean[] = [];
+  /** The portal left in place once the combobox announces that it opens. */
+  portalOnOpen: 'second' | 'none' = 'none';
+
+  onOpenChange(open: boolean) {
+    this.openChanges.push(open);
+    if (open) {
+      this.shownPortal.set(this.portalOnOpen);
+      // Destroys the portal now, while the combobox is still emitting.
+      this.changeDetector.detectChanges();
+    }
+  }
+}
+
 describe('NgpCombobox', () => {
   afterEach(removeLingeringDropdown);
 
@@ -421,6 +457,29 @@ describe('NgpCombobox', () => {
       expect(combobox.open()).toBe(false);
       expect(screen.queryByText('Options')).not.toBeInTheDocument();
       expect(fixture.componentInstance.openChanges).toEqual([]);
+    });
+
+    it('should not open through a portal that an openChange handler removes', async () => {
+      const { fixture } = await render(ChangePortalOnOpenComboboxComponent);
+      const combobox = fixture.componentInstance.combobox();
+      fixture.componentInstance.portalOnOpen = 'none';
+
+      await expect(combobox.openDropdown()).resolves.toBeUndefined();
+
+      expect(combobox.open()).toBe(false);
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(fixture.componentInstance.openChanges).toEqual([true, false]);
+    });
+
+    it('should open through the portal that an openChange handler puts in place', async () => {
+      const { fixture } = await render(ChangePortalOnOpenComboboxComponent);
+      const combobox = fixture.componentInstance.combobox();
+      fixture.componentInstance.portalOnOpen = 'second';
+
+      await combobox.openDropdown();
+
+      expect(combobox.open()).toBe(true);
+      expect(screen.getByRole('listbox')).toHaveTextContent('Second options');
     });
 
     it('should render the dropdown with role="listbox"', async () => {
