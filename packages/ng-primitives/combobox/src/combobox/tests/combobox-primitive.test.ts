@@ -221,9 +221,9 @@ class TwoDropdownsComboboxComponent {
 
 function removeLingeringDropdown() {
   // the dropdown should be removed from the DOM after each test to avoid
-  // interference with other tests - it may linger due to waiting for animations
-  const dropdown = screen.queryByRole('listbox');
-  if (dropdown) {
+  // interference with other tests - it may linger due to waiting for animations.
+  // A failed spec can leave more than one behind.
+  for (const dropdown of screen.queryAllByRole('listbox')) {
     dropdown.remove();
   }
 }
