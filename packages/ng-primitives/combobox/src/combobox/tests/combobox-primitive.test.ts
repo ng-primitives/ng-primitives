@@ -490,6 +490,23 @@ describe('NgpCombobox', () => {
         await opening;
       });
 
+      it('should remove aria-controls from the input and the button during the exit animation', async () => {
+        await render(TestComponent);
+        const input = screen.getByRole('combobox');
+        const button = screen.getByTestId('combobox-button');
+
+        await userEvent.click(button);
+        const dropdown = await screen.findByRole('listbox');
+        await waitFor(() => expect(button).toHaveAttribute('aria-controls', dropdown.id));
+
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => expect(dropdown).toHaveAttribute('data-exit'));
+
+        await waitFor(() => expect(input).not.toHaveAttribute('aria-controls'));
+        expect(button).not.toHaveAttribute('aria-controls');
+        expect(dropdown).toBeInTheDocument();
+      });
+
       it('should reopen the dropdown when a character is typed during the exit animation', async () => {
         const { fixture } = await render(TestComponent);
         const input = screen.getByRole('combobox');
