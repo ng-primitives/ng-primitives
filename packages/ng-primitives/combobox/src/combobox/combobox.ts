@@ -12,6 +12,7 @@ import {
   output,
   signal,
   untracked,
+  WritableSignal,
 } from '@angular/core';
 import { activeDescendantManager } from 'ng-primitives/a11y';
 import { ngpInteractions } from 'ng-primitives/interactions';
@@ -675,6 +676,15 @@ export class NgpCombobox {
   }
 
   /**
+   * Unregister the dropdown portal from the combobox.
+   * @param portal The dropdown portal to unregister.
+   * @internal
+   */
+  unregisterPortal(portal: NgpComboboxPortal): void {
+    clearIfRegistered(this.portal, portal);
+  }
+
+  /**
    * Register the combobox input with the combobox.
    * @param input The combobox input.
    * @internal
@@ -684,12 +694,30 @@ export class NgpCombobox {
   }
 
   /**
+   * Unregister the combobox input from the combobox.
+   * @param input The combobox input to unregister.
+   * @internal
+   */
+  unregisterInput(input: NgpComboboxInput): void {
+    clearIfRegistered(this.input, input);
+  }
+
+  /**
    * Register the combobox button with the combobox.
    * @param button The combobox button.
    * @internal
    */
   registerButton(button: NgpComboboxButton): void {
     this.button.set(button);
+  }
+
+  /**
+   * Unregister the combobox button from the combobox.
+   * @param button The combobox button to unregister.
+   * @internal
+   */
+  unregisterButton(button: NgpComboboxButton): void {
+    clearIfRegistered(this.button, button);
   }
 
   /**
@@ -707,8 +735,7 @@ export class NgpCombobox {
    * @internal
    */
   unregisterDropdown(dropdown: NgpComboboxDropdown): void {
-    // a newer dropdown may have replaced this one; keep it
-    this.dropdown.update(registered => (registered === dropdown ? undefined : registered));
+    clearIfRegistered(this.dropdown, dropdown);
   }
 
   /**
@@ -963,4 +990,9 @@ function isOption(value: any): value is NgpComboboxOption {
   return (
     value && typeof value === 'object' && 'value' in value && typeof value.value === 'function'
   );
+}
+
+/** Clears a registered part unless a part registered later has replaced it. */
+function clearIfRegistered<Part>(registered: WritableSignal<Part | undefined>, part: Part): void {
+  registered.update(current => (current === part ? undefined : current));
 }

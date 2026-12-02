@@ -219,6 +219,55 @@ class TwoDropdownsComboboxComponent {
   readonly withFirstDropdown = signal(true);
 }
 
+/** Each part sits in its own block, so a spec can remove one and keep the rest. */
+@Component({
+  imports: [
+    NgpCombobox,
+    NgpComboboxButton,
+    NgpComboboxDropdown,
+    NgpComboboxInput,
+    NgpComboboxPortal,
+  ],
+  template: `
+    <div ngpCombobox data-testid="combobox">
+      @if (withInput()) {
+        <input ngpComboboxInput />
+      }
+      @if (withButton()) {
+        <button data-testid="combobox-button" ngpComboboxButton>▼</button>
+      }
+      @if (withPortal()) {
+        <div *ngpComboboxPortal ngpComboboxDropdown>Options</div>
+      }
+    </div>
+  `,
+})
+class ConditionalPartsComboboxComponent {
+  readonly combobox = viewChild.required(NgpCombobox);
+  readonly withInput = signal(true);
+  readonly withButton = signal(true);
+  readonly withPortal = signal(true);
+}
+
+/** Both inputs sit in a block, so they register in template order. */
+@Component({
+  imports: [NgpCombobox, NgpComboboxInput],
+  template: `
+    <div ngpCombobox>
+      @if (withFirstInput()) {
+        <input ngpComboboxInput data-testid="first-input" />
+      }
+      @if (true) {
+        <input ngpComboboxInput data-testid="second-input" />
+      }
+    </div>
+  `,
+})
+class TwoInputsComboboxComponent {
+  readonly combobox = viewChild.required(NgpCombobox);
+  readonly withFirstInput = signal(true);
+}
+
 function removeLingeringDropdown() {
   // the dropdown should be removed from the DOM after each test to avoid
   // interference with other tests - it may linger due to waiting for animations.
@@ -321,6 +370,55 @@ describe('NgpCombobox', () => {
         expect(dropdown).not.toBeInTheDocument();
       });
       expect(combobox.dropdown()).toBeUndefined();
+    });
+
+    it('should take focus itself once the input is removed', async () => {
+      const { fixture } = await render(ConditionalPartsComboboxComponent);
+      const combobox = screen.getByTestId('combobox');
+      expect(combobox).toHaveAttribute('tabindex', '-1');
+
+      fixture.componentInstance.withInput.set(false);
+      fixture.detectChanges();
+
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+      expect(combobox).toHaveAttribute('tabindex', '0');
+    });
+
+    it('should keep an input registered later when an earlier one is removed', async () => {
+      const { fixture } = await render(TwoInputsComboboxComponent);
+      const combobox = fixture.componentInstance.combobox();
+      const second = screen.getByTestId('second-input');
+      expect(combobox.input()?.elementRef.nativeElement).toBe(second);
+
+      fixture.componentInstance.withFirstInput.set(false);
+      fixture.detectChanges();
+
+      expect(combobox.input()?.elementRef.nativeElement).toBe(second);
+    });
+
+    it('should release the button once it is removed', async () => {
+      const { fixture } = await render(ConditionalPartsComboboxComponent);
+      const combobox = fixture.componentInstance.combobox();
+      expect(combobox.button()?.elementRef.nativeElement).toBe(
+        screen.getByTestId('combobox-button'),
+      );
+
+      fixture.componentInstance.withButton.set(false);
+      fixture.detectChanges();
+
+      expect(combobox.button()).toBeUndefined();
+    });
+
+    it('should not open through a portal that was removed', async () => {
+      const { fixture } = await render(ConditionalPartsComboboxComponent);
+      const combobox = fixture.componentInstance.combobox();
+
+      fixture.componentInstance.withPortal.set(false);
+      fixture.detectChanges();
+      await combobox.openDropdown();
+
+      expect(combobox.open()).toBe(false);
+      expect(screen.queryByText('Options')).not.toBeInTheDocument();
     });
 
     it('should render the dropdown with role="listbox"', async () => {
