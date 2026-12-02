@@ -382,15 +382,23 @@ export class NgpOverlayRegistry {
 
   /** @internal */
   findPanelOwner(element: HTMLElement): NgpPanelOwner | null {
-    const contains = (owner: NgpPanelOwner) =>
-      owner.getElements().some(root => root.contains(element));
-
-    return (
-      [...this.transitioningPanels.values()].reverse().find(contains) ??
-      this.findContainingEntry(element) ??
-      [...this.closing.values()].find(contains) ??
-      null
-    );
+    // The innermost panel around the element owns it, whatever its lifetime, so a trigger in
+    // a closing panel rendered inside an open one is still judged by the closing panel.
+    // Later candidates win a tie: transitioning over open, newer over older, open over closing.
+    let owner: NgpPanelOwner | null = null;
+    let ownerRoot: HTMLElement | null = null;
+    for (const candidate of [
+      ...this.closing.values(),
+      ...this.entries,
+      ...this.transitioningPanels.values(),
+    ]) {
+      const root = candidate.getElements().find(el => el.contains(element));
+      if (root && (!ownerRoot || ownerRoot.contains(root))) {
+        owner = candidate;
+        ownerRoot = root;
+      }
+    }
+    return owner;
   }
 
   private findContainingEntry(element: HTMLElement): NgpOverlayEntry | null {
