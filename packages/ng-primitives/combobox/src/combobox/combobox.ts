@@ -702,6 +702,16 @@ export class NgpCombobox {
   }
 
   /**
+   * Unregister the dropdown from the combobox.
+   * @param dropdown The dropdown to unregister.
+   * @internal
+   */
+  unregisterDropdown(dropdown: NgpComboboxDropdown): void {
+    // a dropdown registered since has replaced this one, and stays
+    this.dropdown.update(registered => (registered === dropdown ? undefined : registered));
+  }
+
+  /**
    * Register the list with the combobox.
    * @param list The list to register.
    * @internal
