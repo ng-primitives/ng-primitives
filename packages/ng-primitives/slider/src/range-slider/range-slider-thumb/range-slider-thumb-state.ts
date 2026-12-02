@@ -11,6 +11,7 @@ import {
   onDestroy,
   styleBinding,
 } from 'ng-primitives/state';
+import { getGrabOffset } from '../../utils';
 import { injectRangeSliderState } from '../range-slider/range-slider-state';
 
 /**
@@ -62,6 +63,7 @@ export const [
     // Store dragging state
     let dragging = false;
     let activePointerId: number | null = null;
+    let grabOffset = 0;
     let cleanupDocumentListeners: (() => void)[] = [];
 
     // Determine which thumb this is based on registration order
@@ -98,13 +100,6 @@ export const [
       rangeSlider().orientation() === 'vertical' ? 100 - percentage() : null,
     );
 
-    /**
-     * Initiates a thumb drag: prevents default, marks dragging active, calls `onDragStart`, and attaches document-level pointer listeners.
-     *
-     * If the parent slider is disabled, the function no-ops after preventing the default event. Otherwise it replaces any existing document listeners with new move/up/cancel listeners and stores their cleanup functions.
-     *
-     * @param event - The pointerdown event that started the drag
-     */
     function handlePointerDown(event: PointerEvent): void {
       event.preventDefault();
 
@@ -112,12 +107,39 @@ export const [
         return;
       }
 
+      const origin = event.pointerType === 'touch' ? 'touch' : 'mouse';
+      const offset = getGrabOffset(element.nativeElement, event, rangeSlider().orientation());
+
+      // Stacked thumbs at an end leave the top one unable to move either way, so hand the
+      // drag to the one underneath, which can move away from that end.
+      const other = thumb() === 'low' ? 'high' : 'low';
+      if (isPinned()) {
+        rangeSlider().focusThumb(other, origin);
+        rangeSlider().startThumbDrag(other, event, offset);
+        return;
+      }
+
+      focus(origin);
+      startDrag(event, offset);
+    }
+
+    function isPinned(): boolean {
+      const { low, high, min, max } = rangeSlider();
+      if (low() !== high()) {
+        return false;
+      }
+      return thumb() === 'high' ? high() === max() : low() === min();
+    }
+
+    /**
+     * Follow the pointer until it is released. Also used by the track so a drag
+     * that starts there behaves like one that starts on the thumb.
+     */
+    function startDrag(event: PointerEvent, offset = 0): void {
       dragging = true;
       activePointerId = event.pointerId;
+      grabOffset = offset;
       onDragStart?.();
-
-      // Focus the thumb when clicked/dragged
-      focus(event.pointerType === 'touch' ? 'touch' : 'mouse');
 
       // Clean up any existing listeners
       cleanupDocumentListeners.forEach(cleanup => cleanup());
@@ -177,8 +199,8 @@ export const [
       // For vertical, invert so bottom = 0%, top = 100%
       const isHorizontal = rangeSlider().orientation() === 'horizontal';
       const rawPercentage = isHorizontal
-        ? ((event.clientX - rect.left) / rect.width) * 100
-        : ((event.clientY - rect.top) / rect.height) * 100;
+        ? ((event.clientX - grabOffset - rect.left) / rect.width) * 100
+        : ((event.clientY - grabOffset - rect.top) / rect.height) * 100;
       const percentage = isHorizontal ? rawPercentage : 100 - rawPercentage;
 
       const min = rangeSlider().min();
@@ -260,7 +282,7 @@ export const [
     listener(element, 'keydown', handleKeydown);
 
     // Register thumb with parent
-    rangeSlider().addThumb(element);
+    rangeSlider().addThumb(element, startDrag);
 
     // Cleanup on destroy
     onDestroy(() => rangeSlider().removeThumb(element));

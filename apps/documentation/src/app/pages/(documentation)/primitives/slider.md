@@ -145,3 +145,8 @@ Adheres to the [Slider WAI-ARIA design pattern](https://www.w3.org/WAI/ARIA/apg/
 - <kbd>Right Arrow</kbd> or <kbd>Up Arrow</kbd> + <kbd>Shift</kbd>: Increase the value by the step by a larger amount.
 - <kbd>Home</kbd>: Set the value to the minimum.
 - <kbd>End</kbd>: Set the value to the maximum.
+
+### Mouse Interactions
+
+- Pressing the track moves the thumb to that position, and holding and dragging continues to move it. The thumb's drag events fire as if the thumb itself was pressed.
+- Dragging the thumb keeps the point you grabbed under the pointer rather than jumping to center on it.

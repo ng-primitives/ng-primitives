@@ -340,4 +340,160 @@ describe('NgpSliderThumb', () => {
 
     expect(focusViaSpy).not.toHaveBeenCalled();
   });
+
+  describe('when dragging from the track', () => {
+    async function setup() {
+      const onDragStart = vi.fn();
+      const onDragEnd = vi.fn();
+      const { getByTestId, fixture } = await render(createTemplate(), {
+        imports: [NgpSlider, NgpSliderTrack, NgpSliderRange, NgpSliderThumb],
+        componentProperties: { value: 50, onDragStart, onDragEnd },
+      });
+      const track = getByTestId('track');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        right: 100,
+        bottom: 20,
+        width: 100,
+        height: 20,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return { track, onDragStart, onDragEnd };
+    }
+
+    function pointer(type: string, pointerId = 1): PointerEvent {
+      return new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: 30,
+        clientY: 10,
+        pointerId,
+      });
+    }
+
+    it('should emit dragStart on the thumb when the track is pressed', async () => {
+      const { track, onDragStart, onDragEnd } = await setup();
+
+      track.dispatchEvent(pointer('pointerdown'));
+
+      expect(onDragStart).toHaveBeenCalledTimes(1);
+      expect(onDragEnd).not.toHaveBeenCalled();
+
+      document.dispatchEvent(pointer('pointerup'));
+    });
+
+    it('should emit dragEnd on the thumb when the pointer is released', async () => {
+      const { track, onDragEnd } = await setup();
+
+      track.dispatchEvent(pointer('pointerdown'));
+      document.dispatchEvent(pointer('pointerup'));
+
+      expect(onDragEnd).toHaveBeenCalledTimes(1);
+    });
+
+    it('should emit dragEnd on the thumb when the pointer is cancelled', async () => {
+      const { track, onDragEnd } = await setup();
+
+      track.dispatchEvent(pointer('pointerdown'));
+      document.dispatchEvent(pointer('pointercancel'));
+
+      expect(onDragEnd).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('grab offset', () => {
+    it('should keep the point where the thumb was grabbed under the pointer', async () => {
+      const valueChange = vi.fn();
+      const { getByTestId, fixture } = await render(
+        createTemplate('(ngpSliderValueChange)="valueChange($event)"'),
+        {
+          imports: [NgpSlider, NgpSliderTrack, NgpSliderRange, NgpSliderThumb],
+          componentProperties: { value: 50, onDragStart: vi.fn(), onDragEnd: vi.fn(), valueChange },
+        },
+      );
+      const track = getByTestId('track');
+      const thumb = getByTestId('thumb');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ x: 0, y: 0, width: 100, height: 20 }),
+      );
+      // thumb centred on the value (50)
+      vi.spyOn(thumb, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ x: 45, y: 0, width: 10, height: 20 }),
+      );
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // grab 5px right of centre, then move 10px right
+      thumb.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 55,
+          pointerId: 1,
+        }),
+      );
+      expect(valueChange).not.toHaveBeenCalled();
+
+      document.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 65,
+          pointerId: 1,
+        }),
+      );
+      expect(valueChange).toHaveBeenLastCalledWith(60);
+
+      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+    });
+
+    it('should use the grab offset vertically', async () => {
+      const valueChange = vi.fn();
+      const { getByTestId, fixture } = await render(
+        createTemplate(
+          'ngpSliderOrientation="vertical" (ngpSliderValueChange)="valueChange($event)"',
+        ),
+        {
+          imports: [NgpSlider, NgpSliderTrack, NgpSliderRange, NgpSliderThumb],
+          componentProperties: { value: 50, onDragStart: vi.fn(), onDragEnd: vi.fn(), valueChange },
+        },
+      );
+      const track = getByTestId('track');
+      const thumb = getByTestId('thumb');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ x: 0, y: 0, width: 20, height: 100 }),
+      );
+      vi.spyOn(thumb, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ x: 0, y: 45, width: 20, height: 10 }),
+      );
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // grab 5px below centre, then move 10px up (towards max)
+      thumb.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          clientY: 55,
+          pointerId: 1,
+        }),
+      );
+      document.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          clientY: 45,
+          pointerId: 1,
+        }),
+      );
+      expect(valueChange).toHaveBeenLastCalledWith(60);
+
+      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+    });
+  });
 });

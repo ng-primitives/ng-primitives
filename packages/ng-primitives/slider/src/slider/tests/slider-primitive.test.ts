@@ -579,6 +579,107 @@ describe('NgpSlider', () => {
     expect(valueChange).toHaveBeenCalledWith(70);
   });
 
+  describe('dragging from the track', () => {
+    function pointer(type: string, clientX: number, pointerId = 1): PointerEvent {
+      return new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY: 10,
+        pointerId,
+      });
+    }
+
+    async function setup(extraProps = '') {
+      const valueChange = vi.fn();
+      const { getByTestId, fixture } = await render(
+        createTemplate(`[ngpSliderMin]="0" [ngpSliderMax]="100" ${extraProps}`),
+        {
+          imports: [NgpSlider, NgpSliderTrack, NgpSliderRange, NgpSliderThumb],
+          componentProperties: { valueChange },
+        },
+      );
+      const track = getByTestId('track');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        right: 100,
+        bottom: 20,
+        width: 100,
+        height: 20,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return { track, thumb: getByTestId('thumb'), valueChange, fixture };
+    }
+
+    it('should jump to the press position and follow the pointer while held', async () => {
+      const { track, thumb, valueChange, fixture } = await setup();
+
+      track.dispatchEvent(pointer('pointerdown', 30));
+      expect(valueChange).toHaveBeenLastCalledWith(30);
+
+      document.dispatchEvent(pointer('pointermove', 60));
+      expect(valueChange).toHaveBeenLastCalledWith(60);
+      fixture.detectChanges();
+      expect(thumb).toHaveAttribute('aria-valuenow', '60');
+
+      document.dispatchEvent(pointer('pointerup', 60));
+    });
+
+    it('should stop following the pointer after pointerup', async () => {
+      const { track, valueChange } = await setup();
+
+      track.dispatchEvent(pointer('pointerdown', 30));
+      document.dispatchEvent(pointer('pointerup', 30));
+      document.dispatchEvent(pointer('pointermove', 90));
+
+      expect(valueChange).toHaveBeenLastCalledWith(30);
+    });
+
+    it('should stop following the pointer after pointercancel', async () => {
+      const { track, valueChange } = await setup();
+
+      track.dispatchEvent(pointer('pointerdown', 30));
+      document.dispatchEvent(pointer('pointercancel', 30));
+      document.dispatchEvent(pointer('pointermove', 90));
+
+      expect(valueChange).toHaveBeenLastCalledWith(30);
+    });
+
+    it('should ignore moves from a different pointer', async () => {
+      const { track, valueChange } = await setup();
+
+      track.dispatchEvent(pointer('pointerdown', 30, 1));
+      document.dispatchEvent(pointer('pointermove', 90, 2));
+      expect(valueChange).toHaveBeenLastCalledWith(30);
+
+      document.dispatchEvent(pointer('pointerup', 30, 1));
+    });
+
+    it('should clamp to the track bounds while dragging', async () => {
+      const { track, valueChange } = await setup();
+
+      track.dispatchEvent(pointer('pointerdown', 30));
+      document.dispatchEvent(pointer('pointermove', 150));
+      expect(valueChange).toHaveBeenLastCalledWith(100);
+
+      document.dispatchEvent(pointer('pointerup', 150));
+    });
+
+    it('should not drag when disabled', async () => {
+      const { track, valueChange } = await setup('[ngpSliderDisabled]="true"');
+
+      track.dispatchEvent(pointer('pointerdown', 30));
+      document.dispatchEvent(pointer('pointermove', 60));
+
+      expect(valueChange).not.toHaveBeenCalled();
+    });
+  });
+
   describe('controlled mode (no round-trip)', () => {
     it('should emit valueChange but not update the DOM when the parent does not update the binding', async () => {
       const valueChange = vi.fn();

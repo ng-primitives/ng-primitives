@@ -157,9 +157,12 @@ export interface NgpRangeSliderState {
    */
   getClosestThumb(percentage: number): 'low' | 'high';
   /**
-   * Updates the thumbs array when a new thumb is added.
+   * Updates the thumbs array when a new thumb is added, with the function that starts a drag on it.
    */
-  addThumb(thumb: ElementRef<HTMLElement>): void;
+  addThumb(
+    thumb: ElementRef<HTMLElement>,
+    startDrag?: (event: PointerEvent, grabOffset?: number) => void,
+  ): void;
   /**
    * Removes a thumb from the thumbs array.
    */
@@ -168,6 +171,10 @@ export interface NgpRangeSliderState {
    * Focus the specified thumb element.
    */
   focusThumb(thumb: 'low' | 'high', origin: FocusOrigin): void;
+  /**
+   * @internal Hand a pointer drag that began elsewhere (e.g. the track) to the specified thumb.
+   */
+  startThumbDrag(thumb: 'low' | 'high', event: PointerEvent, grabOffset?: number): void;
   /**
    * Set the track element reference.
    */
@@ -261,15 +268,38 @@ export const [
       const value = min() + (max() - min()) * (percentage / 100);
       const distanceToLow = Math.abs(value - low());
       const distanceToHigh = Math.abs(value - high());
-      return distanceToLow <= distanceToHigh ? 'low' : 'high';
+      // stacked thumbs are equally close, so pick the one that can move towards the press
+      if (distanceToLow === distanceToHigh) {
+        return value < low() ? 'low' : 'high';
+      }
+      return distanceToLow < distanceToHigh ? 'low' : 'high';
     }
 
-    function addThumb(thumb: ElementRef<HTMLElement>): void {
+    const startDragOnThumb = new Map<
+      ElementRef<HTMLElement>,
+      (event: PointerEvent, grabOffset?: number) => void
+    >();
+
+    function addThumb(
+      thumb: ElementRef<HTMLElement>,
+      startDrag?: (event: PointerEvent, grabOffset?: number) => void,
+    ): void {
       thumbs.update(t => [...t, thumb]);
+      if (startDrag) {
+        startDragOnThumb.set(thumb, startDrag);
+      }
     }
 
     function removeThumb(thumb: ElementRef<HTMLElement>): void {
       thumbs.update(t => t.filter(existing => existing !== thumb));
+      startDragOnThumb.delete(thumb);
+    }
+
+    function startThumbDrag(thumb: 'low' | 'high', event: PointerEvent, grabOffset?: number): void {
+      const element = thumbs()[thumb === 'low' ? 0 : 1];
+      if (element) {
+        startDragOnThumb.get(element)?.(event, grabOffset);
+      }
     }
 
     function focusThumb(thumb: 'low' | 'high', origin: FocusOrigin): void {
@@ -316,6 +346,7 @@ export const [
       addThumb,
       removeThumb,
       focusThumb,
+      startThumbDrag,
       setDisabled,
       setOrientation,
       setTrack,
