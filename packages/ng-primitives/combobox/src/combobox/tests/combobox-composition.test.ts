@@ -220,6 +220,27 @@ describe('NgpComboboxOption disabled', () => {
     expect(host.value()).toBeUndefined();
   });
 
+  it('ends and ignores hover and press on the options of a combobox that is disabled while open', async () => {
+    const { fixture } = await render(ComposedHost);
+    const host = fixture.componentInstance;
+
+    await userEvent.click(screen.getByTestId('button'));
+    fireEvent.pointerEnter(option('One'));
+    expect(option('One')).toHaveAttribute('data-hover');
+
+    host.comboboxDisabled.set(true);
+    fixture.detectChanges();
+
+    expect(option('One')).not.toHaveAttribute('data-hover');
+
+    fireEvent.pointerEnter(option('Two'));
+    fireEvent.pointerDown(option('Two'));
+    fixture.detectChanges();
+
+    expect(option('Two')).not.toHaveAttribute('data-hover');
+    expect(option('Two')).not.toHaveAttribute('data-press');
+  });
+
   it('skips disabled options during keyboard navigation', async () => {
     const { fixture } = await render(ComposedHost);
     fixture.componentInstance.disabledId.set(2);
