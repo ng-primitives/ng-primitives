@@ -263,9 +263,11 @@ export const [
         return false;
       }
 
-      // the root node's active element, since the document's is retargeted to a shadow host
+      // the root node's active element, since the document's is retargeted to a shadow host;
+      // a detached host's root is an element with none
       const host = element.nativeElement;
-      return !host.contains((host.getRootNode() as Document | ShadowRoot).activeElement);
+      const root = host.getRootNode() as Node & Partial<DocumentOrShadowRoot>;
+      return !host.contains(root.activeElement ?? null);
     }
 
     return {
