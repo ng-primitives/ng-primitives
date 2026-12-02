@@ -140,7 +140,9 @@ export const [
       dragging = true;
       activePointerId = event.pointerId;
       grabOffset = offset;
-      stackedAtDragStart = rangeSlider().low() === rangeSlider().high();
+      // a drag handed over mid-move already chose its thumb, so only a press picks one
+      stackedAtDragStart =
+        event.type === 'pointerdown' && rangeSlider().low() === rangeSlider().high();
       onDragStart?.();
 
       // Clean up any existing listeners

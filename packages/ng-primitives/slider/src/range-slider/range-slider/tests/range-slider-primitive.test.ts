@@ -1148,7 +1148,7 @@ describe('NgpRangeSlider', () => {
       );
       vi.spyOn(lowThumb, 'getBoundingClientRect').mockReturnValue(thumbRectAt(low));
       vi.spyOn(highThumb, 'getBoundingClientRect').mockReturnValue(thumbRectAt(high));
-      return { component, lowThumb, highThumb };
+      return { component, fixture, lowThumb, highThumb };
     }
 
     it('should keep the point where the thumb was grabbed under the pointer', async () => {
@@ -1224,7 +1224,30 @@ describe('NgpRangeSlider', () => {
       expect(component.low()).toBe(30);
       expect(component.high()).toBe(50);
 
-      document.dispatchEvent(pointer('pointerup', 30));
+      // reversing keeps the low thumb in charge rather than handing back
+      document.dispatchEvent(pointer('pointermove', 45));
+      expect(component.low()).toBe(45);
+      expect(component.high()).toBe(50);
+      expect(document.activeElement).toBe(lowThumb);
+
+      document.dispatchEvent(pointer('pointerup', 45));
+    });
+
+    it('should keep the low thumb after a hand-off when the next move reverses', async () => {
+      const { component, fixture, lowThumb, highThumb } = await setup(50, 50);
+
+      highThumb.dispatchEvent(pointer('pointerdown', 50));
+      document.dispatchEvent(pointer('pointermove', 40));
+      // a real app runs change detection between pointer events
+      fixture.detectChanges();
+      document.dispatchEvent(pointer('pointermove', 45));
+      fixture.detectChanges();
+
+      expect(component.low()).toBe(45);
+      expect(component.high()).toBe(50);
+      expect(document.activeElement).toBe(lowThumb);
+
+      document.dispatchEvent(pointer('pointerup', 45));
     });
   });
 
