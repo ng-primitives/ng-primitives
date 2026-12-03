@@ -163,6 +163,8 @@ Tip: Per APG, wrap each trigger button in a heading element (e.g., `h3`) or an e
 
 The trigger of a disabled item, and every trigger of an accordion disabled with `ngpAccordionDisabled`, sets `aria-disabled="true"` and stays focusable. So does the trigger of the open item when `ngpAccordionType` is `single` and `ngpAccordionCollapsible` is `false`, as its panel cannot be collapsed.
 
+Each `ngpAccordionContent` is a region labelled by its trigger: it sets `role="region"` and `aria-labelledby`. The APG advises against the region role where it creates landmark region proliferation, such as an accordion with more than about six panels that can be open at the same time. Set `[ngpAccordionContentRegion]="false"` on such panels to leave out both attributes; the trigger's `aria-controls` still names the panel.
+
 ### Keyboard Interactions
 
 - <kbd>Space</kbd> - Toggle the expanded state of the accordion item when the trigger is focused and the item is neither disabled nor the open item that cannot be collapsed.
