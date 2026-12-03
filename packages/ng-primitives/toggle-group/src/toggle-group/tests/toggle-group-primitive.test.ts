@@ -1,8 +1,10 @@
-import { Component } from '@angular/core';
+import { Component, signal, ViewEncapsulation } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { fireEvent, render } from '@testing-library/angular';
-import { provideRovingFocusGroupState } from 'ng-primitives/roving-focus';
+import { NgpRovingFocusItem, provideRovingFocusGroupState } from 'ng-primitives/roving-focus';
+import { NgpToolbar } from 'ng-primitives/toolbar';
 import { describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { NgpToggleGroupItem } from '../../toggle-group-item/toggle-group-item';
 import { NgpToggleGroup } from '../toggle-group';
 import { provideToggleGroupState } from '../toggle-group-state';
@@ -712,6 +714,215 @@ describe('NgpToggleGroup', () => {
       fireEvent.keyDown(item1, { key: 'ArrowRight', code: 'ArrowRight' });
       expect(document.activeElement).toBe(item1);
       expect(item2).not.toHaveFocus();
+    });
+  });
+
+  // the selected item is deliberately not the first one - the first item gets the tab stop
+  // from the roving focus group's own seeding, so selecting it proves nothing
+  describe('tab stop', () => {
+    it('should move focus to the selected item when tabbing into a single-select group', async () => {
+      const { getByRole } = await render(
+        `<button>Before</button>
+        <div ngpToggleGroup [ngpToggleGroupValue]="value">
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="1">One</button>
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="2">Two</button>
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="3">Three</button>
+        </div>`,
+        {
+          imports: [NgpToggleGroup, NgpToggleGroupItem],
+          componentProperties: { value: ['2'] },
+        },
+      );
+
+      getByRole('button', { name: 'Before' }).focus();
+      await userEvent.tab();
+
+      expect(getByRole('radio', { name: 'Two' })).toHaveFocus();
+      expect(getByRole('radio', { name: 'One' })).toHaveAttribute('tabindex', '-1');
+      expect(getByRole('radio', { name: 'Three' })).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should move the tab stop when the value changes programmatically, without moving focus', async () => {
+      const { getByRole, rerender, fixture } = await render(
+        `<button>Outside</button>
+        <div ngpToggleGroup [ngpToggleGroupValue]="value">
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="1">One</button>
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="2">Two</button>
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="3">Three</button>
+        </div>`,
+        {
+          imports: [NgpToggleGroup, NgpToggleGroupItem],
+          componentProperties: { value: [] as string[] },
+        },
+      );
+
+      const outside = getByRole('button', { name: 'Outside' });
+      outside.focus();
+      expect(getByRole('radio', { name: 'One' })).toHaveAttribute('tabindex', '0');
+
+      await rerender({ componentProperties: { value: ['3'] } });
+      await fixture.whenStable();
+
+      expect(getByRole('radio', { name: 'Three' })).toHaveAttribute('tabindex', '0');
+      expect(getByRole('radio', { name: 'One' })).toHaveAttribute('tabindex', '-1');
+      expect(outside).toHaveFocus();
+    });
+
+    it('should keep the tab stop off a selected item that is disabled', async () => {
+      const { getByRole } = await render(
+        `<div ngpToggleGroup [ngpToggleGroupValue]="value">
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="1">One</button>
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="2" ngpToggleGroupItemDisabled>Two</button>
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="3">Three</button>
+        </div>`,
+        {
+          imports: [NgpToggleGroup, NgpToggleGroupItem],
+          componentProperties: { value: ['2'] },
+        },
+      );
+
+      // a disabled item is out of the tab order, so the tab stop stays on the first enabled item
+      expect(getByRole('radio', { name: 'Two' })).toHaveAttribute('tabindex', '-1');
+      expect(getByRole('radio', { name: 'One' })).toHaveAttribute('tabindex', '0');
+    });
+
+    it('should give the tab stop to a selected item that renders after the group', async () => {
+      const { getByRole, rerender, fixture } = await render(
+        `<div ngpToggleGroup [ngpToggleGroupValue]="value">
+          @for (option of options; track option) {
+            <button ngpToggleGroupItem [ngpToggleGroupItemValue]="option">{{ option }}</button>
+          }
+        </div>`,
+        {
+          imports: [NgpToggleGroup, NgpToggleGroupItem],
+          componentProperties: { value: ['2'], options: [] as string[] },
+        },
+      );
+
+      await rerender({ componentProperties: { value: ['2'], options: ['1', '2', '3'] } });
+      await fixture.whenStable();
+
+      expect(getByRole('radio', { name: '2' })).toHaveAttribute('tabindex', '0');
+      expect(getByRole('radio', { name: '1' })).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should keep the tab stop on the focused item when the value changes from outside', async () => {
+      const { getByRole, rerender, fixture } = await render(
+        `<div ngpToggleGroup [ngpToggleGroupValue]="value">
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="1">One</button>
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="2">Two</button>
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="3">Three</button>
+        </div>`,
+        {
+          imports: [NgpToggleGroup, NgpToggleGroupItem],
+          componentProperties: { value: [] as string[] },
+        },
+      );
+
+      const three = getByRole('radio', { name: 'Three' });
+      three.focus();
+
+      // the user is on Three when the app selects One: arrow keys must still start from Three
+      await rerender({ componentProperties: { value: ['1'] } });
+      await fixture.whenStable();
+
+      expect(three).toHaveFocus();
+      expect(three).toHaveAttribute('tabindex', '0');
+      expect(getByRole('radio', { name: 'One' })).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should keep the tab stop on the focused item inside a shadow root when the value changes from outside', async () => {
+      @Component({
+        selector: 'app-shadow-toggle-group',
+        imports: [NgpToggleGroup, NgpToggleGroupItem],
+        encapsulation: ViewEncapsulation.ShadowDom,
+        template: `
+          <div [ngpToggleGroupValue]="value()" ngpToggleGroup>
+            <button ngpToggleGroupItem ngpToggleGroupItemValue="1">One</button>
+            <button ngpToggleGroupItem ngpToggleGroupItemValue="2">Two</button>
+            <button ngpToggleGroupItem ngpToggleGroupItemValue="3">Three</button>
+          </div>
+        `,
+      })
+      class ShadowToggleGroup {
+        readonly value = signal<string[]>([]);
+      }
+
+      const { fixture } = await render(ShadowToggleGroup);
+      const shadowRoot = (fixture.nativeElement as HTMLElement).shadowRoot as ShadowRoot;
+      const item = (value: string) =>
+        shadowRoot.querySelector(`[ngpToggleGroupItemValue="${value}"]`) as HTMLElement;
+
+      // document.activeElement is the shadow host here, not the focused item
+      item('3').focus();
+      fixture.componentInstance.value.set(['1']);
+      await fixture.whenStable();
+
+      expect(shadowRoot.activeElement).toBe(item('3'));
+      expect(item('3')).toHaveAttribute('tabindex', '0');
+      expect(item('1')).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should give the tab stop to the selected item when the roving focus state is hoisted', async () => {
+      @Component({
+        selector: 'app-hoisted-roving-focus-toggle-group',
+        imports: [NgpToggleGroup, NgpToggleGroupItem],
+        providers: [provideRovingFocusGroupState()],
+        template: `
+          <div [ngpToggleGroupValue]="['2']" ngpToggleGroup>
+            <button ngpToggleGroupItem ngpToggleGroupItemValue="1">One</button>
+            <button ngpToggleGroupItem ngpToggleGroupItemValue="2">Two</button>
+          </div>
+        `,
+      })
+      class HoistedRovingFocusToggleGroup {}
+
+      // the wrapper provides the roving focus state but no group, so the toggle group still owns its own
+      const { getByRole } = await render(HoistedRovingFocusToggleGroup);
+
+      expect(getByRole('radio', { name: 'Two' })).toHaveAttribute('tabindex', '0');
+      expect(getByRole('radio', { name: 'One' })).toHaveAttribute('tabindex', '-1');
+    });
+
+    // a group inside a toolbar joins the toolbar's roving focus group, and the
+    // toolbar pattern enters on its first control
+    it('should leave the tab stop to the toolbar a single-select group is nested in', async () => {
+      const { getByRole } = await render(
+        `<div ngpToolbar>
+          <button ngpRovingFocusItem>Bold</button>
+          <div ngpToggleGroup [ngpToggleGroupValue]="value">
+            <button ngpToggleGroupItem ngpToggleGroupItemValue="left">Left</button>
+            <button ngpToggleGroupItem ngpToggleGroupItemValue="center">Center</button>
+          </div>
+        </div>`,
+        {
+          imports: [NgpToolbar, NgpRovingFocusItem, NgpToggleGroup, NgpToggleGroupItem],
+          componentProperties: { value: ['center'] },
+        },
+      );
+
+      expect(getByRole('button', { name: 'Bold' })).toHaveAttribute('tabindex', '0');
+      expect(getByRole('radio', { name: 'Center' })).toHaveAttribute('tabindex', '-1');
+    });
+
+    // a multiple-select group is a set of toggle buttons, which the toolbar pattern
+    // enters on the first control rather than on a pressed one
+    it('should leave the tab stop on the first item in a multiple-select group', async () => {
+      const { getByRole } = await render(
+        `<div ngpToggleGroup ngpToggleGroupType="multiple" [ngpToggleGroupValue]="value">
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="1">One</button>
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="2">Two</button>
+          <button ngpToggleGroupItem ngpToggleGroupItemValue="3">Three</button>
+        </div>`,
+        {
+          imports: [NgpToggleGroup, NgpToggleGroupItem],
+          componentProperties: { value: ['2', '3'] },
+        },
+      );
+
+      expect(getByRole('button', { name: 'One' })).toHaveAttribute('tabindex', '0');
+      expect(getByRole('button', { name: 'Two' })).toHaveAttribute('tabindex', '-1');
+      expect(getByRole('button', { name: 'Three' })).toHaveAttribute('tabindex', '-1');
     });
   });
 
