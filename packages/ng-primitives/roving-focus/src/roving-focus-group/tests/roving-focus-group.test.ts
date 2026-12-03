@@ -292,11 +292,11 @@ describe('NgpRovingFocusGroup', () => {
       expect(container.getByTestId('inner-1')).toHaveAttribute('tabindex', '0');
       expect(container.getByTestId('inner-2')).toHaveAttribute('tabindex', '-1');
 
-      const inner2 = container.getByTestId('inner-2');
-      inner2.focus();
-      fireEvent.keyDown(inner2, { key: 'ArrowDown' });
+      const inner1 = container.getByTestId('inner-1');
+      inner1.focus();
+      fireEvent.keyDown(inner1, { key: 'ArrowDown' });
 
-      expect(container.getByTestId('inner-1')).toHaveFocus();
+      expect(container.getByTestId('inner-2')).toHaveFocus();
     });
 
     it('should create its own group without inheriting below an isolated parent group', async () => {
