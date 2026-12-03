@@ -625,7 +625,13 @@ describe('NgpCombobox', () => {
         await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
         await fixture.whenStable();
 
-        await combobox.openDropdown();
+        const show = vi.spyOn(combobox.portal()!, 'show');
+        const opening = combobox.openDropdown();
+
+        // The portal is shown synchronously, not after the reopen microtask. Nothing a consumer
+        // can read changes yet: the overlay opens in a timer, and openChange(true) follows it.
+        expect(show).toHaveBeenCalledTimes(1);
+        await opening;
 
         expect(screen.getByRole('listbox')).toBeInTheDocument();
         expect(fixture.componentInstance.open).toBe(true);
