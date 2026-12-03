@@ -77,6 +77,7 @@ export interface NgpRovingFocusGroupState {
    */
   activateLast(origin?: FocusOrigin): void;
   /**
+   * @internal
    * Whether nested roving focus groups create their own group instead of joining this one.
    */
   readonly isolated?: boolean;

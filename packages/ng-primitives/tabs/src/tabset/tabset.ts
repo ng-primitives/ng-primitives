@@ -87,6 +87,7 @@ export class NgpTabset {
       disabled: signal(false),
       wrap: this.wrap,
       homeEnd: signal(true),
+      inherit: false,
       isolate: true,
     });
   }
