@@ -466,7 +466,7 @@ describe('Navigation Menu', () => {
       expect(trigger).not.toHaveAttribute('data-open');
     });
 
-    it('should open on a click before the hover delay elapses and close on the next click', async () => {
+    it('should still open on a click before the hover delay elapses, and close on the next click', async () => {
       const { fixture, trigger } = await renderWithFakeTimers();
 
       fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
@@ -501,13 +501,82 @@ describe('Navigation Menu', () => {
       expect(trigger).not.toHaveAttribute('data-open');
     });
 
-    it('should toggle on a click after a mouse press that was cancelled', async () => {
+    it.each([
+      ['was cancelled', (trigger: HTMLElement) => fireEvent.pointerCancel(trigger)],
+      [
+        'was dragged off the trigger',
+        (trigger: HTMLElement) => {
+          // held off the trigger past the hide delay, then back to rest until the hover reopens it
+          fireEvent.pointerLeave(trigger, { pointerType: 'mouse', buttons: 1 });
+          vi.advanceTimersByTime(150);
+          fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+          vi.advanceTimersByTime(200);
+        },
+      ],
+    ])(
+      'should toggle on a click without a pointerdown after a mouse press that %s',
+      async (_, endPress) => {
+        const { fixture, trigger } = await hoverOpen();
+
+        fireEvent.pointerDown(trigger, { pointerType: 'mouse', button: 0 });
+        endPress(trigger);
+        fixture.detectChanges();
+
+        expect(trigger).toHaveAttribute('data-open');
+
+        // e.g. a click forwarded from a <label for>
+        fireEvent.click(trigger, { detail: 1 });
+        fixture.detectChanges();
+
+        expect(trigger).not.toHaveAttribute('data-open');
+      },
+    );
+
+    it('should keep a hover-opened menu open when its trigger is pressed with a pen', async () => {
       const { fixture, trigger } = await hoverOpen();
 
-      fireEvent.pointerDown(trigger, { pointerType: 'mouse', button: 0 });
-      fireEvent.pointerCancel(trigger);
-      // e.g. a click forwarded from a <label for>
-      fireEvent.click(trigger, { detail: 1 });
+      press(trigger, 'pen');
+      fixture.detectChanges();
+
+      expect(trigger).toHaveAttribute('data-open');
+
+      press(trigger, 'pen');
+      fixture.detectChanges();
+
+      expect(trigger).not.toHaveAttribute('data-open');
+    });
+
+    it('should close on a click a click-opened menu the pointer left and rested on again', async () => {
+      const { fixture, trigger } = await renderWithFakeTimers();
+
+      press(trigger, 'mouse');
+      fixture.detectChanges();
+
+      expect(trigger).toHaveAttribute('data-open');
+
+      // the pointer moves to the content and back to the trigger, then rests past the show delay
+      fireEvent.pointerLeave(trigger, { pointerType: 'mouse' });
+      fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+      vi.advanceTimersByTime(200);
+      press(trigger, 'mouse');
+      fixture.detectChanges();
+
+      expect(trigger).not.toHaveAttribute('data-open');
+    });
+
+    it('should close on a click an Enter-opened menu the pointer left and rested on again', async () => {
+      const { fixture, trigger } = await renderWithFakeTimers();
+
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      fixture.detectChanges();
+
+      expect(trigger).toHaveAttribute('data-open');
+
+      fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+      fireEvent.pointerLeave(trigger, { pointerType: 'mouse' });
+      fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+      vi.advanceTimersByTime(200);
+      press(trigger, 'mouse');
       fixture.detectChanges();
 
       expect(trigger).not.toHaveAttribute('data-open');

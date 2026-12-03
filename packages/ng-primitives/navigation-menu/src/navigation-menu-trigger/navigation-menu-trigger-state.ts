@@ -273,6 +273,11 @@ export const [
     }
 
     function onPointerLeave(event: PointerEvent): void {
+      // a press dragged off the trigger never clicks it
+      if (event.buttons !== 0) {
+        clearPointerType();
+      }
+
       if (disabled() || event.pointerType === 'touch') {
         return;
       }
@@ -394,9 +399,12 @@ export const [
       showTimeout = setTimeout(showOnHover, delay);
     }
 
+    // Only a menu the hover itself opened is marked: one a click or the keyboard opened stays a
+    // menu the next click closes, however long the pointer rests on its trigger afterwards.
     function showOnHover(): void {
+      const wasClosed = !open();
       show();
-      openedByHover = true;
+      openedByHover = wasClosed;
     }
 
     function scheduleHide(): void {
