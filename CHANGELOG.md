@@ -1,3 +1,14 @@
+## 0.130.7 (2026-12-03)
+
+### 🩹 Fixes
+
+- **tabs,roving-focus:** give groups inside a tab panel their own roving focus group ([#1151](https://github.com/ng-primitives/ng-primitives/pull/1151), [#929](https://github.com/ng-primitives/ng-primitives/issues/929))
+
+### ❤️ Thank You
+
+- Alexander Ciesielski @alexciesielski
+- Ashley Hunter
+
 ## 0.130.6 (2026-12-03)
 
 ### 🚀 Features
