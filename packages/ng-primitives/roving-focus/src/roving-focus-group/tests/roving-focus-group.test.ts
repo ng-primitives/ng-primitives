@@ -20,6 +20,16 @@ class TestIsolatedGroup {
   }
 }
 
+@Directive({
+  selector: '[testStandaloneGroup]',
+  providers: [provideRovingFocusGroupState({ inherit: false })],
+})
+class TestStandaloneGroup {
+  constructor() {
+    ngpRovingFocusGroup({ inherit: false });
+  }
+}
+
 describe('NgpRovingFocusGroup', () => {
   it('should initialise correctly', async () => {
     const container = await render(`<div ngpRovingFocusGroup></div>`, {
@@ -401,6 +411,35 @@ describe('NgpRovingFocusGroup', () => {
       fireEvent.keyDown(inner2, { key: 'ArrowDown' });
 
       expect(container.getByTestId('inner-1')).toHaveFocus();
+    });
+
+    it('should create its own group without inheriting below an isolated parent group', async () => {
+      const container = await render(
+        `<div testIsolatedGroup>
+          <button ngpRovingFocusItem data-testid="outer-1">Outer 1</button>
+          <div testStandaloneGroup>
+            <button ngpRovingFocusItem data-testid="inner-1">Inner 1</button>
+            <button ngpRovingFocusItem data-testid="inner-2">Inner 2</button>
+          </div>
+          <button ngpRovingFocusItem data-testid="outer-2">Outer 2</button>
+        </div>`,
+        { imports: [...imports, TestIsolatedGroup, TestStandaloneGroup] },
+      );
+
+      expect(container.getByTestId('outer-1')).toHaveAttribute('tabindex', '0');
+      expect(container.getByTestId('outer-2')).toHaveAttribute('tabindex', '-1');
+      expect(container.getByTestId('inner-1')).toHaveAttribute('tabindex', '0');
+      expect(container.getByTestId('inner-2')).toHaveAttribute('tabindex', '-1');
+
+      const inner1 = container.getByTestId('inner-1');
+      inner1.focus();
+      fireEvent.keyDown(inner1, { key: 'ArrowDown' });
+      expect(container.getByTestId('inner-2')).toHaveFocus();
+
+      const outer1 = container.getByTestId('outer-1');
+      outer1.focus();
+      fireEvent.keyDown(outer1, { key: 'ArrowDown' });
+      expect(container.getByTestId('outer-2')).toHaveFocus();
     });
   });
 });

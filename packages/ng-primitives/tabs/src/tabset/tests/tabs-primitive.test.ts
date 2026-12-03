@@ -1,12 +1,25 @@
 import { Dir } from '@angular/cdk/bidi';
+import { Component, input, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { fireEvent, render } from '@testing-library/angular';
 import { NgpRadioGroup, NgpRadioItem } from 'ng-primitives/radio';
+import { NgpRovingFocusItem } from 'ng-primitives/roving-focus';
 import { NgpTabButton, NgpTabList, NgpTabPanel, NgpTabset } from 'ng-primitives/tabs';
 import { NgpToggleGroup, NgpToggleGroupItem } from 'ng-primitives/toggle-group';
+import { NgpToolbar } from 'ng-primitives/toolbar';
 import { describe, expect, it, vi } from 'vitest';
 
 const imports = [NgpTabset, NgpTabButton, NgpTabList, NgpTabPanel];
+
+@Component({
+  selector: 'test-tab-button',
+  imports: [NgpTabButton],
+  template: `<button [ngpTabButtonValue]="value()" ngpTabButton>{{ label() }}</button>`,
+})
+class TestTabButton {
+  readonly value = input.required<string>();
+  readonly label = input.required<string>();
+}
 
 /**
  * A standard three-tab tabset used across many tests.
@@ -730,6 +743,134 @@ describe('NgpTabset (primitive)', () => {
       expect(getByRole('tab', { name: 'Features' })).toHaveAttribute('tabindex', '-1');
       expect(getByRole('radio', { name: 'Small' })).toHaveAttribute('tabindex', '0');
       expect(getByRole('radio', { name: 'Large' })).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should share one group between a toolbar in the panel and a toggle group inside it', async () => {
+      const { getByRole } = await render(
+        tabsWithPanelContent(`<div ngpToolbar>
+            <button ngpRovingFocusItem>Undo</button>
+            ${toggleGroup}
+          </div>`),
+        { imports: [...imports, NgpToolbar, NgpRovingFocusItem, NgpToggleGroup, NgpToggleGroupItem] },
+      );
+
+      const undo = getByRole('button', { name: 'Undo' });
+      const bold = getByRole('radio', { name: 'Bold' });
+      const italic = getByRole('radio', { name: 'Italic' });
+
+      expect(getByRole('tab', { name: 'Overview' })).toHaveAttribute('tabindex', '0');
+      expect(getByRole('tab', { name: 'Features' })).toHaveAttribute('tabindex', '-1');
+      expect(undo).toHaveAttribute('tabindex', '0');
+      expect(bold).toHaveAttribute('tabindex', '-1');
+      expect(italic).toHaveAttribute('tabindex', '-1');
+
+      undo.focus();
+      fireEvent.keyDown(undo, { key: 'ArrowRight' });
+      expect(bold).toHaveFocus();
+
+      fireEvent.keyDown(bold, { key: 'ArrowRight' });
+      expect(italic).toHaveFocus();
+
+      fireEvent.keyDown(italic, { key: 'ArrowRight' });
+      expect(italic).toHaveFocus();
+
+      fireEvent.keyDown(italic, { key: 'Home' });
+      expect(undo).toHaveFocus();
+    });
+
+    it('should keep arrow keys within a toggle group that appears in the panel later', async () => {
+      const show = signal(false);
+      const { fixture, getByRole } = await render(
+        tabsWithPanelContent(`@if (show()) {${toggleGroup}}`),
+        {
+          imports: [...imports, NgpToggleGroup, NgpToggleGroupItem],
+          componentProperties: { show },
+        },
+      );
+
+      show.set(true);
+      fixture.detectChanges();
+
+      const bold = getByRole('radio', { name: 'Bold' });
+      const italic = getByRole('radio', { name: 'Italic' });
+
+      expect(getByRole('tab', { name: 'Overview' })).toHaveAttribute('tabindex', '0');
+      expect(bold).toHaveAttribute('tabindex', '0');
+      expect(italic).toHaveAttribute('tabindex', '-1');
+
+      bold.focus();
+      fireEvent.keyDown(bold, { key: 'ArrowRight' });
+      expect(italic).toHaveFocus();
+
+      fireEvent.keyDown(italic, { key: 'ArrowRight' });
+      expect(bold).toHaveFocus();
+    });
+
+    it('should keep arrow keys within a tabset nested in the panel', async () => {
+      const { getByRole } = await render(
+        tabsWithPanelContent(`<div ngpTabset>
+            <div ngpTabList>
+              <button ngpTabButton ngpTabButtonValue="daily">Daily</button>
+              <button ngpTabButton ngpTabButtonValue="weekly">Weekly</button>
+            </div>
+            <div ngpTabPanel ngpTabPanelValue="daily">Daily content</div>
+            <div ngpTabPanel ngpTabPanelValue="weekly">Weekly content</div>
+          </div>`),
+        { imports },
+      );
+
+      const overview = getByRole('tab', { name: 'Overview' });
+      const features = getByRole('tab', { name: 'Features' });
+      const daily = getByRole('tab', { name: 'Daily' });
+      const weekly = getByRole('tab', { name: 'Weekly' });
+
+      expect(overview).toHaveAttribute('tabindex', '0');
+      expect(features).toHaveAttribute('tabindex', '-1');
+      expect(daily).toHaveAttribute('tabindex', '0');
+      expect(weekly).toHaveAttribute('tabindex', '-1');
+
+      daily.focus();
+      fireEvent.keyDown(daily, { key: 'ArrowRight' });
+      expect(weekly).toHaveFocus();
+
+      fireEvent.keyDown(weekly, { key: 'ArrowRight' });
+      expect(daily).toHaveFocus();
+
+      overview.focus();
+      fireEvent.keyDown(overview, { key: 'ArrowRight' });
+      expect(features).toHaveFocus();
+
+      fireEvent.keyDown(features, { key: 'ArrowRight' });
+      expect(overview).toHaveFocus();
+    });
+  });
+
+  describe('tab buttons declared in another component', () => {
+    it('should move between a tab button from another template and a regular tab button', async () => {
+      const { getByRole } = await render(
+        `<div ngpTabset>
+          <div ngpTabList>
+            <test-tab-button value="overview" label="Overview" />
+            <button ngpTabButton ngpTabButtonValue="features">Features</button>
+          </div>
+          <div ngpTabPanel ngpTabPanelValue="overview">Overview content</div>
+          <div ngpTabPanel ngpTabPanelValue="features">Features content</div>
+        </div>`,
+        { imports: [...imports, TestTabButton] },
+      );
+
+      const overview = getByRole('tab', { name: 'Overview' });
+      const features = getByRole('tab', { name: 'Features' });
+
+      expect(overview).toHaveAttribute('tabindex', '0');
+      expect(features).toHaveAttribute('tabindex', '-1');
+
+      overview.focus();
+      fireEvent.keyDown(overview, { key: 'ArrowRight' });
+      expect(features).toHaveFocus();
+
+      fireEvent.keyDown(features, { key: 'ArrowLeft' });
+      expect(overview).toHaveFocus();
     });
   });
 
