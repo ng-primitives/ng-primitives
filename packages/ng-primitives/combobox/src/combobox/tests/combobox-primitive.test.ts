@@ -278,6 +278,8 @@ function removeLingeringDropdown() {
   }
 }
 
+afterEach(removeLingeringDropdown);
+
 /** Reopens the dropdown from its own close notification, once. */
 @Component({
   imports: [NgpCombobox, NgpComboboxDropdown, NgpComboboxInput, NgpComboboxPortal],
@@ -327,8 +329,6 @@ class RecordOpenAnnouncementComboboxComponent {
 }
 
 describe('NgpCombobox', () => {
-  afterEach(removeLingeringDropdown);
-
   describe('roles & attributes', () => {
     it('should initialize correctly', async () => {
       await render(TestComponent);
@@ -979,8 +979,6 @@ describe('NgpCombobox', () => {
 });
 
 describe('NgpCombobox Multi-select', () => {
-  afterEach(removeLingeringDropdown);
-
   it('should set aria-multiselectable="true" on the dropdown', async () => {
     await render(MultiSelectTestComponent);
     await userEvent.click(screen.getByTestId('multi-combobox-button'));
@@ -1097,8 +1095,6 @@ describe('NgpComboboxDropdown', () => {
 });
 
 describe('NgpComboboxOption', () => {
-  afterEach(removeLingeringDropdown);
-
   it('should render custom content inside option', async () => {
     @Component({
       imports: [
@@ -1132,8 +1128,6 @@ describe('NgpComboboxOption', () => {
 });
 
 describe('NgpComboboxInput', () => {
-  afterEach(removeLingeringDropdown);
-
   it('should not throw when text in entered that does not match any options and committed with enter', async () => {
     await render(TestComponent);
     const input = screen.getByRole('combobox');
@@ -1154,8 +1148,6 @@ describe('NgpComboboxInput', () => {
 });
 
 describe('NgpComboboxPortal', () => {
-  afterEach(removeLingeringDropdown);
-
   it('should render the dropdown in a portal outside the component', async () => {
     await render(TestComponent);
     const button = screen.getByTestId('combobox-button');
@@ -1223,8 +1215,6 @@ class SelectAllTestComponent {
 }
 
 describe('NgpCombobox Select All', () => {
-  afterEach(removeLingeringDropdown);
-
   it('should display "Select All" option', async () => {
     await render(SelectAllTestComponent);
 
@@ -1622,8 +1612,6 @@ describe('NgpCombobox Virtual Scrolling', () => {
       this.value = values;
     }
   }
-
-  afterEach(removeLingeringDropdown);
 
   describe('Virtual Scrolling Integration', () => {
     it('should use allOptions for active descendant count instead of DOM options', async () => {
@@ -2203,8 +2191,6 @@ describe('NgpCombobox without input', () => {
     }
   }
 
-  afterEach(removeLingeringDropdown);
-
   it('should have proper tabindex when no input is present', async () => {
     await render(NoInputTestComponent);
     const combobox = screen.getByTestId('combobox-without-input');
@@ -2469,8 +2455,6 @@ class TestActivatedOutputComponent {
 }
 
 describe('NgpComboboxOption activated output', () => {
-  afterEach(removeLingeringDropdown);
-
   it('should emit activated when option with value is clicked', async () => {
     const { fixture } = await render(TestActivatedOutputComponent);
     const component = fixture.componentInstance;
@@ -2573,8 +2557,6 @@ describe('NgpComboboxOption activated output', () => {
 });
 
 describe('openChange events', () => {
-  afterEach(removeLingeringDropdown);
-
   it('should emit true once the dropdown is open', async () => {
     const { fixture } = await render(RecordOpenAnnouncementComboboxComponent);
 
@@ -3002,8 +2984,6 @@ describe('NgpCombobox container', () => {
 });
 
 describe('NgpCombobox ArrowUp open options and scrolling', () => {
-  afterEach(removeLingeringDropdown);
-
   it('ArrowUp opens dropdown and activates last option (input)', async () => {
     await render(TestComponent);
 
