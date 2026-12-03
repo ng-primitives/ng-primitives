@@ -382,20 +382,11 @@ export class NgpCombobox {
   }
 
   /**
-   * Handles the dropdown being closed.
-   * Emits the openChange event and resets the active descendant.
+   * Handles the dropdown being closed: emits openChange(false) and clears the active option.
    * @internal
    */
   onOverlayClosed(): void {
     this.closing.set(true);
-    this.emitClosed();
-  }
-
-  /**
-   * Emits openChange(false) and resets the active descendant. Every close is reported through
-   * here, so no closed dropdown leaves an `aria-activedescendant` behind on the input.
-   */
-  private emitClosed(): void {
     this.openChange.emit(false);
     this.activeDescendantManager.reset();
   }
