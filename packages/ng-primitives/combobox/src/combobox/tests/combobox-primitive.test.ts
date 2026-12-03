@@ -666,6 +666,23 @@ describe('NgpCombobox', () => {
         expect(dropdown).toBeInTheDocument();
       });
 
+      it('should remove aria-activedescendant from the input during the exit animation', async () => {
+        await render(TestComponent);
+        const input = screen.getByRole('combobox');
+
+        await userEvent.click(input);
+        await userEvent.keyboard('{ArrowDown}');
+        const dropdown = await screen.findByRole('listbox');
+        await waitFor(() => expect(input).toHaveAttribute('aria-activedescendant'));
+
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => expect(dropdown).toHaveAttribute('data-exit'));
+
+        // The options are still in the dropdown, so only clearing the active one removes the reference.
+        await waitFor(() => expect(input).not.toHaveAttribute('aria-activedescendant'));
+        expect(dropdown).toBeInTheDocument();
+      });
+
       it('should reopen the dropdown when a character is typed during the exit animation', async () => {
         const { fixture } = await render(TestComponent);
         const input = screen.getByRole('combobox');
