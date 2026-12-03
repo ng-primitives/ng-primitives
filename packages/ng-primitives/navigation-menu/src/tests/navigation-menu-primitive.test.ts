@@ -359,6 +359,171 @@ describe('Navigation Menu', () => {
     });
   });
 
+  describe('Trigger Click Activation', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function renderWithFakeTimers() {
+      vi.useFakeTimers();
+
+      const { fixture } = await render(TestNavigationMenuComponent);
+      fixture.componentInstance.showDelay = 200;
+      fixture.componentInstance.hideDelay = 150;
+      fixture.detectChanges();
+
+      const trigger: HTMLElement = fixture.debugElement.nativeElement.querySelector(
+        '[data-testid="trigger-products"]',
+      );
+
+      return { fixture, trigger };
+    }
+
+    async function hoverOpen() {
+      const { fixture, trigger } = await renderWithFakeTimers();
+
+      fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+      vi.advanceTimersByTime(200);
+      fixture.detectChanges();
+
+      expect(trigger).toHaveAttribute('data-open');
+
+      return { fixture, trigger };
+    }
+
+    function press(trigger: HTMLElement, pointerType: string): void {
+      fireEvent.pointerDown(trigger, { pointerType, button: 0 });
+      fireEvent.click(trigger, { detail: 1 });
+    }
+
+    it('should keep a hover-opened menu open when its trigger is clicked with a mouse', async () => {
+      const { fixture, trigger } = await hoverOpen();
+
+      press(trigger, 'mouse');
+      vi.advanceTimersByTime(200);
+      fixture.detectChanges();
+
+      expect(trigger).toHaveAttribute('data-open');
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('should close a hover-opened menu on the second mouse click', async () => {
+      const { fixture, trigger } = await hoverOpen();
+
+      press(trigger, 'mouse');
+      fixture.detectChanges();
+      press(trigger, 'mouse');
+      fixture.detectChanges();
+
+      expect(trigger).not.toHaveAttribute('data-open');
+    });
+
+    it('should open the menu on a touch tap and close it on a second tap', async () => {
+      const { fixture, trigger } = await renderWithFakeTimers();
+
+      press(trigger, 'touch');
+      fixture.detectChanges();
+
+      expect(trigger).toHaveAttribute('data-open');
+
+      press(trigger, 'touch');
+      fixture.detectChanges();
+
+      expect(trigger).not.toHaveAttribute('data-open');
+    });
+
+    it('should close a hover-opened menu on a touch tap', async () => {
+      const { fixture, trigger } = await hoverOpen();
+
+      press(trigger, 'touch');
+      fixture.detectChanges();
+
+      expect(trigger).not.toHaveAttribute('data-open');
+    });
+
+    it('should close a hover-opened menu on a click without a pointer press', async () => {
+      const { fixture, trigger } = await hoverOpen();
+
+      // Enter and Space on a button, and a screen reader's activation, dispatch a click with detail 0
+      fireEvent.click(trigger, { detail: 0 });
+      fixture.detectChanges();
+
+      expect(trigger).not.toHaveAttribute('data-open');
+    });
+
+    it('should close on a mouse click a menu the keyboard reopened under a resting pointer', async () => {
+      const { fixture, trigger } = await hoverOpen();
+
+      fireEvent.keyDown(trigger, { key: 'Escape' });
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      fixture.detectChanges();
+
+      expect(trigger).toHaveAttribute('data-open');
+
+      press(trigger, 'mouse');
+      fixture.detectChanges();
+
+      expect(trigger).not.toHaveAttribute('data-open');
+    });
+
+    it('should open on a click before the hover delay elapses and close on the next click', async () => {
+      const { fixture, trigger } = await renderWithFakeTimers();
+
+      fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+      vi.advanceTimersByTime(100);
+      press(trigger, 'mouse');
+      fixture.detectChanges();
+
+      expect(trigger).toHaveAttribute('data-open');
+
+      vi.advanceTimersByTime(200);
+      press(trigger, 'mouse');
+      fixture.detectChanges();
+
+      expect(trigger).not.toHaveAttribute('data-open');
+    });
+
+    it('should not reopen a menu closed by a click when a pending hover delay elapses', async () => {
+      const { fixture, trigger } = await hoverOpen();
+
+      // the pointer leaves and returns within the hide delay, so the menu stays open
+      fireEvent.pointerLeave(trigger, { pointerType: 'mouse' });
+      fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+      vi.advanceTimersByTime(100);
+      press(trigger, 'mouse');
+      fixture.detectChanges();
+
+      expect(trigger).not.toHaveAttribute('data-open');
+
+      vi.advanceTimersByTime(200);
+      fixture.detectChanges();
+
+      expect(trigger).not.toHaveAttribute('data-open');
+    });
+
+    it('should toggle on a click after a mouse press that was cancelled', async () => {
+      const { fixture, trigger } = await hoverOpen();
+
+      fireEvent.pointerDown(trigger, { pointerType: 'mouse', button: 0 });
+      fireEvent.pointerCancel(trigger);
+      // e.g. a click forwarded from a <label for>
+      fireEvent.click(trigger, { detail: 1 });
+      fixture.detectChanges();
+
+      expect(trigger).not.toHaveAttribute('data-open');
+    });
+
+    it('should toggle on a click after a secondary-button press', async () => {
+      const { fixture, trigger } = await hoverOpen();
+
+      fireEvent.pointerDown(trigger, { pointerType: 'mouse', button: 2 });
+      fireEvent.click(trigger, { detail: 1 });
+      fixture.detectChanges();
+
+      expect(trigger).not.toHaveAttribute('data-open');
+    });
+  });
+
   describe('Keyboard Navigation - Horizontal Menu', () => {
     it('should open content with ArrowDown and focus first item', async () => {
       const { fixture } = await render(TestNavigationMenuComponent);

@@ -229,6 +229,11 @@ export const [
     let contentFocusFirstFn: (() => void) | null = null;
     let contentFocusLastFn: (() => void) | null = null;
     let wasOpen = false;
+    // Whether the pointer resting on the trigger opened the menu, and no press has touched it since.
+    let openedByHover = false;
+    // The pointer type of a primary-button press on the trigger, kept until its click. Clicks
+    // without one (keyboard, screen readers) see null.
+    let lastPointerType: string | null = null;
 
     // Host bindings
     attrBinding(element, 'id', id);
@@ -243,6 +248,8 @@ export const [
     listener(element, 'pointerleave', onPointerLeave);
     listener(element, 'focus', onFocus);
     listener(element, 'blur', onBlur);
+    listener(element, 'pointerdown', onPointerDown);
+    listener(element, 'pointercancel', clearPointerType);
     listener(element, 'click', onClick);
     listener(element, 'keydown', onKeydown);
 
@@ -270,6 +277,7 @@ export const [
         return;
       }
       isPointerOverTrigger = false;
+      openedByHover = false;
       clearShowTimeout();
       scheduleHide();
     }
@@ -291,11 +299,41 @@ export const [
       scheduleHide();
     }
 
-    function onClick(): void {
+    function onPointerDown(event: PointerEvent): void {
+      lastPointerType = event.button === 0 ? event.pointerType : null;
+    }
+
+    // Not cleared on pointerup: it fires before the click that needs the pointer type.
+    function clearPointerType(): void {
+      lastPointerType = null;
+    }
+
+    function onClick(event: MouseEvent): void {
+      const pointerType = lastPointerType;
+      const wasOpenedByHover = openedByHover;
+      clearPointerType();
+      openedByHover = false;
+
       if (disabled()) {
         return;
       }
-      // For touch/click, toggle immediately
+
+      // a pending hover delay would reopen the menu this click closes
+      clearShowTimeout();
+
+      // the pointer resting on the trigger already opened the menu, so the mouse or pen press
+      // that follows must not close it again. Touch taps, keyboard and screen reader activation
+      // still toggle it, and so does the next press.
+      if (
+        open() &&
+        wasOpenedByHover &&
+        event.detail !== 0 &&
+        pointerType !== null &&
+        pointerType !== 'touch'
+      ) {
+        return;
+      }
+
       if (open()) {
         hide('mouse');
       } else {
@@ -349,13 +387,16 @@ export const [
       const delay = navigationMenuState().showDelay();
 
       if (delay === 0) {
-        show();
+        showOnHover();
         return;
       }
 
-      showTimeout = setTimeout(() => {
-        show();
-      }, delay);
+      showTimeout = setTimeout(showOnHover, delay);
+    }
+
+    function showOnHover(): void {
+      show();
+      openedByHover = true;
     }
 
     function scheduleHide(): void {
@@ -390,6 +431,8 @@ export const [
     }
 
     function show(): Promise<void> {
+      openedByHover = false;
+
       if (disabled()) {
         return Promise.resolve();
       }

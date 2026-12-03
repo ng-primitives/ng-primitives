@@ -105,6 +105,8 @@ A container for a menu trigger and its content. It manages the open/close state 
 
 A button that opens navigation menu content on hover/focus.
 
+Clicking or tapping a trigger toggles its content. When resting the pointer on the trigger has already opened the content, the first click with a mouse or pen keeps it open, and the next click closes it. A tap on a touch screen, or pressing <kbd>Enter</kbd> or <kbd>Space</kbd>, is not affected.
+
 <api-docs name="NgpNavigationMenuTrigger"></api-docs>
 
 <api-reference-props name="NgpNavigationMenuTrigger"></api-reference-props>
