@@ -43,6 +43,40 @@ describe('NgpSliderThumb', () => {
     expect(onDragEnd).not.toHaveBeenCalled();
   });
 
+  it('should emit dragStart before the value jumps to a track press', async () => {
+    const events: string[] = [];
+    const { getByTestId } = await render(
+      createTemplate(`(ngpSliderValueChange)="onValueChange()"`),
+      {
+        imports: [NgpSlider, NgpSliderTrack, NgpSliderRange, NgpSliderThumb],
+        componentProperties: {
+          value: 50,
+          onDragStart: () => events.push('dragStart'),
+          onDragEnd: () => events.push('dragEnd'),
+          onValueChange: () => events.push('valueChange'),
+        },
+      },
+    );
+    const track = getByTestId('track');
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 100,
+      bottom: 20,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const press = { bubbles: true, cancelable: true, clientX: 30, clientY: 10, pointerId: 1 };
+    track.dispatchEvent(new PointerEvent('pointerdown', press));
+    document.dispatchEvent(new PointerEvent('pointerup', press));
+
+    expect(events).toEqual(['dragStart', 'valueChange', 'dragEnd']);
+  });
+
   it('should emit dragEnd when pointer up after pointer down', async () => {
     const onDragStart = vi.fn();
     const onDragEnd = vi.fn();

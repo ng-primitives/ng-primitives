@@ -99,6 +99,7 @@ class VerticalTestComponent {
       [ngpRangeSliderMin]="0"
       [ngpRangeSliderMax]="100"
       [ngpRangeSliderDisabled]="disabled()"
+      (ngpRangeSliderLowChange)="events.push('lowChange')"
       ngpRangeSlider
       data-testid="range-slider"
     >
@@ -129,13 +130,16 @@ class DragEventsTestComponent {
   lowDragEndCount = 0;
   highDragStartCount = 0;
   highDragEndCount = 0;
+  readonly events: string[] = [];
 
   onLowDragStart(): void {
     this.lowDragStartCount++;
+    this.events.push('lowDragStart');
   }
 
   onLowDragEnd(): void {
     this.lowDragEndCount++;
+    this.events.push('lowDragEnd');
   }
 
   onHighDragStart(): void {
@@ -1009,6 +1013,24 @@ describe('NgpRangeSlider', () => {
         document.dispatchEvent(pointer('pointerup', 70));
       });
 
+      it('should keep dragging the low thumb up after pressing below stacked thumbs', async () => {
+        const { component, fixture, track } = await setup();
+        component.low.set(50);
+        component.high.set(50);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        track.dispatchEvent(pointer('pointerdown', 20));
+        // a real app runs change detection between pointer events
+        fixture.detectChanges();
+        document.dispatchEvent(pointer('pointermove', 30));
+
+        expect(component.low()).toBe(30);
+        expect(component.high()).toBe(50);
+
+        document.dispatchEvent(pointer('pointerup', 30));
+      });
+
       it('should only drag the pressed thumb when the press lands on a thumb', async () => {
         const { component, fixture } = await setup();
         component.low.set(50);
@@ -1187,6 +1209,21 @@ describe('NgpRangeSlider', () => {
       document.dispatchEvent(pointer('pointerup', 100));
     });
 
+    it('should keep focus on the pressed thumb when min and max are equal', async () => {
+      const { component, fixture, highThumb } = await setup(50, 50);
+      component.min.set(50);
+      component.max.set(50);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // a zero-width range draws the thumbs at opposite ends, so they are not stacked
+      highThumb.dispatchEvent(pointer('pointerdown', 100));
+
+      expect(document.activeElement).toBe(highThumb);
+
+      document.dispatchEvent(pointer('pointerup', 100));
+    });
+
     it('should drag the high thumb when pressing thumbs stacked at the minimum', async () => {
       const { component, lowThumb } = await setup(0, 0);
 
@@ -1337,6 +1374,15 @@ describe('NgpRangeSlider', () => {
         document.dispatchEvent(pointer('pointercancel', 75));
         expect(component.highDragEndCount).toBe(1);
         expect(component.lowDragEndCount).toBe(0);
+      });
+
+      it('should emit dragStart before the value jumps to the press', async () => {
+        const { component, track } = await setup();
+
+        track.dispatchEvent(pointer('pointerdown', 25));
+        document.dispatchEvent(pointer('pointerup', 25));
+
+        expect(component.events).toEqual(['lowDragStart', 'lowChange', 'lowDragEnd']);
       });
 
       it('should emit dragStart only once when pressing directly on a thumb', async () => {

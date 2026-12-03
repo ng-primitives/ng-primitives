@@ -64,7 +64,9 @@ export const [
     let dragging = false;
     let activePointerId: number | null = null;
     let grabOffset = 0;
-    let stackedAtDragStart = false;
+    let stackedAtPress = false;
+    // checked on the first move, once a track press has moved its thumb to the pointer
+    let checkStackedOnMove = false;
     let cleanupDocumentListeners: (() => void)[] = [];
 
     // Determine which thumb this is based on registration order
@@ -126,7 +128,8 @@ export const [
 
     function isPinned(): boolean {
       const { low, high, min, max } = rangeSlider();
-      if (low() !== high()) {
+      // a zero-width range draws the thumbs at opposite ends, so they are not stacked
+      if (low() !== high() || min() === max()) {
         return false;
       }
       return thumb() === 'high' ? high() === max() : low() === min();
@@ -141,8 +144,8 @@ export const [
       activePointerId = event.pointerId;
       grabOffset = offset;
       // a drag handed over mid-move already chose its thumb, so only a press picks one
-      stackedAtDragStart =
-        event.type === 'pointerdown' && rangeSlider().low() === rangeSlider().high();
+      stackedAtPress = false;
+      checkStackedOnMove = event.type === 'pointerdown';
       onDragStart?.();
 
       // Clean up any existing listeners
@@ -216,7 +219,12 @@ export const [
       const clampedPercentage = Math.max(0, Math.min(100, percentage));
       const computedValue = min + rangeSize * (clampedPercentage / 100);
 
-      if (stackedAtDragStart && handOffStackedDrag(event, computedValue)) {
+      if (checkStackedOnMove) {
+        checkStackedOnMove = false;
+        stackedAtPress = rangeSlider().low() === rangeSlider().high();
+      }
+
+      if (stackedAtPress && handOffStackedDrag(event, computedValue)) {
         return;
       }
 
@@ -239,7 +247,7 @@ export const [
       if (Math.abs(delta) < rangeSlider().step() / 2) {
         return true;
       }
-      stackedAtDragStart = false;
+      stackedAtPress = false;
 
       const movingDown = delta < 0;
       if (movingDown !== (thumb() === 'high')) {

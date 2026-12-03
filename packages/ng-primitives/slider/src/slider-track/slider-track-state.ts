@@ -61,9 +61,10 @@ export const [
       return;
     }
 
-    setValueFromPointer(event);
+    // start the drag first, so the jump to the pointer is part of it
     slider().focusThumb(event.pointerType === 'touch' ? 'touch' : 'mouse');
     slider().startThumbDrag(event);
+    setValueFromPointer(event);
   });
 
   // Prevent mousedown default to stop the browser from stealing focus

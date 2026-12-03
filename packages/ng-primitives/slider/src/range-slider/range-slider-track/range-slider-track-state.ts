@@ -71,9 +71,10 @@ export const [
 
     const percentage = getPointerPercentage(event);
     const thumb = rangeSlider().getClosestThumb(percentage * 100);
-    setThumbValue(thumb, percentage);
+    // start the drag first, so the jump to the pointer is part of it
     rangeSlider().focusThumb(thumb, event.pointerType === 'touch' ? 'touch' : 'mouse');
     rangeSlider().startThumbDrag(thumb, event);
+    setThumbValue(thumb, percentage);
   }
 
   // Event listener
