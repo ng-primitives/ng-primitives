@@ -595,7 +595,12 @@ describe('NgpCombobox', () => {
 
       beforeEach(() => {
         const finished = new Promise<void>(resolve => (finishExit = resolve));
-        const animation = { finished, cancel: () => finishExit() } as unknown as Animation;
+        const animation = {
+          finished,
+          cancel: () => finishExit(),
+          // A long end time keeps the exit's fallback timeout from ending it first.
+          effect: { getComputedTiming: () => ({ endTime: 60_000, iterations: 1 }) },
+        } as unknown as Animation;
         Element.prototype.getAnimations = function (this: Element) {
           return this.hasAttribute('data-exit') ? [animation] : [];
         };
