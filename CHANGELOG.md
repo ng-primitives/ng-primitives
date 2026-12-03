@@ -1,3 +1,13 @@
+## 0.130.6 (2026-12-03)
+
+### 🚀 Features
+
+- **slider:** drag the thumb from a track press ([#1144](https://github.com/ng-primitives/ng-primitives/pull/1144))
+
+### ❤️ Thank You
+
+- Ashley Hunter
+
 ## 0.130.5 (2026-09-28)
 
 ### 🩹 Fixes
