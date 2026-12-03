@@ -106,7 +106,7 @@ export class NgpCombobox {
     transform: booleanAttribute,
   });
 
-  /** Emit when the dropdown open state changes. */
+  /** Emits `true` once the dropdown has opened and `false` once it starts to close. */
   readonly openChange = output<boolean>({
     alias: 'ngpComboboxOpenChange',
   });
@@ -324,28 +324,14 @@ export class NgpCombobox {
       await Promise.resolve();
     }
 
-    // Without a portal nothing can open, and no overlay would report the close that answers an
-    // openChange(true), so emit nothing. Checked after the wait above, during which the portal
-    // can be removed.
-    if (!this.portal()) {
+    await this.portal()?.show();
+
+    // show() also resolves when the open was cancelled, and without a portal nothing opens.
+    if (!this.open()) {
       return;
     }
 
     this.openChange.emit(true);
-
-    // Read again: a handler of the notification above may have replaced the portal, or removed
-    // it, which is answered here because no overlay is left to report the close.
-    const portal = this.portal();
-    if (!portal) {
-      this.emitClosed();
-      return;
-    }
-
-    await portal.show();
-
-    if (!this.open()) {
-      return;
-    }
 
     let selectedOptionIdx = -1;
 

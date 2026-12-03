@@ -303,6 +303,30 @@ class ReopenOnCloseComboboxComponent {
   }
 }
 
+/** Records what the page shows at the moment the combobox announces that it opened. */
+@Component({
+  imports: [NgpCombobox, NgpComboboxDropdown, NgpComboboxInput, NgpComboboxPortal],
+  template: `
+    <div (ngpComboboxOpenChange)="onOpenChange($event)" ngpCombobox>
+      <input ngpComboboxInput />
+      <div *ngpComboboxPortal ngpComboboxDropdown>Options</div>
+    </div>
+  `,
+})
+class RecordOpenAnnouncementComboboxComponent {
+  readonly combobox = viewChild.required(NgpCombobox);
+  readonly shownOnOpen: { open: boolean; listbox: boolean }[] = [];
+
+  onOpenChange(open: boolean) {
+    if (open) {
+      this.shownOnOpen.push({
+        open: this.combobox().open(),
+        listbox: screen.queryByRole('listbox') !== null,
+      });
+    }
+  }
+}
+
 /** Swaps or removes the portal from the open notification, before the dropdown is shown. */
 @Component({
   imports: [NgpCombobox, NgpComboboxDropdown, NgpComboboxInput, NgpComboboxPortal],
@@ -471,17 +495,6 @@ describe('NgpCombobox', () => {
       expect(fixture.componentInstance.openChanges).toEqual([true, false]);
     });
 
-    it('should open through the portal that an openChange handler puts in place', async () => {
-      const { fixture } = await render(ChangePortalOnOpenComboboxComponent);
-      const combobox = fixture.componentInstance.combobox();
-      fixture.componentInstance.portalOnOpen = 'second';
-
-      await combobox.openDropdown();
-
-      expect(combobox.open()).toBe(true);
-      expect(screen.getByRole('listbox')).toHaveTextContent('Second options');
-    });
-
     it('should render the dropdown with role="listbox"', async () => {
       await render(TestComponent);
       const button = screen.getByTestId('combobox-button');
@@ -631,7 +644,7 @@ describe('NgpCombobox', () => {
         expect(fixture.componentInstance.changes).toEqual([true, false, true]);
       });
 
-      it('should open without waiting a microtask once the exit animation has ended', async () => {
+      it('should open again once the exit animation has ended', async () => {
         const { fixture } = await render(TestComponent);
         const combobox = fixture.debugElement
           .query(By.directive(NgpCombobox))
@@ -647,11 +660,10 @@ describe('NgpCombobox', () => {
         await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
         await fixture.whenStable();
 
-        const opening = combobox.openDropdown();
+        await combobox.openDropdown();
 
-        // openChange(true) is emitted synchronously, not after the reopen microtask.
+        expect(screen.getByRole('listbox')).toBeInTheDocument();
         expect(fixture.componentInstance.open).toBe(true);
-        await opening;
       });
 
       it('should remove aria-controls from the input and the button during the exit animation', async () => {
@@ -2591,6 +2603,17 @@ describe('NgpComboboxOption activated output', () => {
 
 describe('openChange events', () => {
   afterEach(removeLingeringDropdown);
+
+  it('should emit true once the dropdown is open', async () => {
+    const { fixture } = await render(RecordOpenAnnouncementComboboxComponent);
+
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.keyboard('{ArrowDown}');
+    await screen.findByRole('listbox');
+
+    expect(fixture.componentInstance.shownOnOpen).toEqual([{ open: true, listbox: true }]);
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-expanded', 'true');
+  });
 
   it('should emit when clicking outside', async () => {
     const { fixture } = await render(TestComponent);
