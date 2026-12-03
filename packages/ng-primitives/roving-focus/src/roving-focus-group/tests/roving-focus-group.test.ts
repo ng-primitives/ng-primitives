@@ -1,8 +1,24 @@
+import { Directive } from '@angular/core';
 import { fireEvent, render, waitFor } from '@testing-library/angular';
-import { NgpRovingFocusGroup, NgpRovingFocusItem } from 'ng-primitives/roving-focus';
+import {
+  NgpRovingFocusGroup,
+  NgpRovingFocusItem,
+  ngpRovingFocusGroup,
+  provideRovingFocusGroupState,
+} from 'ng-primitives/roving-focus';
 import { describe, expect, it } from 'vitest';
 
 const imports = [NgpRovingFocusGroup, NgpRovingFocusItem];
+
+@Directive({
+  selector: '[testIsolatedGroup]',
+  providers: [provideRovingFocusGroupState({ inherit: false })],
+})
+class TestIsolatedGroup {
+  constructor() {
+    ngpRovingFocusGroup({ isolate: true });
+  }
+}
 
 describe('NgpRovingFocusGroup', () => {
   it('should initialise correctly', async () => {
@@ -339,6 +355,52 @@ describe('NgpRovingFocusGroup', () => {
         expect(container.getByTestId('item-1')).toHaveAttribute('tabindex', '0');
         expect(container.getByTestId('item-2')).toHaveAttribute('tabindex', '-1');
       });
+    });
+  });
+  describe('nested groups', () => {
+    it('should share the parent group by default', async () => {
+      const container = await render(
+        `<div ngpRovingFocusGroup>
+          <button ngpRovingFocusItem data-testid="item-1">One</button>
+          <div ngpRovingFocusGroup>
+            <button ngpRovingFocusItem data-testid="item-2">Two</button>
+            <button ngpRovingFocusItem data-testid="item-3">Three</button>
+          </div>
+        </div>`,
+        { imports },
+      );
+
+      expect(container.getByTestId('item-1')).toHaveAttribute('tabindex', '0');
+      expect(container.getByTestId('item-2')).toHaveAttribute('tabindex', '-1');
+
+      const item1 = container.getByTestId('item-1');
+      item1.focus();
+      fireEvent.keyDown(item1, { key: 'ArrowDown' });
+
+      expect(container.getByTestId('item-2')).toHaveFocus();
+    });
+
+    it('should create its own group below an isolated parent group', async () => {
+      const container = await render(
+        `<div testIsolatedGroup>
+          <button ngpRovingFocusItem data-testid="outer">Outer</button>
+          <div ngpRovingFocusGroup>
+            <button ngpRovingFocusItem data-testid="inner-1">Inner 1</button>
+            <button ngpRovingFocusItem data-testid="inner-2">Inner 2</button>
+          </div>
+        </div>`,
+        { imports: [...imports, TestIsolatedGroup] },
+      );
+
+      expect(container.getByTestId('outer')).toHaveAttribute('tabindex', '0');
+      expect(container.getByTestId('inner-1')).toHaveAttribute('tabindex', '0');
+      expect(container.getByTestId('inner-2')).toHaveAttribute('tabindex', '-1');
+
+      const inner2 = container.getByTestId('inner-2');
+      inner2.focus();
+      fireEvent.keyDown(inner2, { key: 'ArrowDown' });
+
+      expect(container.getByTestId('inner-1')).toHaveFocus();
     });
   });
 });

@@ -1,7 +1,9 @@
 import { Dir } from '@angular/cdk/bidi';
 import { By } from '@angular/platform-browser';
 import { fireEvent, render } from '@testing-library/angular';
+import { NgpRadioGroup, NgpRadioItem } from 'ng-primitives/radio';
 import { NgpTabButton, NgpTabList, NgpTabPanel, NgpTabset } from 'ng-primitives/tabs';
+import { NgpToggleGroup, NgpToggleGroupItem } from 'ng-primitives/toggle-group';
 import { describe, expect, it, vi } from 'vitest';
 
 const imports = [NgpTabset, NgpTabButton, NgpTabList, NgpTabPanel];
@@ -632,6 +634,102 @@ describe('NgpTabset (primitive)', () => {
 
       expect(outerSecond).toHaveAttribute('data-active');
       expect(outerFirst).not.toHaveAttribute('data-active');
+    });
+  });
+
+  describe('roving focus groups inside a tab panel', () => {
+    function tabsWithPanelContent(content: string): string {
+      return `<div ngpTabset>
+          <div ngpTabList>
+            <button ngpTabButton ngpTabButtonValue="overview">Overview</button>
+            <button ngpTabButton ngpTabButtonValue="features">Features</button>
+          </div>
+          <div ngpTabPanel ngpTabPanelValue="overview">${content}</div>
+          <div ngpTabPanel ngpTabPanelValue="features">Features content</div>
+        </div>`;
+    }
+
+    const toggleGroup = `<div ngpToggleGroup ngpToggleGroupOrientation="horizontal">
+        <button ngpToggleGroupItem ngpToggleGroupItemValue="bold">Bold</button>
+        <button ngpToggleGroupItem ngpToggleGroupItemValue="italic">Italic</button>
+      </div>`;
+
+    const radioGroup = `<div ngpRadioGroup ngpRadioGroupOrientation="horizontal">
+        <div ngpRadioItem ngpRadioItemValue="small">Small</div>
+        <div ngpRadioItem ngpRadioItemValue="large">Large</div>
+      </div>`;
+
+    it('should keep arrow keys within a toggle group in the panel', async () => {
+      const { getByRole } = await render(tabsWithPanelContent(toggleGroup), {
+        imports: [...imports, NgpToggleGroup, NgpToggleGroupItem],
+      });
+
+      const bold = getByRole('radio', { name: 'Bold' });
+      const italic = getByRole('radio', { name: 'Italic' });
+
+      bold.focus();
+      fireEvent.keyDown(bold, { key: 'ArrowRight' });
+      expect(italic).toHaveFocus();
+
+      fireEvent.keyDown(italic, { key: 'ArrowRight' });
+      expect(bold).toHaveFocus();
+    });
+
+    it('should give the tab list and a toggle group in the panel their own tab stops', async () => {
+      const { getByRole } = await render(tabsWithPanelContent(toggleGroup), {
+        imports: [...imports, NgpToggleGroup, NgpToggleGroupItem],
+      });
+
+      expect(getByRole('tab', { name: 'Overview' })).toHaveAttribute('tabindex', '0');
+      expect(getByRole('tab', { name: 'Features' })).toHaveAttribute('tabindex', '-1');
+      expect(getByRole('radio', { name: 'Bold' })).toHaveAttribute('tabindex', '0');
+      expect(getByRole('radio', { name: 'Italic' })).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should keep arrow keys within the tabs when a toggle group is in the panel', async () => {
+      const { getByRole } = await render(tabsWithPanelContent(toggleGroup), {
+        imports: [...imports, NgpToggleGroup, NgpToggleGroupItem],
+      });
+
+      const overview = getByRole('tab', { name: 'Overview' });
+      const features = getByRole('tab', { name: 'Features' });
+
+      overview.focus();
+      fireEvent.keyDown(overview, { key: 'ArrowRight' });
+      expect(features).toHaveFocus();
+
+      fireEvent.keyDown(features, { key: 'ArrowRight' });
+      expect(overview).toHaveFocus();
+
+      fireEvent.keyDown(overview, { key: 'End' });
+      expect(features).toHaveFocus();
+    });
+
+    it('should keep arrow keys within a radio group in the panel', async () => {
+      const { getByRole } = await render(tabsWithPanelContent(radioGroup), {
+        imports: [...imports, NgpRadioGroup, NgpRadioItem],
+      });
+
+      const small = getByRole('radio', { name: 'Small' });
+      const large = getByRole('radio', { name: 'Large' });
+
+      small.focus();
+      fireEvent.keyDown(small, { key: 'ArrowRight' });
+      expect(large).toHaveFocus();
+
+      fireEvent.keyDown(large, { key: 'ArrowRight' });
+      expect(small).toHaveFocus();
+    });
+
+    it('should give the tab list and a radio group in the panel their own tab stops', async () => {
+      const { getByRole } = await render(tabsWithPanelContent(radioGroup), {
+        imports: [...imports, NgpRadioGroup, NgpRadioItem],
+      });
+
+      expect(getByRole('tab', { name: 'Overview' })).toHaveAttribute('tabindex', '0');
+      expect(getByRole('tab', { name: 'Features' })).toHaveAttribute('tabindex', '-1');
+      expect(getByRole('radio', { name: 'Small' })).toHaveAttribute('tabindex', '0');
+      expect(getByRole('radio', { name: 'Large' })).toHaveAttribute('tabindex', '-1');
     });
   });
 
