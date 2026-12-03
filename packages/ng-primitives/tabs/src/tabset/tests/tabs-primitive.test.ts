@@ -14,7 +14,9 @@ const imports = [NgpTabset, NgpTabButton, NgpTabList, NgpTabPanel];
 @Component({
   selector: 'test-tab-button',
   imports: [NgpTabButton],
-  template: `<button [ngpTabButtonValue]="value()" ngpTabButton>{{ label() }}</button>`,
+  template: `
+    <button [ngpTabButtonValue]="value()" ngpTabButton>{{ label() }}</button>
+  `,
 })
 class TestTabButton {
   readonly value = input.required<string>();
@@ -751,7 +753,9 @@ describe('NgpTabset (primitive)', () => {
             <button ngpRovingFocusItem>Undo</button>
             ${toggleGroup}
           </div>`),
-        { imports: [...imports, NgpToolbar, NgpRovingFocusItem, NgpToggleGroup, NgpToggleGroupItem] },
+        {
+          imports: [...imports, NgpToolbar, NgpRovingFocusItem, NgpToggleGroup, NgpToggleGroupItem],
+        },
       );
 
       const undo = getByRole('button', { name: 'Undo' });
