@@ -1,6 +1,6 @@
 import { FocusOrigin } from '@angular/cdk/a11y';
 import { Directionality } from '@angular/cdk/bidi';
-import { inject, signal, Signal } from '@angular/core';
+import { FactoryProvider, inject, signal, Signal } from '@angular/core';
 import { NgpOrientation } from 'ng-primitives/common';
 import { controlled, createPrimitive, injectInheritedState } from 'ng-primitives/state';
 import type { NgpRovingFocusItemState } from '../roving-focus-item/roving-focus-item-state';
@@ -70,6 +70,11 @@ export interface NgpRovingFocusGroupState {
    * @param origin The origin of the focus change
    */
   activateLast(origin?: FocusOrigin): void;
+  /**
+   * @internal
+   * Whether nested roving focus groups create their own group instead of joining this one.
+   */
+  readonly isolated?: boolean;
 }
 
 export interface NgpRovingFocusGroupProps {
@@ -93,13 +98,18 @@ export interface NgpRovingFocusGroupProps {
    * Whether to inherit state from a parent roving focus group.
    */
   readonly inherit?: boolean;
+  /**
+   * Whether nested roving focus groups should create their own group instead of joining this one.
+   * @default false
+   */
+  readonly isolate?: boolean;
 }
 
 export const [
   NgpRovingFocusGroupStateToken,
   ngpRovingFocusGroup,
   injectRovingFocusGroupState,
-  provideRovingFocusGroupState,
+  provideRovingFocusGroupStateBase,
 ] = createPrimitive(
   'NgpRovingFocusGroup',
   ({
@@ -108,12 +118,13 @@ export const [
     homeEnd = signal(true),
     disabled = signal(false),
     inherit = true,
+    isolate = false,
   }: NgpRovingFocusGroupProps): NgpRovingFocusGroupState => {
     const parentGroup = inherit
       ? injectInheritedState(() => NgpRovingFocusGroupStateToken)?.()
       : null;
 
-    if (parentGroup) {
+    if (parentGroup && !parentGroup.isolated) {
       return parentGroup;
     }
 
@@ -371,6 +382,23 @@ export const [
       unregister,
       activateFirst: activateFirstItem,
       activateLast: activateLastItem,
+      isolated: isolate,
     } satisfies NgpRovingFocusGroupState;
   },
 );
+
+/**
+ * Provide the roving focus group state. With `inherit` (the default) a nested group shares
+ * its parent's state, unless the parent group is isolated.
+ */
+export function provideRovingFocusGroupState(opts?: { inherit?: boolean }): FactoryProvider {
+  const provider = provideRovingFocusGroupStateBase(opts);
+
+  return {
+    ...provider,
+    useFactory: () => {
+      const state = provider.useFactory();
+      return state()?.isolated ? signal(null) : state;
+    },
+  };
+}
