@@ -174,12 +174,17 @@ export const [
 
       // Calculate the pointer position as a percentage of the track
       // p.ex. for horizontal: (pointerX - trackLeft) / trackWidth
+      // For horizontal RTL: (trackRight - pointerX) / trackWidth
       // For vertical, invert so bottom = 0%, top = 100%
       const isHorizontal = rangeSlider().orientation() === 'horizontal';
-      const rawPercentage = isHorizontal
-        ? ((event.clientX - rect.left) / rect.width) * 100
-        : ((event.clientY - rect.top) / rect.height) * 100;
-      const percentage = isHorizontal ? rawPercentage : 100 - rawPercentage;
+      let percentage: number;
+      if (isHorizontal) {
+        const isRTL = getComputedStyle(element.nativeElement).direction === 'rtl';
+        const offsetX = isRTL ? rect.right - event.clientX : event.clientX - rect.left;
+        percentage = (offsetX / rect.width) * 100;
+      } else {
+        percentage = 100 - ((event.clientY - rect.top) / rect.height) * 100;
+      }
 
       const min = rangeSlider().min();
       const max = rangeSlider().max();

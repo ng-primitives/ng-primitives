@@ -143,10 +143,14 @@ export const [
         return;
       }
 
-      const percentage =
-        slider().orientation() === 'horizontal'
-          ? (event.clientX - rect.left) / rect.width
-          : 1 - (event.clientY - rect.top) / rect.height;
+      let percentage: number;
+      if (slider().orientation() === 'horizontal') {
+        const isRTL = getComputedStyle(elementRef.nativeElement).direction === 'rtl';
+        const offsetX = isRTL ? rect.right - event.clientX : event.clientX - rect.left;
+        percentage = offsetX / rect.width;
+      } else {
+        percentage = 1 - (event.clientY - rect.top) / rect.height;
+      }
 
       const value =
         slider().min() + (slider().max() - slider().min()) * Math.max(0, Math.min(1, percentage));

@@ -41,12 +41,17 @@ export const [
     const isHorizontal = rangeSlider().orientation() === 'horizontal';
     const max = rangeSlider().max();
     const min = rangeSlider().min();
-    const position = isHorizontal ? event.clientX : event.clientY;
     const rect = element.nativeElement.getBoundingClientRect();
+    // use the direction of the thumb as it may differ from the track direction
+    const direction = getComputedStyle(
+      (rangeSlider().thumbs()[0] ?? element).nativeElement,
+    ).direction;
+    const isRTL = isHorizontal && direction === 'rtl';
+    const offsetX = isRTL ? rect.right - event.clientX : event.clientX - rect.left;
+    const position = isHorizontal ? offsetX : event.clientY - rect.top;
 
-    const start = isHorizontal ? rect.left : rect.top;
     const size = isHorizontal ? rect.width : rect.height;
-    const rawPercentage = (position - start) / size;
+    const rawPercentage = position / size;
     // Invert percentage for vertical sliders so bottom = min, top = max
     const percentage = isHorizontal ? rawPercentage : 1 - rawPercentage;
 
