@@ -198,14 +198,87 @@ class MultiSelectTestComponent {
   onOpenChange(_event: boolean) {}
 }
 
+/** Both dropdowns sit in a block, so they register in template order. */
+@Component({
+  imports: [NgpCombobox, NgpComboboxDropdown, NgpComboboxInput, CaptureComboboxStateDirective],
+  template: `
+    <div captureComboboxState ngpCombobox>
+      <input ngpComboboxInput />
+
+      @if (withFirstDropdown()) {
+        <div ngpComboboxDropdown data-testid="first-dropdown"></div>
+      }
+      @if (true) {
+        <div ngpComboboxDropdown data-testid="second-dropdown"></div>
+      }
+    </div>
+  `,
+})
+class TwoDropdownsComboboxComponent {
+  readonly comboboxState = viewChild.required(CaptureComboboxStateDirective);
+  readonly withFirstDropdown = signal(true);
+}
+
+/** Each part sits in its own block, so a spec can remove one and keep the rest. */
+@Component({
+  imports: [
+    NgpCombobox,
+    NgpComboboxButton,
+    NgpComboboxDropdown,
+    NgpComboboxInput,
+    NgpComboboxPortal,
+  ],
+  template: `
+    <div (ngpComboboxOpenChange)="openChanges.push($event)" ngpCombobox data-testid="combobox">
+      @if (withInput()) {
+        <input ngpComboboxInput />
+      }
+      @if (withButton()) {
+        <button data-testid="combobox-button" ngpComboboxButton>▼</button>
+      }
+      @if (withPortal()) {
+        <div *ngpComboboxPortal ngpComboboxDropdown>Options</div>
+      }
+    </div>
+  `,
+})
+class ConditionalPartsComboboxComponent {
+  readonly combobox = viewChild.required(NgpCombobox);
+  readonly withInput = signal(true);
+  readonly withButton = signal(true);
+  readonly withPortal = signal(true);
+  readonly openChanges: boolean[] = [];
+}
+
+/** Both inputs sit in a block, so they register in template order. */
+@Component({
+  imports: [NgpCombobox, NgpComboboxInput],
+  template: `
+    <div ngpCombobox>
+      @if (withFirstInput()) {
+        <input ngpComboboxInput data-testid="first-input" />
+      }
+      @if (true) {
+        <input ngpComboboxInput data-testid="second-input" />
+      }
+    </div>
+  `,
+})
+class TwoInputsComboboxComponent {
+  readonly combobox = viewChild.required(NgpCombobox);
+  readonly withFirstInput = signal(true);
+}
+
 function removeLingeringDropdown() {
   // the dropdown should be removed from the DOM after each test to avoid
-  // interference with other tests - it may linger due to waiting for animations
-  const dropdown = screen.queryByRole('listbox');
-  if (dropdown) {
+  // interference with other tests - it may linger due to waiting for animations.
+  // A failed spec can leave more than one behind.
+  for (const dropdown of screen.queryAllByRole('listbox')) {
     dropdown.remove();
   }
 }
+
+afterEach(removeLingeringDropdown);
 
 /** Reopens the dropdown from its own close notification, once. */
 @Component({
@@ -231,9 +304,31 @@ class ReopenOnCloseComboboxComponent {
   }
 }
 
-describe('NgpCombobox', () => {
-  afterEach(removeLingeringDropdown);
+/** Records what the page shows at the moment the combobox announces that it opened. */
+@Component({
+  imports: [NgpCombobox, NgpComboboxDropdown, NgpComboboxInput, NgpComboboxPortal],
+  template: `
+    <div (ngpComboboxOpenChange)="onOpenChange($event)" ngpCombobox>
+      <input ngpComboboxInput />
+      <div *ngpComboboxPortal ngpComboboxDropdown>Options</div>
+    </div>
+  `,
+})
+class RecordOpenAnnouncementComboboxComponent {
+  readonly combobox = viewChild.required(NgpCombobox);
+  readonly shownOnOpen: { open: boolean; listbox: boolean }[] = [];
 
+  onOpenChange(open: boolean) {
+    if (open) {
+      this.shownOnOpen.push({
+        open: this.combobox().open(),
+        listbox: screen.queryByRole('listbox') !== null,
+      });
+    }
+  }
+}
+
+describe('NgpCombobox', () => {
   describe('roles & attributes', () => {
     it('should initialize correctly', async () => {
       await render(TestComponent);
@@ -264,6 +359,105 @@ describe('NgpCombobox', () => {
       await waitFor(() => {
         expect(input).toHaveAttribute('aria-expanded', 'false');
       });
+    });
+
+    it('should remove aria-controls from the button when the dropdown closes', async () => {
+      await render(TestComponent);
+      const button = screen.getByTestId('combobox-button');
+      await userEvent.click(button);
+      const dropdownId = screen.getByRole('listbox').id;
+      await waitFor(() => {
+        expect(button).toHaveAttribute('aria-controls', dropdownId);
+      });
+
+      await userEvent.keyboard('{escape}');
+
+      await waitFor(() => {
+        expect(document.getElementById(dropdownId)).not.toBeInTheDocument();
+      });
+      await waitFor(() => {
+        expect(button).not.toHaveAttribute('aria-controls');
+      });
+    });
+
+    it('should release the dropdown once it is removed', async () => {
+      const { fixture } = await render(TestComponent);
+      const combobox = fixture.debugElement
+        .query(By.directive(NgpCombobox))
+        .injector.get(NgpCombobox);
+      await userEvent.click(screen.getByTestId('combobox-button'));
+      const dropdown = screen.getByRole('listbox');
+      expect(combobox.dropdown()?.elementRef.nativeElement).toBe(dropdown);
+
+      await userEvent.keyboard('{escape}');
+
+      await waitFor(() => {
+        expect(dropdown).not.toBeInTheDocument();
+      });
+      expect(combobox.dropdown()).toBeUndefined();
+    });
+
+    it('should take focus itself once the input is removed', async () => {
+      const { fixture } = await render(ConditionalPartsComboboxComponent);
+      const combobox = screen.getByTestId('combobox');
+      expect(combobox).toHaveAttribute('tabindex', '-1');
+
+      fixture.componentInstance.withInput.set(false);
+      fixture.detectChanges();
+
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+      expect(combobox).toHaveAttribute('tabindex', '0');
+    });
+
+    it('should keep an input registered later when an earlier one is removed', async () => {
+      const { fixture } = await render(TwoInputsComboboxComponent);
+      const combobox = fixture.componentInstance.combobox();
+      const second = screen.getByTestId('second-input');
+      expect(combobox.input()?.elementRef.nativeElement).toBe(second);
+
+      fixture.componentInstance.withFirstInput.set(false);
+      fixture.detectChanges();
+
+      expect(combobox.input()?.elementRef.nativeElement).toBe(second);
+    });
+
+    it('should release the button once it is removed', async () => {
+      const { fixture } = await render(ConditionalPartsComboboxComponent);
+      const combobox = fixture.componentInstance.combobox();
+      expect(combobox.button()?.elementRef.nativeElement).toBe(
+        screen.getByTestId('combobox-button'),
+      );
+
+      fixture.componentInstance.withButton.set(false);
+      fixture.detectChanges();
+
+      expect(combobox.button()).toBeUndefined();
+    });
+
+    it('should not open through a portal that was removed', async () => {
+      const { fixture } = await render(ConditionalPartsComboboxComponent);
+      const combobox = fixture.componentInstance.combobox();
+
+      fixture.componentInstance.withPortal.set(false);
+      fixture.detectChanges();
+      await combobox.openDropdown();
+
+      expect(combobox.open()).toBe(false);
+      expect(screen.queryByText('Options')).not.toBeInTheDocument();
+      expect(fixture.componentInstance.openChanges).toEqual([]);
+    });
+
+    it('should emit openChange(false) when the portal is removed while open', async () => {
+      const { fixture } = await render(ConditionalPartsComboboxComponent);
+      const combobox = fixture.componentInstance.combobox();
+      await combobox.openDropdown();
+      expect(fixture.componentInstance.openChanges).toEqual([true]);
+
+      fixture.componentInstance.withPortal.set(false);
+      fixture.detectChanges();
+
+      expect(combobox.open()).toBe(false);
+      expect(fixture.componentInstance.openChanges).toEqual([true, false]);
     });
 
     it('should render the dropdown with role="listbox"', async () => {
@@ -379,7 +573,12 @@ describe('NgpCombobox', () => {
 
       beforeEach(() => {
         const finished = new Promise<void>(resolve => (finishExit = resolve));
-        const animation = { finished, cancel: () => finishExit() } as unknown as Animation;
+        const animation = {
+          finished,
+          cancel: () => finishExit(),
+          // A long end time keeps the exit's fallback timeout from ending it first.
+          effect: { getComputedTiming: () => ({ endTime: 60_000, iterations: 1 }) },
+        } as unknown as Animation;
         Element.prototype.getAnimations = function (this: Element) {
           return this.hasAttribute('data-exit') ? [animation] : [];
         };
@@ -410,7 +609,7 @@ describe('NgpCombobox', () => {
         expect(fixture.componentInstance.changes).toEqual([true, false, true]);
       });
 
-      it('should open without waiting a microtask once the exit animation has ended', async () => {
+      it('should open again once the exit animation has ended', async () => {
         const { fixture } = await render(TestComponent);
         const combobox = fixture.debugElement
           .query(By.directive(NgpCombobox))
@@ -426,11 +625,50 @@ describe('NgpCombobox', () => {
         await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
         await fixture.whenStable();
 
+        const show = vi.spyOn(combobox.portal()!, 'show');
         const opening = combobox.openDropdown();
 
-        // openChange(true) is emitted synchronously, not after the reopen microtask.
-        expect(fixture.componentInstance.open).toBe(true);
+        // The portal is shown synchronously, not after the reopen microtask. Nothing a consumer
+        // can read changes yet: the overlay opens in a timer, and openChange(true) follows it.
+        expect(show).toHaveBeenCalledTimes(1);
         await opening;
+
+        expect(screen.getByRole('listbox')).toBeInTheDocument();
+        expect(fixture.componentInstance.open).toBe(true);
+      });
+
+      it('should remove aria-controls from the input and the button during the exit animation', async () => {
+        await render(TestComponent);
+        const input = screen.getByRole('combobox');
+        const button = screen.getByTestId('combobox-button');
+
+        await userEvent.click(button);
+        const dropdown = await screen.findByRole('listbox');
+        await waitFor(() => expect(button).toHaveAttribute('aria-controls', dropdown.id));
+
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => expect(dropdown).toHaveAttribute('data-exit'));
+
+        await waitFor(() => expect(input).not.toHaveAttribute('aria-controls'));
+        expect(button).not.toHaveAttribute('aria-controls');
+        expect(dropdown).toBeInTheDocument();
+      });
+
+      it('should remove aria-activedescendant from the input during the exit animation', async () => {
+        await render(TestComponent);
+        const input = screen.getByRole('combobox');
+
+        await userEvent.click(input);
+        await userEvent.keyboard('{ArrowDown}');
+        const dropdown = await screen.findByRole('listbox');
+        await waitFor(() => expect(input).toHaveAttribute('aria-activedescendant'));
+
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => expect(dropdown).toHaveAttribute('data-exit'));
+
+        // The options are still in the dropdown, so only clearing the active one removes the reference.
+        await waitFor(() => expect(input).not.toHaveAttribute('aria-activedescendant'));
+        expect(dropdown).toBeInTheDocument();
       });
 
       it('should reopen the dropdown when a character is typed during the exit animation', async () => {
@@ -741,8 +979,6 @@ describe('NgpCombobox', () => {
 });
 
 describe('NgpCombobox Multi-select', () => {
-  afterEach(removeLingeringDropdown);
-
   it('should set aria-multiselectable="true" on the dropdown', async () => {
     await render(MultiSelectTestComponent);
     await userEvent.click(screen.getByTestId('multi-combobox-button'));
@@ -842,9 +1078,23 @@ describe('NgpCombobox Multi-select', () => {
   });
 });
 
-describe('NgpComboboxOption', () => {
-  afterEach(removeLingeringDropdown);
+describe('NgpComboboxDropdown', () => {
+  it('should keep the dropdown registered last when an earlier dropdown is removed', async () => {
+    const { fixture } = await render(TwoDropdownsComboboxComponent);
+    const state = fixture.componentInstance.comboboxState().state;
+    const second = screen.getByTestId('second-dropdown');
+    expect(state().dropdown()?.elementRef.nativeElement).toBe(second);
 
+    fixture.componentInstance.withFirstDropdown.set(false);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('first-dropdown')).not.toBeInTheDocument();
+    });
+    expect(state().dropdown()?.elementRef.nativeElement).toBe(second);
+  });
+});
+
+describe('NgpComboboxOption', () => {
   it('should render custom content inside option', async () => {
     @Component({
       imports: [
@@ -878,8 +1128,6 @@ describe('NgpComboboxOption', () => {
 });
 
 describe('NgpComboboxInput', () => {
-  afterEach(removeLingeringDropdown);
-
   it('should not throw when text in entered that does not match any options and committed with enter', async () => {
     await render(TestComponent);
     const input = screen.getByRole('combobox');
@@ -900,8 +1148,6 @@ describe('NgpComboboxInput', () => {
 });
 
 describe('NgpComboboxPortal', () => {
-  afterEach(removeLingeringDropdown);
-
   it('should render the dropdown in a portal outside the component', async () => {
     await render(TestComponent);
     const button = screen.getByTestId('combobox-button');
@@ -969,8 +1215,6 @@ class SelectAllTestComponent {
 }
 
 describe('NgpCombobox Select All', () => {
-  afterEach(removeLingeringDropdown);
-
   it('should display "Select All" option', async () => {
     await render(SelectAllTestComponent);
 
@@ -1368,8 +1612,6 @@ describe('NgpCombobox Virtual Scrolling', () => {
       this.value = values;
     }
   }
-
-  afterEach(removeLingeringDropdown);
 
   describe('Virtual Scrolling Integration', () => {
     it('should use allOptions for active descendant count instead of DOM options', async () => {
@@ -1949,8 +2191,6 @@ describe('NgpCombobox without input', () => {
     }
   }
 
-  afterEach(removeLingeringDropdown);
-
   it('should have proper tabindex when no input is present', async () => {
     await render(NoInputTestComponent);
     const combobox = screen.getByTestId('combobox-without-input');
@@ -2215,8 +2455,6 @@ class TestActivatedOutputComponent {
 }
 
 describe('NgpComboboxOption activated output', () => {
-  afterEach(removeLingeringDropdown);
-
   it('should emit activated when option with value is clicked', async () => {
     const { fixture } = await render(TestActivatedOutputComponent);
     const component = fixture.componentInstance;
@@ -2319,7 +2557,16 @@ describe('NgpComboboxOption activated output', () => {
 });
 
 describe('openChange events', () => {
-  afterEach(removeLingeringDropdown);
+  it('should emit true once the dropdown is open', async () => {
+    const { fixture } = await render(RecordOpenAnnouncementComboboxComponent);
+
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.keyboard('{ArrowDown}');
+    await screen.findByRole('listbox');
+
+    expect(fixture.componentInstance.shownOnOpen).toEqual([{ open: true, listbox: true }]);
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-expanded', 'true');
+  });
 
   it('should emit when clicking outside', async () => {
     const { fixture } = await render(TestComponent);
@@ -2737,8 +2984,6 @@ describe('NgpCombobox container', () => {
 });
 
 describe('NgpCombobox ArrowUp open options and scrolling', () => {
-  afterEach(removeLingeringDropdown);
-
   it('ArrowUp opens dropdown and activates last option (input)', async () => {
     await render(TestComponent);
 

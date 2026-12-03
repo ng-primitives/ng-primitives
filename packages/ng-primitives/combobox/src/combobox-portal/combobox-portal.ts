@@ -40,6 +40,7 @@ export class NgpComboboxPortal implements OnDestroy {
   /** Cleanup the portal. */
   ngOnDestroy(): void {
     this.overlay()?.destroy();
+    this.state().unregisterPortal(this);
   }
 
   /**

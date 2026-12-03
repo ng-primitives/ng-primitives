@@ -1,4 +1,4 @@
-import { computed, Directive, HostListener, input } from '@angular/core';
+import { computed, Directive, HostListener, input, OnDestroy } from '@angular/core';
 import { ngpInteractions } from 'ng-primitives/interactions';
 import { injectElementRef } from 'ng-primitives/internal';
 import { uniqueId } from 'ng-primitives/utils';
@@ -12,7 +12,7 @@ import { injectComboboxState } from '../combobox/combobox-state';
     tabindex: '-1',
     'aria-haspopup': 'listbox',
     '[id]': 'id()',
-    '[attr.aria-controls]': 'state().listboxId()',
+    '[attr.aria-controls]': 'state().open() ? state().listboxId() : undefined',
     '[attr.aria-expanded]': 'state().open()',
     '[attr.data-open]': 'state().open() ? "" : undefined',
     '[attr.data-disabled]': 'state().disabled() ? "" : undefined',
@@ -20,7 +20,7 @@ import { injectComboboxState } from '../combobox/combobox-state';
     '[disabled]': 'state().disabled()',
   },
 })
-export class NgpComboboxButton {
+export class NgpComboboxButton implements OnDestroy {
   /** Access the combobox state. */
   protected readonly state = injectComboboxState();
 
@@ -49,6 +49,10 @@ export class NgpComboboxButton {
     });
 
     this.state().registerButton(this);
+  }
+
+  ngOnDestroy(): void {
+    this.state().unregisterButton(this);
   }
 
   @HostListener('click')
