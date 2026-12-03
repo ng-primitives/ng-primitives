@@ -324,9 +324,9 @@ export class NgpCombobox {
       await Promise.resolve();
     }
 
-    // Every openChange(true) is answered by an openChange(false), so without a portal, which
-    // leaves nothing to open, emit neither. Checked after the wait above, during which the
-    // portal can be removed.
+    // Without a portal nothing can open, and no overlay would report the close that answers an
+    // openChange(true), so emit nothing. Checked after the wait above, during which the portal
+    // can be removed.
     if (!this.portal()) {
       return;
     }
@@ -337,7 +337,7 @@ export class NgpCombobox {
     // it, which is answered here because no overlay is left to report the close.
     const portal = this.portal();
     if (!portal) {
-      this.openChange.emit(false);
+      this.emitClosed();
       return;
     }
 
@@ -402,8 +402,15 @@ export class NgpCombobox {
    */
   onOverlayClosed(): void {
     this.closing.set(true);
+    this.emitClosed();
+  }
+
+  /**
+   * Emits openChange(false) and resets the active descendant. Every close is reported through
+   * here, so no closed dropdown leaves an `aria-activedescendant` behind on the input.
+   */
+  private emitClosed(): void {
     this.openChange.emit(false);
-    // clear the active descendant
     this.activeDescendantManager.reset();
   }
 
