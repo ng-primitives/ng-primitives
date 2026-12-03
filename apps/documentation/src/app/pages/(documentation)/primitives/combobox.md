@@ -167,7 +167,7 @@ A `listbox` may only contain options. To render anything else in the dropdown, s
 </div>
 ```
 
-By default the portal renders the dropdown at the end of `<body>`, last in the tab order, so `Tab` from the input reaches the rest of the page first. To let the keyboard reach a button or a field in the dropdown, set `ngpComboboxDropdownContainer` to an element placed right after the input, as above: the dropdown is rendered into it and follows the input in the tab order. A key pressed on such a control stays with it, except that a single-line text field passes `ArrowUp`, `ArrowDown`, `Enter` and `Escape` on to the list when they are pressed without a modifier and outside an IME composition; a field with another role, such as a spin button, keeps its keys.
+By default the portal renders the dropdown at the end of `<body>`, so `Tab` from the input moves focus to the next control on the page and the dropdown closes. To let the keyboard reach a button or a field in the dropdown, set `ngpComboboxDropdownContainer` to an element placed right after the input, inside the `ngpCombobox` element, which handles the keys pressed within it, as above: the dropdown is rendered into it and follows the input in the tab order. A key pressed on such a control stays with it, except that a single-line text field passes `ArrowUp`, `ArrowDown`, `Enter` and `Escape` on to the list when they are pressed without a modifier and outside an IME composition; a field with another role, such as a spin button, keeps its keys.
 
 A mouse press in a dropdown that has a list moves focus only to an element that takes focus; any other press leaves focus where it is, so the arrow keys and `Enter` still reach the options. The nearest of these around the press decides:
 
