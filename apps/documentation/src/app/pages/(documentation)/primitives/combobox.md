@@ -34,7 +34,7 @@ Assemble the combobox directives in your template.
 <div ngpCombobox>
   <input ngpComboboxInput />
   <button ngpComboboxButton>▼</button>
-  <div *ngpComboboxPortal ngpComboboxDropdown>
+  <div ngpComboboxDropdown>
     @for (option of options; track option) {
     <div ngpComboboxOption [ngpComboboxOptionValue]="option">{{ option }}</div>
     }
@@ -49,7 +49,7 @@ You can also create a combobox without an input field, which is useful for selec
 ```html
 <div ngpCombobox>
   <button ngpComboboxButton>{{ selectedOption || 'Select an option' }} ▼</button>
-  <div *ngpComboboxPortal ngpComboboxDropdown>
+  <div ngpComboboxDropdown>
     @for (option of options; track option) {
     <div ngpComboboxOption [ngpComboboxOptionValue]="option">{{ option }}</div>
     }
@@ -182,7 +182,7 @@ A press on a `<label>` activates its control; some browsers also move focus to i
 Use one `ngpComboboxList` per dropdown, since the combobox controls a single listbox. Keep it rendered for as long as the dropdown is: put `@if` and `@for` around the options, and an empty-state message outside the list. A dropdown whose list is removed becomes the `listbox` itself again, with the other content inside it.
 
 ```html
-<div *ngpComboboxPortal ngpComboboxDropdown>
+<div ngpComboboxDropdown>
   <div ngpComboboxList aria-label="Fruits">
     @for (option of results; track option) {
     <div ngpComboboxOption [ngpComboboxOptionValue]="option">{{ option }}</div>
