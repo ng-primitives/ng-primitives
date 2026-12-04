@@ -1,0 +1,63 @@
+import { computed, Signal } from '@angular/core';
+import { ngpButton } from 'ng-primitives/button';
+import { injectElementRef } from 'ng-primitives/internal';
+import { attrBinding, listener } from 'ng-primitives/state';
+import { injectPaginationState } from './pagination-state';
+
+interface PaginationControlOptions {
+  /** The control's own disabled input. */
+  readonly disabled: Signal<boolean>;
+  /** Whether the control has no page to go to, such as the next button on the last page. */
+  readonly atBound?: () => boolean;
+  /** Go to the page the control stands for. */
+  readonly goToPage: () => void;
+}
+
+interface PaginationControl {
+  /** Whether the control is disabled by its own input, the pagination or its page bound. */
+  readonly disabled: Signal<boolean>;
+  /** Go to the page the control stands for, unless the control is disabled. */
+  readonly goToPage: () => void;
+}
+
+/**
+ * Set up what every pagination button shares: the button behaviour, the disabled state and
+ * activation by click, Enter and Space. Call it inside the part's `createPrimitive` factory.
+ */
+export function setupPaginationControl({
+  disabled: ownDisabled,
+  atBound = () => false,
+  goToPage: goToPageUnguarded,
+}: PaginationControlOptions): PaginationControl {
+  const elementRef = injectElementRef();
+  const paginationState = injectPaginationState();
+
+  const disabled = computed(() => ownDisabled() || paginationState().disabled() || atBound());
+
+  ngpButton({ disabled });
+
+  attrBinding(elementRef, 'tabindex', () => (disabled() ? -1 : 0));
+
+  listener(elementRef, 'click', goToPage);
+  listener(elementRef, 'keydown', handleKeydown);
+
+  function goToPage(): void {
+    if (disabled()) {
+      return;
+    }
+
+    goToPageUnguarded();
+  }
+
+  function handleKeydown(event: KeyboardEvent): void {
+    if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    goToPage();
+  }
+
+  return { disabled, goToPage };
+}
