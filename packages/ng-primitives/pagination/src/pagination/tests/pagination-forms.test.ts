@@ -111,20 +111,20 @@ describe('Pagination (reusable component) — reactive forms', () => {
 
     expect(getByRole('navigation')).not.toHaveAttribute('data-disabled');
     const nextButton = getByRole('button', { name: 'Next Page' });
-    expect(nextButton).toHaveAttribute('tabindex', '0');
+    expect(nextButton).not.toHaveAttribute('aria-disabled');
 
     formControl.disable();
     await fixture.whenStable();
 
     // the disabled form control propagates to the pagination and its controls
     expect(getByRole('navigation')).toHaveAttribute('data-disabled', '');
-    expect(nextButton).toHaveAttribute('tabindex', '-1');
+    expect(nextButton).toHaveAttribute('aria-disabled', 'true');
 
     // re-enabling the control restores interaction
     formControl.enable();
     await fixture.whenStable();
     expect(getByRole('navigation')).not.toHaveAttribute('data-disabled');
-    expect(getByRole('button', { name: 'Next Page' })).toHaveAttribute('tabindex', '0');
+    expect(getByRole('button', { name: 'Next Page' })).not.toHaveAttribute('aria-disabled');
   });
 
   it('does not loop writeValue back through onChange (regression)', async () => {

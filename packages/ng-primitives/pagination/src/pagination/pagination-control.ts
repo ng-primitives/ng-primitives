@@ -34,9 +34,12 @@ export function setupPaginationControl({
 
   const disabled = computed(() => ownDisabled() || paginationState().disabled() || atBound());
 
-  ngpButton({ disabled });
+  // A button that becomes disabled under focus, as next does on reaching the last page, would
+  // otherwise drop the focus to the body. Soft-disabled, it stays focusable and the pagination
+  // ignores its presses; a consumer's own `(click)` on it still runs.
+  ngpButton({ disabled: computed(() => (disabled() ? 'soft' : false)) });
 
-  attrBinding(elementRef, 'tabindex', () => (disabled() ? -1 : 0));
+  attrBinding(elementRef, 'tabindex', 0);
 
   listener(elementRef, 'click', goToPage);
   listener(elementRef, 'keydown', handleKeydown);
