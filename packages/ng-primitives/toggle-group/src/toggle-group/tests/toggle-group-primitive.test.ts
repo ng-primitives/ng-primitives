@@ -20,7 +20,7 @@ describe('NgpToggleGroup', () => {
         imports: [NgpToggleGroup, NgpToggleGroupItem],
       },
     );
-    expect(getByRole('group')).toHaveAttribute('data-orientation', 'horizontal');
+    expect(getByRole('radiogroup')).toHaveAttribute('data-orientation', 'horizontal');
   });
 
   it('should set the orientation to vertical', async () => {
@@ -35,7 +35,7 @@ describe('NgpToggleGroup', () => {
         imports: [NgpToggleGroup, NgpToggleGroupItem],
       },
     );
-    expect(getByRole('group')).toHaveAttribute('data-orientation', 'vertical');
+    expect(getByRole('radiogroup')).toHaveAttribute('data-orientation', 'vertical');
   });
 
   describe('Single', () => {
@@ -52,7 +52,7 @@ describe('NgpToggleGroup', () => {
         },
       );
 
-      const group = getByRole('group');
+      const group = getByRole('radiogroup');
       expect(group).toHaveAttribute('data-type', 'single');
       expect(group).toHaveAttribute('data-orientation', 'horizontal');
     });
@@ -81,6 +81,23 @@ describe('NgpToggleGroup', () => {
       expect(item1).toHaveAttribute('aria-checked', 'true');
       expect(item1).not.toHaveAttribute('aria-pressed');
       expect(item2).toHaveAttribute('aria-checked', 'false');
+    });
+
+    it('should group the radio items in a radiogroup', async () => {
+      const { getByRole, queryByRole } = await render(
+        `
+        <div ngpToggleGroup>
+          <div ngpToggleGroupItem ngpToggleGroupItemValue="option-1"></div>
+          <div ngpToggleGroupItem ngpToggleGroupItemValue="option-2"></div>
+        </div>
+        `,
+        {
+          imports: [NgpToggleGroup, NgpToggleGroupItem],
+        },
+      );
+
+      expect(getByRole('radiogroup')).toHaveAttribute('data-type', 'single');
+      expect(queryByRole('group')).toBeNull();
     });
 
     it('should allow deselection', async () => {
@@ -287,6 +304,32 @@ describe('NgpToggleGroup', () => {
       fireEvent.click(item1);
       expect(item1).not.toHaveAttribute('data-selected');
     });
+  });
+
+  it('should switch the container role when the type changes', async () => {
+    const { getByTestId, fixture, detectChanges } = await render(
+      `
+      <div data-testid="toggle-group" ngpToggleGroup [ngpToggleGroupType]="type">
+        <div ngpToggleGroupItem ngpToggleGroupItemValue="option-1"></div>
+        <div ngpToggleGroupItem ngpToggleGroupItemValue="option-2"></div>
+      </div>
+      `,
+      {
+        imports: [NgpToggleGroup, NgpToggleGroupItem],
+        componentProperties: { type: 'single' as 'single' | 'multiple' },
+      },
+    );
+
+    const group = getByTestId('toggle-group');
+    expect(group).toHaveAttribute('role', 'radiogroup');
+
+    fixture.componentInstance.type = 'multiple';
+    detectChanges();
+    expect(group).toHaveAttribute('role', 'group');
+
+    fixture.componentInstance.type = 'single';
+    detectChanges();
+    expect(group).toHaveAttribute('role', 'radiogroup');
   });
 
   describe('defaultValue (uncontrolled)', () => {
