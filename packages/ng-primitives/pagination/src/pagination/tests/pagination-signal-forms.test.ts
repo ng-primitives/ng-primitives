@@ -63,6 +63,7 @@ describe('Pagination (reusable component) — signal forms', () => {
 
     expect(getByRole('navigation')).toHaveAttribute('data-disabled', '');
     expect(getByRole('button', { name: 'Next Page' })).toHaveAttribute('aria-disabled', 'true');
+    expect(getByRole('button', { name: 'Next Page' })).toHaveAttribute('tabindex', '0');
 
     fireEvent.click(getByRole('button', { name: 'Page 3' }));
     await fixture.whenStable();
