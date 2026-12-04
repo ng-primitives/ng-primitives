@@ -168,7 +168,9 @@ export const [
     ngpRovingFocusGroup({ orientation, disabled, wrap });
 
     // Host bindings
-    attrBinding(element, 'role', 'group');
+    // A single-select group's items are radios, which WAI-ARIA groups in a radiogroup;
+    // a multiple-select group's items are toggle buttons, grouped by a plain group.
+    attrBinding(element, 'role', () => (type() === 'multiple' ? 'group' : 'radiogroup'));
     dataBinding(element, 'data-orientation', orientation);
     dataBinding(element, 'data-type', type);
     dataBinding(element, 'data-disabled', disabled);
