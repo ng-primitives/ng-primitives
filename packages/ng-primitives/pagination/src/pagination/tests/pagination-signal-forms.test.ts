@@ -56,13 +56,14 @@ describe('Pagination (reusable component) — signal forms', () => {
     await fixture.whenStable();
 
     expect(getByRole('navigation')).not.toHaveAttribute('data-disabled');
-    expect(getByRole('button', { name: 'Next Page' })).toHaveAttribute('tabindex', '0');
+    expect(getByRole('button', { name: 'Next Page' })).not.toHaveAttribute('aria-disabled');
 
     fixture.componentInstance.isDisabled.set(true);
     await fixture.whenStable();
 
     expect(getByRole('navigation')).toHaveAttribute('data-disabled', '');
-    expect(getByRole('button', { name: 'Next Page' })).toHaveAttribute('tabindex', '-1');
+    expect(getByRole('button', { name: 'Next Page' })).toHaveAttribute('aria-disabled', 'true');
+    expect(getByRole('button', { name: 'Next Page' })).toHaveAttribute('tabindex', '0');
 
     fireEvent.click(getByRole('button', { name: 'Page 3' }));
     await fixture.whenStable();
@@ -72,7 +73,7 @@ describe('Pagination (reusable component) — signal forms', () => {
     await fixture.whenStable();
 
     expect(getByRole('navigation')).not.toHaveAttribute('data-disabled');
-    expect(getByRole('button', { name: 'Next Page' })).toHaveAttribute('tabindex', '0');
+    expect(getByRole('button', { name: 'Next Page' })).not.toHaveAttribute('aria-disabled');
 
     fireEvent.click(getByRole('button', { name: 'Page 3' }));
     await fixture.whenStable();
