@@ -196,7 +196,7 @@ The following directives are available to import from the `ng-primitives/paginat
 
 The pagination container uses `role="navigation"`. The active page button uses `aria-current` to indicate the current page. It is recommended to add an `aria-label` to the navigation element (e.g., "Pagination") for screen reader context.
 
-A disabled pagination button, at a page bound or through `ngpPaginationDisabled` or its own input, uses `aria-disabled` and stays focusable, so a button that becomes disabled under keyboard focus keeps the focus. Style the disabled state with `[data-disabled]`, not `:disabled`.
+A disabled pagination button, at a page bound or through `ngpPaginationDisabled` or its own input, uses `aria-disabled` instead of the native `disabled` attribute, so a button that becomes disabled under keyboard focus keeps the focus. A disabled button is left out of the Tab order with `tabindex="-1"`. Style the disabled state with `[data-disabled]`, not `:disabled`.
 
 ### Keyboard Interactions
 

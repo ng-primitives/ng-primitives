@@ -119,7 +119,7 @@ describe('Pagination (reusable component) — reactive forms', () => {
     // the disabled form control propagates to the pagination and its controls
     expect(getByRole('navigation')).toHaveAttribute('data-disabled', '');
     expect(nextButton).toHaveAttribute('aria-disabled', 'true');
-    expect(nextButton).toHaveAttribute('tabindex', '0');
+    expect(nextButton).toHaveAttribute('tabindex', '-1');
 
     // re-enabling the control restores interaction
     formControl.enable();
