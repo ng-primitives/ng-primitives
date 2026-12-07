@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 
 // A valid 1x1 transparent GIF that loads synchronously in the browser.
 const VALID_IMAGE_SRC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+const OTHER_IMAGE_SRC =
+  'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
 describe('NgpAvatarImage', () => {
   describe('roles & attributes', () => {
@@ -143,6 +145,35 @@ describe('NgpAvatarImage', () => {
       expect(avatar).toHaveAttribute('data-status', NgpAvatarStatus.Idle);
       // the fallback also waits for its delay timer, which may not have fired yet
       await waitFor(() => expect(fallback).toBeVisible());
+    });
+
+    it('should not reset to idle when a keyed swap replaces the image', async () => {
+      // a keyed @for creates the new image before it destroys the old one
+      const { fixture, rerender } = await render(
+        `<div ngpAvatar data-testid="avatar">
+          @for (s of [src]; track s) {
+            <img ngpAvatarImage [src]="s" alt="Avatar" />
+          }
+        </div>`,
+        { imports: [NgpAvatar, NgpAvatarImage], componentProperties: { src: VALID_IMAGE_SRC } },
+      );
+      const avatar = screen.getByTestId('avatar');
+      await waitFor(() => expect(avatar).toHaveAttribute('data-status', NgpAvatarStatus.Loaded));
+
+      // every value data-status held during the swap
+      const statuses: (string | null)[] = [];
+      const record = (records: MutationRecord[]) =>
+        statuses.push(...records.map(r => r.oldValue), avatar.getAttribute('data-status'));
+      const observer = new MutationObserver(record);
+      observer.observe(avatar, { attributeFilter: ['data-status'], attributeOldValue: true });
+
+      await rerender({ componentProperties: { src: OTHER_IMAGE_SRC }, partialUpdate: true });
+      await fixture.whenStable();
+      await waitFor(() => expect(avatar).toHaveAttribute('data-status', NgpAvatarStatus.Loaded));
+
+      record(observer.takeRecords());
+      observer.disconnect();
+      expect(statuses).not.toContain(NgpAvatarStatus.Idle);
     });
 
     it('should report loaded again when an image is added back after removal', async () => {

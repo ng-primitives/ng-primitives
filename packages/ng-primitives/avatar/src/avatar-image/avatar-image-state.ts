@@ -17,6 +17,8 @@ export const [
   const element = injectElementRef<HTMLImageElement>();
   const visuallyHidden = ngpVisuallyHidden({});
 
+  avatar().registerImage(element.nativeElement);
+
   // initially mark the avatar as loading
   setStatus(NgpAvatarStatus.Loading);
 
@@ -38,7 +40,7 @@ export const [
 
   // without an image the avatar is idle again, so a removed image does not leave it `loaded`
   // and keep the fallback hidden
-  onDestroy(() => avatar().setStatus(NgpAvatarStatus.Idle));
+  onDestroy(() => avatar().unregisterImage(element.nativeElement));
 
   function setStatus(state: NgpAvatarStatus) {
     avatar().setStatus(state);
