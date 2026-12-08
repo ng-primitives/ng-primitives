@@ -108,6 +108,14 @@ function toastWithLabel(label: string): HTMLElement {
   return toast!;
 }
 
+// The toasts only pause for keyboard focus, and Chromium counts a scripted focus as
+// `:focus-visible` only after a key press, so a click left by an earlier test would otherwise
+// make the focus look like pointer focus. Pressed before the toast's timer starts, as the
+// round trip can outlast a short duration.
+function useKeyboardModality(): Promise<void> {
+  return userEvent.keyboard('{Shift}');
+}
+
 function wait(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -328,6 +336,7 @@ describe('NgpToastManager behaviour', () => {
 
     it('does not auto-dismiss while focus is inside a toast and resumes once it leaves', async () => {
       const host = await renderHost({ duration: 60 });
+      await useKeyboardModality();
       host.show('A');
 
       await waitFor(() => expect(toasts().length).toBe(1));
@@ -345,6 +354,7 @@ describe('NgpToastManager behaviour', () => {
 
     it('stays paused while focus is inside when the toast is updated, then runs the new duration', async () => {
       const host = await renderHost({ duration: 60_000 });
+      await useKeyboardModality();
       const ref = host.show('A');
 
       await waitFor(() => expect(toasts().length).toBe(1));
@@ -363,6 +373,7 @@ describe('NgpToastManager behaviour', () => {
 
     it('keeps the timer paused while focus moves between toasts of the same container', async () => {
       const host = await renderHost({ duration: 60 });
+      await useKeyboardModality();
       host.show('A');
       host.show('B');
 
@@ -377,6 +388,7 @@ describe('NgpToastManager behaviour', () => {
 
     it('stays paused when the pointer leaves while focus is still inside', async () => {
       const host = await renderHost({ duration: 60 });
+      await useKeyboardModality();
       host.show('A');
 
       await waitFor(() => expect(toasts().length).toBe(1));
@@ -397,6 +409,7 @@ describe('NgpToastManager behaviour', () => {
 
       try {
         const host = await renderHost({ duration: 100 });
+        await useKeyboardModality();
         host.show('A', { persistent: true });
         host.show('B');
 
@@ -438,6 +451,7 @@ describe('NgpToastManager behaviour', () => {
 
     it('collapses the placement once its focused last toast is dismissed', async () => {
       const host = await renderHost({ persistent: true });
+      await useKeyboardModality();
       host.show('A');
 
       await waitFor(() => expect(toasts().length).toBe(1));
@@ -457,7 +471,8 @@ describe('NgpToastManager behaviour', () => {
       corner.style.cssText = 'position: fixed; left: 0; bottom: 0; width: 4px; height: 4px;';
 
       try {
-        const host = await renderHost({ duration: 100 });
+        // long enough that a slow click still lands before the toast times out
+        const host = await renderHost({ duration: 1000 });
         host.show('A');
         await waitFor(() => expect(toasts().length).toBe(1));
 
@@ -466,7 +481,7 @@ describe('NgpToastManager behaviour', () => {
         expect(containers()[0].contains(document.activeElement)).toBe(true);
 
         await userEvent.hover(corner);
-        await waitFor(() => expect(toasts().length).toBe(0));
+        await waitFor(() => expect(toasts().length).toBe(0), { timeout: 3000 });
       } finally {
         corner.remove();
       }
@@ -474,11 +489,10 @@ describe('NgpToastManager behaviour', () => {
 
     it('stays paused while the window loses focus with focus inside a toast', async () => {
       const host = await renderHost({ duration: 60 });
+      await useKeyboardModality();
       host.show('A');
 
       await waitFor(() => expect(toasts().length).toBe(1));
-      // a key press first, so the scripted focus counts as keyboard focus
-      await userEvent.keyboard('{Shift}');
       const button = toasts()[0].querySelector<HTMLButtonElement>('.dismiss')!;
       button.focus();
       await waitFor(() => expect(toasts()[0]).toHaveAttribute('data-paused'));
