@@ -198,6 +198,27 @@ class MultiSelectTestComponent {
   onOpenChange(_event: boolean) {}
 }
 
+/** Both dropdowns sit in a block, so they register in template order. */
+@Component({
+  imports: [NgpCombobox, NgpComboboxDropdown, NgpComboboxInput, CaptureComboboxStateDirective],
+  template: `
+    <div captureComboboxState ngpCombobox>
+      <input ngpComboboxInput />
+
+      @if (withFirstDropdown()) {
+        <div ngpComboboxDropdown data-testid="first-dropdown"></div>
+      }
+      @if (true) {
+        <div ngpComboboxDropdown data-testid="second-dropdown"></div>
+      }
+    </div>
+  `,
+})
+class TwoDropdownsComboboxComponent {
+  readonly comboboxState = viewChild.required(CaptureComboboxStateDirective);
+  readonly withFirstDropdown = signal(true);
+}
+
 function removeLingeringDropdown() {
   // the dropdown should be removed from the DOM after each test to avoid
   // interference with other tests - it may linger due to waiting for animations
@@ -264,6 +285,42 @@ describe('NgpCombobox', () => {
       await waitFor(() => {
         expect(input).toHaveAttribute('aria-expanded', 'false');
       });
+    });
+
+    it('should remove aria-controls from the button when the dropdown closes', async () => {
+      await render(TestComponent);
+      const button = screen.getByTestId('combobox-button');
+      await userEvent.click(button);
+      const dropdownId = screen.getByRole('listbox').id;
+      await waitFor(() => {
+        expect(button).toHaveAttribute('aria-controls', dropdownId);
+      });
+
+      await userEvent.keyboard('{escape}');
+
+      await waitFor(() => {
+        expect(document.getElementById(dropdownId)).not.toBeInTheDocument();
+      });
+      await waitFor(() => {
+        expect(button).not.toHaveAttribute('aria-controls');
+      });
+    });
+
+    it('should release the dropdown once it is removed', async () => {
+      const { fixture } = await render(TestComponent);
+      const combobox = fixture.debugElement
+        .query(By.directive(NgpCombobox))
+        .injector.get(NgpCombobox);
+      await userEvent.click(screen.getByTestId('combobox-button'));
+      const dropdown = screen.getByRole('listbox');
+      expect(combobox.dropdown()?.elementRef.nativeElement).toBe(dropdown);
+
+      await userEvent.keyboard('{escape}');
+
+      await waitFor(() => {
+        expect(dropdown).not.toBeInTheDocument();
+      });
+      expect(combobox.dropdown()).toBeUndefined();
     });
 
     it('should render the dropdown with role="listbox"', async () => {
@@ -379,7 +436,12 @@ describe('NgpCombobox', () => {
 
       beforeEach(() => {
         const finished = new Promise<void>(resolve => (finishExit = resolve));
-        const animation = { finished, cancel: () => finishExit() } as unknown as Animation;
+        const animation = {
+          finished,
+          cancel: () => finishExit(),
+          // A long end time keeps the exit's fallback timeout from ending it first.
+          effect: { getComputedTiming: () => ({ endTime: 60_000, iterations: 1 }) },
+        } as unknown as Animation;
         Element.prototype.getAnimations = function (this: Element) {
           return this.hasAttribute('data-exit') ? [animation] : [];
         };
@@ -431,6 +493,23 @@ describe('NgpCombobox', () => {
         // openChange(true) is emitted synchronously, not after the reopen microtask.
         expect(fixture.componentInstance.open).toBe(true);
         await opening;
+      });
+
+      it('should remove aria-controls from the input and the button during the exit animation', async () => {
+        await render(TestComponent);
+        const input = screen.getByRole('combobox');
+        const button = screen.getByTestId('combobox-button');
+
+        await userEvent.click(button);
+        const dropdown = await screen.findByRole('listbox');
+        await waitFor(() => expect(button).toHaveAttribute('aria-controls', dropdown.id));
+
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => expect(dropdown).toHaveAttribute('data-exit'));
+
+        await waitFor(() => expect(input).not.toHaveAttribute('aria-controls'));
+        expect(button).not.toHaveAttribute('aria-controls');
+        expect(dropdown).toBeInTheDocument();
       });
 
       it('should reopen the dropdown when a character is typed during the exit animation', async () => {
@@ -906,6 +985,22 @@ describe('NgpCombobox Multi-select', () => {
     expect(component.value).toEqual([]);
     // Dropdown should remain open
     expect(screen.getByText('Apple')).toBeInTheDocument();
+  });
+});
+
+describe('NgpComboboxDropdown', () => {
+  it('should keep the dropdown registered last when an earlier dropdown is removed', async () => {
+    const { fixture } = await render(TwoDropdownsComboboxComponent);
+    const state = fixture.componentInstance.comboboxState().state;
+    const second = screen.getByTestId('second-dropdown');
+    expect(state().dropdown()?.elementRef.nativeElement).toBe(second);
+
+    fixture.componentInstance.withFirstDropdown.set(false);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('first-dropdown')).not.toBeInTheDocument();
+    });
+    expect(state().dropdown()?.elementRef.nativeElement).toBe(second);
   });
 });
 
