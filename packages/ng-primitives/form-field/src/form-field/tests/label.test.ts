@@ -89,6 +89,27 @@ describe('NgpLabel', () => {
     );
   });
 
+  it("should keep the label's id the control already had once the label is removed", async () => {
+    const { getByRole, rerender, fixture } = await render(
+      `<div ngpFormField>
+        @if (showLabel) {
+          <label id="test-label" ngpLabel>Test Label</label>
+        }
+        <input ngpFormControl aria-labelledby="test-label" />
+      </div>`,
+      {
+        imports: [NgpFormField, NgpLabel, NgpFormControl],
+        componentProperties: { showLabel: true },
+      },
+    );
+    const input = getByRole('textbox');
+    expect(input).toHaveAttribute('aria-labelledby', 'test-label');
+
+    await rerender({ componentProperties: { showLabel: false }, partialUpdate: true });
+    await fixture.whenStable();
+    expect(input).toHaveAttribute('aria-labelledby', 'test-label');
+  });
+
   it('should add the labels to an aria-labelledby the consumer has bound to another value', async () => {
     const { getByRole, rerender } = await render(
       `<div ngpFormField>

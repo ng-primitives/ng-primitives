@@ -1,4 +1,8 @@
-import { addAriaReferencedId, removeAriaReferencedId } from '@angular/cdk/a11y';
+import {
+  addAriaReferencedId,
+  getAriaReferenceIds,
+  removeAriaReferencedId,
+} from '@angular/cdk/a11y';
 import { isPlatformServer } from '@angular/common';
 import {
   afterRenderEffect,
@@ -25,7 +29,9 @@ export function addAriaReferencedIds(
   const host = element.nativeElement;
 
   function add(onCleanup: EffectCleanupRegisterFn): string[] {
-    const added = [ids() ?? []].flat();
+    // An id the attribute already holds is not the primitive's to remove.
+    const present = getAriaReferenceIds(host, attr);
+    const added = [ids() ?? []].flat().filter(id => !present.includes(id));
     added.forEach(id => addAriaReferencedId(host, attr, id));
     onCleanup(() => added.forEach(id => removeAriaReferencedId(host, attr, id)));
     return added;
