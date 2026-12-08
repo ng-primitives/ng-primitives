@@ -1,4 +1,4 @@
-import { computed, Directive, HostListener, input, OnDestroy } from '@angular/core';
+import { computed, Directive, HostListener, input } from '@angular/core';
 import { ngpInteractions } from 'ng-primitives/interactions';
 import { injectElementRef } from 'ng-primitives/internal';
 import { uniqueId } from 'ng-primitives/utils';
@@ -20,7 +20,7 @@ import { injectComboboxState } from '../combobox/combobox-state';
     '[disabled]': 'state().disabled()',
   },
 })
-export class NgpComboboxButton implements OnDestroy {
+export class NgpComboboxButton {
   /** Access the combobox state. */
   protected readonly state = injectComboboxState();
 
@@ -49,10 +49,6 @@ export class NgpComboboxButton implements OnDestroy {
     });
 
     this.state().registerButton(this);
-  }
-
-  ngOnDestroy(): void {
-    this.state().unregisterButton(this);
   }
 
   @HostListener('click')

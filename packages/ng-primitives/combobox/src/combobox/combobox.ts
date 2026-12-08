@@ -12,7 +12,6 @@ import {
   output,
   signal,
   untracked,
-  WritableSignal,
 } from '@angular/core';
 import { activeDescendantManager } from 'ng-primitives/a11y';
 import { ngpInteractions } from 'ng-primitives/interactions';
@@ -106,7 +105,7 @@ export class NgpCombobox {
     transform: booleanAttribute,
   });
 
-  /** Emits `true` once the dropdown has opened and `false` once it starts to close. */
+  /** Emit when the dropdown open state changes. */
   readonly openChange = output<boolean>({
     alias: 'ngpComboboxOpenChange',
   });
@@ -324,14 +323,12 @@ export class NgpCombobox {
       await Promise.resolve();
     }
 
+    this.openChange.emit(true);
     await this.portal()?.show();
 
-    // show() also resolves when the open was cancelled, and without a portal nothing opens.
     if (!this.open()) {
       return;
     }
-
-    this.openChange.emit(true);
 
     let selectedOptionIdx = -1;
 
@@ -382,12 +379,14 @@ export class NgpCombobox {
   }
 
   /**
-   * Handles the dropdown being closed: emits openChange(false) and clears the active option.
+   * Handles the dropdown being closed.
+   * Emits the openChange event and resets the active descendant.
    * @internal
    */
   onOverlayClosed(): void {
     this.closing.set(true);
     this.openChange.emit(false);
+    // clear the active descendant
     this.activeDescendantManager.reset();
   }
 
@@ -676,15 +675,6 @@ export class NgpCombobox {
   }
 
   /**
-   * Unregister the dropdown portal from the combobox.
-   * @param portal The dropdown portal to unregister.
-   * @internal
-   */
-  unregisterPortal(portal: NgpComboboxPortal): void {
-    clearIfRegistered(this.portal, portal);
-  }
-
-  /**
    * Register the combobox input with the combobox.
    * @param input The combobox input.
    * @internal
@@ -694,30 +684,12 @@ export class NgpCombobox {
   }
 
   /**
-   * Unregister the combobox input from the combobox.
-   * @param input The combobox input to unregister.
-   * @internal
-   */
-  unregisterInput(input: NgpComboboxInput): void {
-    clearIfRegistered(this.input, input);
-  }
-
-  /**
    * Register the combobox button with the combobox.
    * @param button The combobox button.
    * @internal
    */
   registerButton(button: NgpComboboxButton): void {
     this.button.set(button);
-  }
-
-  /**
-   * Unregister the combobox button from the combobox.
-   * @param button The combobox button to unregister.
-   * @internal
-   */
-  unregisterButton(button: NgpComboboxButton): void {
-    clearIfRegistered(this.button, button);
   }
 
   /**
@@ -735,7 +707,8 @@ export class NgpCombobox {
    * @internal
    */
   unregisterDropdown(dropdown: NgpComboboxDropdown): void {
-    clearIfRegistered(this.dropdown, dropdown);
+    // a newer dropdown may have replaced this one; keep it
+    this.dropdown.update(registered => (registered === dropdown ? undefined : registered));
   }
 
   /**
@@ -990,9 +963,4 @@ function isOption(value: any): value is NgpComboboxOption {
   return (
     value && typeof value === 'object' && 'value' in value && typeof value.value === 'function'
   );
-}
-
-/** Clears a registered part unless a part registered later has replaced it. */
-function clearIfRegistered<Part>(registered: WritableSignal<Part | undefined>, part: Part): void {
-  registered.update(current => (current === part ? undefined : current));
 }
