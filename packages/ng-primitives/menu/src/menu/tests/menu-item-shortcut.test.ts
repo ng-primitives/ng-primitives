@@ -453,11 +453,13 @@ describe('NgpMenuItemShortcut', () => {
 
     fireEvent.mouseEnter(byId('save'));
     const tooltip = await screen.findByRole('tooltip');
+    // the tooltip id is a value from outside, like the consumer's: the item keeps its own tokens last
     await waitFor(() =>
-      expect(byId('save').getAttribute('aria-describedby')).toContain(tooltip.id),
+      expect(byId('save')).toHaveAttribute('aria-describedby', `save-hint ${tooltip.id} save-keys`),
     );
     fireEvent.mouseLeave(byId('save'));
     await waitFor(() => expect(tooltip).not.toBeInTheDocument());
+    expect(byId('save')).toHaveAttribute('aria-describedby', 'save-hint save-keys');
 
     fixture.componentInstance.showShortcut.set(false);
 
