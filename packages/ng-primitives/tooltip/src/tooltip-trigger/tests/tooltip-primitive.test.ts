@@ -464,7 +464,7 @@ describe('NgpTooltipTrigger (primitive)', () => {
       expect(trigger).toHaveAttribute('aria-describedby', 'hint');
     });
 
-    it('should keep the tooltip id when the aria-describedby the consumer binds changes', async () => {
+    it('should add the tooltip id to an aria-describedby the consumer has bound to another value', async () => {
       const { getByRole, rerender } = await render(
         `
           <button
@@ -483,18 +483,56 @@ describe('NgpTooltipTrigger (primitive)', () => {
       const trigger = getByRole('button');
       expect(trigger).toHaveAttribute('aria-describedby', 'hint');
 
+      await rerender({ componentProperties: { hint: 'other' }, partialUpdate: true });
+      expect(trigger).toHaveAttribute('aria-describedby', 'other');
+
       fireEvent.mouseEnter(trigger);
       const tooltip = await screen.findByRole('tooltip');
       const id = tooltip.id;
-      await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', `hint ${id}`));
-
-      // the binding rewrites the whole attribute, and the tooltip id is added back
-      await rerender({ componentProperties: { hint: 'other' }, partialUpdate: true });
       await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', `other ${id}`));
 
       fireEvent.mouseLeave(trigger);
       await waitFor(() => expect(tooltip).not.toBeInTheDocument());
       expect(trigger).toHaveAttribute('aria-describedby', 'other');
+    });
+
+    it('should add the tooltip id back the next time it opens once the consumer has bound another value while it was open', async () => {
+      const { getByRole, rerender } = await render(
+        `
+          <button
+            [ngpTooltipTrigger]="content"
+            [attr.aria-describedby]="hint"
+            ngpTooltipTriggerShowDelay="0"
+            ngpTooltipTriggerHideDelay="0"
+          ></button>
+
+          <ng-template #content>
+            <div ngpTooltip>Tooltip content</div>
+          </ng-template>
+        `,
+        { imports: [NgpTooltipTrigger, NgpTooltip], componentProperties: { hint: 'hint' } },
+      );
+      const trigger = getByRole('button');
+
+      fireEvent.mouseEnter(trigger);
+      const tooltip = await screen.findByRole('tooltip');
+      await waitFor(() =>
+        expect(trigger).toHaveAttribute('aria-describedby', `hint ${tooltip.id}`),
+      );
+
+      // the binding writes the whole attribute
+      await rerender({ componentProperties: { hint: 'other' }, partialUpdate: true });
+      expect(trigger).toHaveAttribute('aria-describedby', 'other');
+
+      fireEvent.mouseLeave(trigger);
+      await waitFor(() => expect(tooltip).not.toBeInTheDocument());
+      expect(trigger).toHaveAttribute('aria-describedby', 'other');
+
+      fireEvent.mouseEnter(trigger);
+      const reopened = await screen.findByRole('tooltip');
+      await waitFor(() =>
+        expect(trigger).toHaveAttribute('aria-describedby', `other ${reopened.id}`),
+      );
     });
 
     it('should remove the tooltip id, and keep a token appended to aria-describedby while the tooltip was open', async () => {

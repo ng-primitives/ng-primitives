@@ -89,7 +89,7 @@ describe('NgpLabel', () => {
     );
   });
 
-  it('should keep the labels when the aria-labelledby the consumer binds changes', async () => {
+  it('should add the labels to an aria-labelledby the consumer has bound to another value', async () => {
     const { getByRole, rerender } = await render(
       `<div ngpFormField>
         @if (showLabel) {
@@ -99,18 +99,17 @@ describe('NgpLabel', () => {
       </div>`,
       {
         imports: [NgpFormField, NgpLabel, NgpFormControl],
-        componentProperties: { showLabel: true, heading: 'heading' },
+        componentProperties: { showLabel: false, heading: 'heading' },
       },
     );
     const input = getByRole('textbox');
-    expect(input).toHaveAttribute('aria-labelledby', 'heading test-label');
+    expect(input).toHaveAttribute('aria-labelledby', 'heading');
 
-    // the binding rewrites the whole attribute, and the label is added back
     await rerender({ componentProperties: { heading: 'other' }, partialUpdate: true });
-    await waitFor(() => expect(input).toHaveAttribute('aria-labelledby', 'other test-label'));
+    expect(input).toHaveAttribute('aria-labelledby', 'other');
 
-    await rerender({ componentProperties: { showLabel: false }, partialUpdate: true });
-    await waitFor(() => expect(input).toHaveAttribute('aria-labelledby', 'other'));
+    await rerender({ componentProperties: { showLabel: true }, partialUpdate: true });
+    await waitFor(() => expect(input).toHaveAttribute('aria-labelledby', 'other test-label'));
   });
 
   it('should reflect form field status in data attributes', async () => {

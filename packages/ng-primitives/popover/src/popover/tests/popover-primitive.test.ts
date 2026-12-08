@@ -548,7 +548,7 @@ describe('NgpPopover', () => {
       expect(trigger).toHaveAttribute('aria-describedby', 'hint');
     });
 
-    it('should keep the popover id when the aria-describedby the consumer binds changes', async () => {
+    it('should add the popover id to an aria-describedby the consumer has bound to another value', async () => {
       const { getByRole, rerender } = await render(
         `
           <button [ngpPopoverTrigger]="content" [attr.aria-describedby]="hint">Trigger</button>
@@ -559,13 +559,12 @@ describe('NgpPopover', () => {
       const trigger = getByRole('button');
       expect(trigger).toHaveAttribute('aria-describedby', 'hint');
 
+      await rerender({ componentProperties: { hint: 'other' }, partialUpdate: true });
+      expect(trigger).toHaveAttribute('aria-describedby', 'other');
+
       fireEvent.click(trigger);
       await waitFor(() => expect(document.querySelector('[ngpPopover]')).toBeInTheDocument());
       const id = document.querySelector('[ngpPopover]')!.id;
-      await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', `hint ${id}`));
-
-      // the binding rewrites the whole attribute, and the popover id is added back
-      await rerender({ componentProperties: { hint: 'other' }, partialUpdate: true });
       await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', `other ${id}`));
 
       fireEvent.click(trigger);

@@ -11,7 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import {
-  addTokens,
+  addAriaReferencedIds,
   createHoverBridge,
   HoverBridgePoint,
   injectElementRef,
@@ -395,7 +395,7 @@ export const [
     });
 
     // Host binding
-    addTokens(elementRef.nativeElement, 'aria-describedby', () => overlay()?.ariaDescribedBy());
+    addAriaReferencedIds(elementRef, 'aria-describedby', () => overlay()?.ariaDescribedBy());
     dataBinding(elementRef, 'data-open', () => (open() ? '' : null));
 
     // Whether the current focus opens the tooltip. Kept for the re-enable check below, which

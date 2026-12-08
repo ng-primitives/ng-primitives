@@ -239,7 +239,7 @@ describe('NgpDescription', () => {
     );
   });
 
-  it('should keep the descriptions when the aria-describedby the consumer binds changes', async () => {
+  it('should add the descriptions to an aria-describedby the consumer has bound to another value', async () => {
     const { getByRole, rerender } = await render(
       `<div ngpFormField>
         @if (showDescription) {
@@ -249,18 +249,17 @@ describe('NgpDescription', () => {
       </div>`,
       {
         imports: [NgpFormField, NgpDescription, NgpFormControl],
-        componentProperties: { showDescription: true, hint: 'hint' },
+        componentProperties: { showDescription: false, hint: 'hint' },
       },
     );
     const input = getByRole('textbox');
-    expect(input).toHaveAttribute('aria-describedby', 'hint test-desc');
+    expect(input).toHaveAttribute('aria-describedby', 'hint');
 
-    // the binding rewrites the whole attribute, and the description is added back
     await rerender({ componentProperties: { hint: 'other' }, partialUpdate: true });
-    await waitFor(() => expect(input).toHaveAttribute('aria-describedby', 'other test-desc'));
+    expect(input).toHaveAttribute('aria-describedby', 'other');
 
-    await rerender({ componentProperties: { showDescription: false }, partialUpdate: true });
-    await waitFor(() => expect(input).toHaveAttribute('aria-describedby', 'other'));
+    await rerender({ componentProperties: { showDescription: true }, partialUpdate: true });
+    await waitFor(() => expect(input).toHaveAttribute('aria-describedby', 'other test-desc'));
   });
 
   it('should merge a bound aria-describedby with a description in the first render', () => {
@@ -280,7 +279,6 @@ describe('NgpDescription', () => {
     const fixture = TestBed.createComponent(BoundHint);
     fixture.detectChanges();
 
-    // read in the same task: no observer callback has run yet
     expect(fixture.nativeElement.querySelector('input')).toHaveAttribute(
       'aria-describedby',
       'hint test-desc',

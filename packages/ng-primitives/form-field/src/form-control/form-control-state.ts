@@ -1,6 +1,6 @@
 import { Injector, Signal, computed, inject, signal } from '@angular/core';
 import { NgControl } from '@angular/forms';
-import { addTokens, explicitEffect, injectElementRef } from 'ng-primitives/internal';
+import { addAriaReferencedIds, explicitEffect, injectElementRef } from 'ng-primitives/internal';
 import { attrBinding, dataBinding } from 'ng-primitives/state';
 import { NgpControlStatus, controlStatus } from 'ng-primitives/utils';
 import { injectFormFieldState } from '../form-field/form-field-state';
@@ -46,8 +46,8 @@ export function ngpFormControl({
   });
 
   attrBinding(elementRef, 'id', id);
-  addTokens(elementRef.nativeElement, 'aria-labelledby', () => formField()?.labels());
-  addTokens(elementRef.nativeElement, 'aria-describedby', () => formField()?.descriptions());
+  addAriaReferencedIds(elementRef, 'aria-labelledby', () => formField()?.labels());
+  addAriaReferencedIds(elementRef, 'aria-describedby', () => formField()?.descriptions());
   // Expose the validity to assistive technology once the control has been
   // touched; a pristine/untouched control never advertises aria-invalid.
   attrBinding(elementRef, 'aria-invalid', () =>
