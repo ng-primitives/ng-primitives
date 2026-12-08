@@ -187,6 +187,9 @@ function addTokens(element: HTMLElement, attr: string, tokens: Signal<string[]>)
   let ownValue: string[] = [];
   // What the item last wrote: any other value is the consumer's.
   let written: string | null | undefined;
+  // The registered tokens the item added to the consumer's value. A value from outside can still
+  // hold them: a tooltip on the item adds its id to the attribute and leaves the rest.
+  let added: string[] = [];
 
   function update(): void {
     // Until a part registers a token, the consumer's value stays exactly as written.
@@ -195,10 +198,13 @@ function addTokens(element: HTMLElement, attr: string, tokens: Signal<string[]>)
     }
     const value = element.getAttribute(attr);
     if (value !== written) {
-      ownValue = tokensOf(value);
+      ownValue = tokensOf(value).filter(token => !added.includes(token));
     }
     // A part can register several tokens at once, such as alternative keys of one shortcut.
-    const next = [...new Set([...ownValue, ...tokens().flatMap(tokensOf)])].join(' ');
+    added = tokens()
+      .flatMap(tokensOf)
+      .filter(token => !ownValue.includes(token));
+    const next = [...new Set([...ownValue, ...added])].join(' ');
     written = next || null;
 
     if (next === (value ?? '')) {
