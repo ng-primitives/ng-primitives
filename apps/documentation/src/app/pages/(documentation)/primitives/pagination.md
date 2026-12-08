@@ -133,7 +133,7 @@ The following directives are available to import from the `ng-primitives/paginat
   <api-attribute name="data-hover" description="Applied when the button is hovered." />
   <api-attribute name="data-focus-visible" description="Applied when the button is focused." />
   <api-attribute name="data-press" description="Applied when the button is pressed." />
-  <api-attribute name="data-disabled" description="Disables the pagination button." />
+  <api-attribute name="data-disabled" description="Applied with the value `soft` when the button is disabled." />
 </api-reference-attributes>
 
 ### NgpPaginationFirst
@@ -147,7 +147,7 @@ The following directives are available to import from the `ng-primitives/paginat
   <api-attribute name="data-hover" description="Applied when the button is hovered." />
   <api-attribute name="data-focus-visible" description="Applied when the button is focused." />
   <api-attribute name="data-press" description="Applied when the button is pressed." />
-  <api-attribute name="data-disabled" description="Applied when the button is disabled." />
+  <api-attribute name="data-disabled" description="Applied with the value `soft` when the button is disabled." />
 </api-reference-attributes>
 
 ### NgpPaginationPrevious
@@ -161,7 +161,7 @@ The following directives are available to import from the `ng-primitives/paginat
   <api-attribute name="data-hover" description="Applied when the button is hovered." />
   <api-attribute name="data-focus-visible" description="Applied when the button is focused." />
   <api-attribute name="data-press" description="Applied when the button is pressed." />
-  <api-attribute name="data-disabled" description="Applied when the button is disabled." />
+  <api-attribute name="data-disabled" description="Applied with the value `soft` when the button is disabled." />
 </api-reference-attributes>
 
 ### NgpPaginationNext
@@ -175,7 +175,7 @@ The following directives are available to import from the `ng-primitives/paginat
   <api-attribute name="data-hover" description="Applied when the button is hovered." />
   <api-attribute name="data-focus-visible" description="Applied when the button is focused." />
   <api-attribute name="data-press" description="Applied when the button is pressed." />
-  <api-attribute name="data-disabled" description="Applied when the button is disabled." />
+  <api-attribute name="data-disabled" description="Applied with the value `soft` when the button is disabled." />
 </api-reference-attributes>
 
 ### NgpPaginationLast
@@ -189,12 +189,14 @@ The following directives are available to import from the `ng-primitives/paginat
   <api-attribute name="data-hover" description="Applied when the button is hovered." />
   <api-attribute name="data-focus-visible" description="Applied when the button is focused." />
   <api-attribute name="data-press" description="Applied when the button is pressed." />
-  <api-attribute name="data-disabled" description="Applied when the button is disabled." />
+  <api-attribute name="data-disabled" description="Applied with the value `soft` when the button is disabled." />
 </api-reference-attributes>
 
 ## Accessibility
 
 The pagination container uses `role="navigation"`. The active page button uses `aria-current` to indicate the current page. It is recommended to add an `aria-label` to the navigation element (e.g., "Pagination") for screen reader context.
+
+A disabled pagination button, at a page bound or through `ngpPaginationDisabled` or its own input, uses `aria-disabled` instead of the native `disabled` attribute, so a button that becomes disabled under keyboard focus keeps the focus. A disabled button is left out of the Tab order with `tabindex="-1"`. Style the disabled state with `[data-disabled]`, not `:disabled`.
 
 ### Keyboard Interactions
 

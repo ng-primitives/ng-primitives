@@ -25,9 +25,11 @@ type T = any;
     '[id]': 'id()',
     '[attr.tabindex]': '-1',
     '[attr.aria-selected]': 'selected() ? "true" : undefined',
+    '[attr.aria-disabled]': 'effectiveDisabled()',
     '[attr.data-selected]': 'selected() ? "" : undefined',
     '[attr.data-active]': 'active() ? "" : undefined',
-    '[attr.data-disabled]': 'disabled() ? "" : undefined',
+    '[attr.data-focus-visible]': 'focusVisible() ? "" : undefined',
+    '[attr.data-disabled]': 'effectiveDisabled() ? "" : undefined',
     '(click)': 'select()',
   },
 })
@@ -54,6 +56,9 @@ export class NgpComboboxOption implements OnDestroy {
     alias: 'ngpComboboxOptionDisabled',
     transform: booleanAttribute,
   });
+
+  /** Whether the option is disabled: its own disabled state or the combobox's. */
+  protected readonly effectiveDisabled = computed(() => this.disabled() || this.state().disabled());
 
   /**
    * The index of the option in the combobox. This can be used to define the order of options
@@ -87,6 +92,11 @@ export class NgpComboboxOption implements OnDestroy {
 
     return this.state().activeDescendantManager.id() === this.id();
   });
+
+  // options never take DOM focus, so the keyboard ring follows how the option became active
+  protected readonly focusVisible = computed(
+    () => this.active() && this.state().activeDescendantManager.origin() === 'keyboard',
+  );
 
   /** Whether this option is selected. */
   protected readonly selected = computed(() => {
@@ -132,7 +142,7 @@ export class NgpComboboxOption implements OnDestroy {
     ngpInteractions({
       hover: true,
       press: true,
-      disabled: this.disabled,
+      disabled: this.effectiveDisabled,
     });
   }
 
@@ -145,7 +155,7 @@ export class NgpComboboxOption implements OnDestroy {
    * @internal
    */
   select(): void {
-    if (this.disabled()) {
+    if (this.effectiveDisabled()) {
       return;
     }
 
