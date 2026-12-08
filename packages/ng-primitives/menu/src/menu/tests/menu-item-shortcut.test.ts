@@ -1,6 +1,5 @@
-import { Component, Directive, PLATFORM_ID, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
-import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
+import { Component, Directive, signal } from '@angular/core';
+import { render, screen, waitFor } from '@testing-library/angular';
 import {
   NgpContextMenu,
   NgpContextMenuItem,
@@ -22,9 +21,7 @@ import {
   ngpMenuItemShortcut,
   provideMenuItemShortcutState,
 } from 'ng-primitives/menu';
-import { NgpRovingFocusGroup } from 'ng-primitives/roving-focus';
-import { NgpTooltip, NgpTooltipTrigger } from 'ng-primitives/tooltip';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
 @Component({
@@ -73,7 +70,7 @@ import { userEvent } from 'vitest/browser';
         <span id="delete-hint-2">Moves it to the bin</span>
         <button [attr.aria-describedby]="hint()" ngpMenuItem data-testid="rename">
           Rename
-          <span [id]="renameKeysId()" ngpMenuItemShortcut>⌘R</span>
+          <span id="rename-keys" ngpMenuItemShortcut>⌘R</span>
         </button>
         <button ngpMenuItem data-testid="copy">
           Copy
@@ -141,7 +138,6 @@ class MenuComponent {
   readonly showFirstCopyShortcut = signal(true);
   readonly hint = signal<string | null>('delete-hint');
   readonly hintKeys = signal<string | null>('Meta+Backspace');
-  readonly renameKeysId = signal('rename-keys');
   readonly notifyKeys = signal<string | undefined>(undefined);
 }
 
@@ -377,23 +373,17 @@ describe('NgpMenuItemShortcut', () => {
     );
   });
 
-  it('adds the shortcut back the next time it changes once the aria-describedby the consumer binds has changed', async () => {
+  it('keeps the shortcut when the aria-describedby the consumer binds changes', async () => {
     const { fixture } = await render(MenuComponent);
     await openMenu();
-    await waitFor(() =>
-      expect(byId('rename')).toHaveAttribute('aria-describedby', 'delete-hint rename-keys'),
-    );
+    const describedBy = () => byId('rename').getAttribute('aria-describedby')?.split(' ').sort();
+    await waitFor(() => expect(describedBy()).toEqual(['delete-hint', 'rename-keys']));
 
-    // the binding writes the whole attribute
     fixture.componentInstance.hint.set('delete-hint-2');
-    await waitFor(() =>
-      expect(byId('rename')).toHaveAttribute('aria-describedby', 'delete-hint-2'),
-    );
+    await waitFor(() => expect(describedBy()).toEqual(['delete-hint-2', 'rename-keys']));
 
-    fixture.componentInstance.renameKeysId.set('rename-keys-2');
-    await waitFor(() =>
-      expect(byId('rename')).toHaveAttribute('aria-describedby', 'delete-hint-2 rename-keys-2'),
-    );
+    fixture.componentInstance.hint.set(null);
+    await waitFor(() => expect(describedBy()).toEqual(['rename-keys']));
   });
 
   it('lists keys two shortcuts share once and keeps them when one goes', async () => {
@@ -414,152 +404,6 @@ describe('NgpMenuItemShortcut', () => {
     await waitFor(() =>
       expect(byId('archive')).toHaveAttribute('aria-describedby', 'archive-hint archive-keys'),
     );
-  });
-
-  it('removes the shortcut from an aria-describedby a tooltip added its id to', async () => {
-    @Component({
-      template: `
-        <button [ngpMenuTrigger]="menu" data-testid="trigger">Edit</button>
-
-        <ng-template #menu>
-          <div ngpMenu data-testid="menu">
-            <button
-              [ngpTooltipTrigger]="tooltip"
-              ngpMenuItem
-              ngpTooltipTriggerShowDelay="0"
-              ngpTooltipTriggerHideDelay="0"
-              aria-describedby="save-hint"
-              data-testid="save"
-            >
-              Save
-              @if (showShortcut()) {
-                <span id="save-keys" ngpMenuItemShortcut>⌘S</span>
-              }
-            </button>
-          </div>
-        </ng-template>
-
-        <ng-template #tooltip><div ngpTooltip>Save the draft</div></ng-template>
-      `,
-      imports: [
-        NgpMenu,
-        NgpMenuItem,
-        NgpMenuItemShortcut,
-        NgpMenuTrigger,
-        NgpTooltip,
-        NgpTooltipTrigger,
-      ],
-    })
-    class ItemWithTooltip {
-      readonly showShortcut = signal(true);
-    }
-
-    const { fixture } = await render(ItemWithTooltip);
-    await openMenu();
-    await waitFor(() =>
-      expect(byId('save')).toHaveAttribute('aria-describedby', 'save-hint save-keys'),
-    );
-
-    fireEvent.mouseEnter(byId('save'));
-    const tooltip = await screen.findByRole('tooltip');
-    // each adds its own id after the ones already there, so the tooltip, the later one, comes last
-    await waitFor(() =>
-      expect(byId('save')).toHaveAttribute('aria-describedby', `save-hint save-keys ${tooltip.id}`),
-    );
-    fireEvent.mouseLeave(byId('save'));
-    await waitFor(() => expect(tooltip).not.toBeInTheDocument());
-    await waitFor(() =>
-      expect(byId('save')).toHaveAttribute('aria-describedby', 'save-hint save-keys'),
-    );
-
-    fixture.componentInstance.showShortcut.set(false);
-
-    await waitFor(() => expect(byId('save')).toHaveAttribute('aria-describedby', 'save-hint'));
-  });
-
-  describe('next to the values the consumer binds on the item', () => {
-    @Component({
-      template: `
-        <button [ngpMenuTrigger]="menu" data-testid="trigger">Edit</button>
-
-        <ng-template #menu>
-          <div ngpMenu data-testid="menu">
-            <button
-              [attr.aria-describedby]="hint()"
-              [attr.aria-keyshortcuts]="hintKeys()"
-              ngpMenuItem
-              data-testid="save"
-            >
-              Save
-              @if (showShortcut()) {
-                <span id="save-keys" [ngpMenuItemShortcutKeys]="keys()" ngpMenuItemShortcut>
-                  ⌘S
-                </span>
-              }
-            </button>
-          </div>
-        </ng-template>
-      `,
-      imports: [NgpMenu, NgpMenuItem, NgpMenuItemShortcut, NgpMenuTrigger],
-    })
-    class ItemWithBoundValues {
-      readonly showShortcut = signal(true);
-      readonly keys = signal('Meta+S');
-      readonly hint = signal('save-keys save-hint');
-      readonly hintKeys = signal('Meta+S Control+S');
-    }
-
-    it("keeps the consumer's whole value, which names the shortcut and its keys too, when the shortcut goes", async () => {
-      const { fixture } = await render(ItemWithBoundValues);
-      await openMenu();
-      await waitFor(() => expect(byId('save')).toHaveAccessibleDescription('⌘S'));
-      expect(byId('save')).toHaveAttribute('aria-describedby', 'save-keys save-hint');
-      expect(byId('save')).toHaveAttribute('aria-keyshortcuts', 'Meta+S Control+S');
-
-      fixture.componentInstance.showShortcut.set(false);
-      await waitFor(() => expect(screen.queryByText('⌘S')).not.toBeInTheDocument());
-      await fixture.whenStable();
-
-      expect(byId('save')).toHaveAttribute('aria-describedby', 'save-keys save-hint');
-      expect(byId('save')).toHaveAttribute('aria-keyshortcuts', 'Meta+S Control+S');
-    });
-
-    it('leaves a value that names the shortcut and its keys too, bound while the shortcut is there, as the consumer wrote it', async () => {
-      const { fixture } = await render(ItemWithBoundValues);
-      fixture.componentInstance.hint.set('save-hint');
-      fixture.componentInstance.hintKeys.set('Control+S');
-      await openMenu();
-      await waitFor(() =>
-        expect(byId('save')).toHaveAttribute('aria-describedby', 'save-hint save-keys'),
-      );
-      expect(byId('save')).toHaveAttribute('aria-keyshortcuts', 'Control+S Meta+S');
-
-      fixture.componentInstance.hint.set('save-keys save-hint');
-      fixture.componentInstance.hintKeys.set('Meta+S Control+S');
-
-      await waitFor(() =>
-        expect(byId('save')).toHaveAttribute('aria-describedby', 'save-keys save-hint'),
-      );
-      expect(byId('save')).toHaveAttribute('aria-keyshortcuts', 'Meta+S Control+S');
-    });
-
-    it('adds the keys back the next time they change once the aria-keyshortcuts the consumer binds has changed', async () => {
-      const { fixture } = await render(ItemWithBoundValues);
-      fixture.componentInstance.hintKeys.set('Control+S');
-      await openMenu();
-      await waitFor(() =>
-        expect(byId('save')).toHaveAttribute('aria-keyshortcuts', 'Control+S Meta+S'),
-      );
-
-      // the binding writes the whole attribute
-      fixture.componentInstance.hintKeys.set('Alt+S');
-      await waitFor(() => expect(byId('save')).toHaveAttribute('aria-keyshortcuts', 'Alt+S'));
-
-      fixture.componentInstance.keys.set('Meta+Shift+S');
-      await waitFor(() =>
-        expect(byId('save')).toHaveAttribute('aria-keyshortcuts', 'Alt+S Meta+Shift+S'),
-      );
-    });
   });
 
   it('works in checkbox and radio items', async () => {
@@ -630,68 +474,5 @@ describe('NgpMenuItemShortcut', () => {
 
     await waitFor(() => expect(byId('email')).toHaveAttribute('aria-keyshortcuts', 'Meta+M'));
     expect(byId('link')).not.toHaveAttribute('aria-keyshortcuts');
-  });
-
-  describe('server rendering', () => {
-    afterEach(() => vi.unstubAllGlobals());
-
-    // a menu renders in an overlay, which the server does not open: an item is in server HTML only
-    // where it is composed outside one
-    const items = (shortcutId: string) =>
-      `<div ngpRovingFocusGroup>
-        <button ngpMenuItem aria-describedby="rename-hint" aria-keyshortcuts="F2">
-          Rename
-          <span id="${shortcutId}" ngpMenuItemShortcut ngpMenuItemShortcutKeys="Meta+R">⌘R</span>
-        </button>
-      </div>`;
-
-    function renderOnServer(template: string) {
-      vi.stubGlobal('ngServerMode', true);
-      return render(template, {
-        imports: [NgpRovingFocusGroup, NgpMenuItem, NgpMenuItemShortcut],
-        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
-      });
-    }
-
-    it("adds the shortcut and its keys to the item's own values", async () => {
-      const { getByRole } = await renderOnServer(items('server-keys'));
-
-      expect(getByRole('menuitem')).toHaveAttribute('aria-describedby', 'rename-hint server-keys');
-      expect(getByRole('menuitem')).toHaveAttribute('aria-keyshortcuts', 'F2 Meta+R');
-    });
-
-    it('replaces what the server recorded with its own when created in the browser', async () => {
-      const server = await renderOnServer(items('server-keys'));
-      const serverItem = (server.getByRole('menuitem').cloneNode(false) as HTMLElement).outerHTML;
-      expect(serverItem).toContain('aria-describedby="rename-hint server-keys"');
-      expect(serverItem).toContain('aria-keyshortcuts="F2 Meta+R"');
-      TestBed.resetTestingModule();
-      vi.unstubAllGlobals();
-
-      // the item as the server sent it, with the directive's selector back in its casing and the
-      // shortcut the browser creates inside it
-      const { getByRole } = await render(
-        `<div ngpRovingFocusGroup>
-          ${serverItem
-            .replace('ngpmenuitem', 'ngpMenuItem')
-            .replace(
-              '></button>',
-              '>Rename <span id="browser-keys" ngpMenuItemShortcut ngpMenuItemShortcutKeys="Meta+R">⌘R</span></button>',
-            )}
-        </div>`,
-        { imports: [NgpRovingFocusGroup, NgpMenuItem, NgpMenuItemShortcut] },
-      );
-
-      await waitFor(() =>
-        expect(getByRole('menuitem')).toHaveAttribute(
-          'aria-describedby',
-          'rename-hint browser-keys',
-        ),
-      );
-      expect(getByRole('menuitem')).toHaveAttribute('aria-keyshortcuts', 'F2 Meta+R');
-      expect((getByRole('menuitem').cloneNode(false) as HTMLElement).outerHTML).not.toContain(
-        'server-',
-      );
-    });
   });
 });

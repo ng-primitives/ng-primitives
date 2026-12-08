@@ -470,7 +470,7 @@ bootstrapApplication(AppComponent, {
 
 Adheres to the [WAI-ARIA Menu Button Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/).
 
-An item with a `ngpMenuItemShortcut` is described by it through `aria-describedby`, and the shortcut is hidden from the item's name. Its `ngpMenuItemShortcutKeys` are added to the item's `aria-keyshortcuts`. The item's own `aria-describedby` and `aria-keyshortcuts` are kept next to them. Set them as static attributes, or bind them to values that stay the same: a binding that changes its value later writes the whole attribute, and the shortcut's id and keys are only added back the next time they change.
+An item with a `ngpMenuItemShortcut` is described by it through `aria-describedby`, and the shortcut is hidden from the item's name. Its `ngpMenuItemShortcutKeys` become the item's `aria-keyshortcuts`.
 
 A menu is named by its trigger through `aria-labelledby`, and a submenu by its submenu trigger, unless it has a non-blank `aria-label` or an `aria-labelledby` of its own. While open, the menu stays named by its trigger when the trigger is renamed or gains an id. A context menu has no trigger to take a name from, so give it an `aria-label`.
 

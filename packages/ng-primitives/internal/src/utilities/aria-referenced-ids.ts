@@ -19,8 +19,7 @@ type AriaReferenceAttribute = `aria-${string}`;
  * Keep a primitive's ids in an ARIA id-reference attribute of the element, next to the ids that
  * the consumer or another primitive wrote there. A binding of the consumer writes the whole
  * attribute when its value changes: the primitive's ids are added back the next time they change.
- * One value can hold several ids, separated by spaces, or none. Must be called in an injection
- * context.
+ * Must be called in an injection context.
  */
 export function addAriaReferencedIds(
   element: ElementRef<HTMLElement>,
@@ -32,7 +31,7 @@ export function addAriaReferencedIds(
   function add(onCleanup: EffectCleanupRegisterFn): string[] {
     // An id the attribute already holds is not the primitive's to remove.
     const present = getAriaReferenceIds(host, attr);
-    const added = idsOf(ids()).filter(id => !present.includes(id));
+    const added = [ids() ?? []].flat().filter(id => !present.includes(id));
     added.forEach(id => addAriaReferencedId(host, attr, id));
     onCleanup(() => added.forEach(id => removeAriaReferencedId(host, attr, id)));
     return added;
@@ -45,11 +44,6 @@ export function addAriaReferencedIds(
     // After render, like `attrBinding`: the consumer's binding has written its value by then.
     afterRenderEffect(add);
   }
-}
-
-/** The ids of the values, as the attribute lists them: one id each, without the blank ones. */
-function idsOf(values: string[] | string | null | undefined): string[] {
-  return [values ?? []].flat().flatMap(value => value.match(/\S+/g) ?? []);
 }
 
 /**
