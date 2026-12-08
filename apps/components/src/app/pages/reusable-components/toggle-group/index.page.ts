@@ -10,7 +10,7 @@ import { ToggleGroupItem } from './toggle-group-item';
   imports: [ToggleGroup, ToggleGroupItem, NgIcon, FormsModule],
   providers: [provideIcons({ heroBars3, heroBars3BottomLeft, heroBars3BottomRight })],
   template: `
-    <app-toggle-group [(ngModel)]="value">
+    <app-toggle-group [(ngModel)]="value" aria-label="Text alignment">
       <button app-toggle-group-item value="left" aria-label="Left">
         <ng-icon name="heroBars3BottomLeft" />
       </button>
