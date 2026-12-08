@@ -34,7 +34,7 @@ Assemble the combobox directives in your template.
 <div ngpCombobox>
   <input ngpComboboxInput />
   <button ngpComboboxButton>▼</button>
-  <div ngpComboboxDropdown>
+  <div *ngpComboboxPortal ngpComboboxDropdown>
     @for (option of options; track option) {
     <div ngpComboboxOption [ngpComboboxOptionValue]="option">{{ option }}</div>
     }
@@ -49,7 +49,7 @@ You can also create a combobox without an input field, which is useful for selec
 ```html
 <div ngpCombobox>
   <button ngpComboboxButton>{{ selectedOption || 'Select an option' }} ▼</button>
-  <div ngpComboboxDropdown>
+  <div *ngpComboboxPortal ngpComboboxDropdown>
     @for (option of options; track option) {
     <div ngpComboboxOption [ngpComboboxOptionValue]="option">{{ option }}</div>
     }
@@ -167,7 +167,7 @@ A `listbox` may only contain options. To render anything else in the dropdown, s
 </div>
 ```
 
-By default the dropdown is rendered in a portal, outside the tab order of the input, so `Tab` moves past it. To let the keyboard reach a button or a field in the dropdown, set `ngpComboboxDropdownContainer` to an element placed right after the input, as above: the dropdown is rendered into it and follows the input in the tab order. A key pressed on such a control stays with it, except that a single-line text field passes the arrow keys, `Enter` and `Escape` on to the list; a field with another role, such as a spin button, keeps its keys.
+By default the portal renders the dropdown at the end of `<body>`, so `Tab` from the input moves focus to the next control on the page and the dropdown closes, unless no other control follows the input and focus lands in the dropdown. To let the keyboard reach a button or a field in the dropdown, set `ngpComboboxDropdownContainer` to an element placed right after the input, inside the `ngpCombobox` element, which handles the keys pressed within it, as above: the dropdown is rendered into it and follows the input in the tab order. `Escape` on such a control closes the dropdown, except during an IME composition. Any other key stays with the control, except that a single-line text field passes `ArrowUp`, `ArrowDown` and `Enter` on to the list when they are pressed without a modifier and outside an IME composition; a field with another role, such as a spin button, keeps its keys.
 
 A mouse press in a dropdown that has a list moves focus only to an element that takes focus; any other press leaves focus where it is, so the arrow keys and `Enter` still reach the options. The nearest of these around the press decides:
 
@@ -182,7 +182,7 @@ A press on a `<label>` activates its control; some browsers also move focus to i
 Use one `ngpComboboxList` per dropdown, since the combobox controls a single listbox. Keep it rendered for as long as the dropdown is: put `@if` and `@for` around the options, and an empty-state message outside the list. A dropdown whose list is removed becomes the `listbox` itself again, with the other content inside it.
 
 ```html
-<div ngpComboboxDropdown>
+<div *ngpComboboxPortal ngpComboboxDropdown>
   <div ngpComboboxList aria-label="Fruits">
     @for (option of results; track option) {
     <div ngpComboboxOption [ngpComboboxOptionValue]="option">{{ option }}</div>
@@ -303,6 +303,7 @@ The individual options within the combobox dropdown.
 <api-reference-attributes>
   <api-attribute name="data-selected" description="Applied when the option is selected." />
   <api-attribute name="data-active" description="Applied when the option is active." />
+  <api-attribute name="data-focus-visible" description="Applied to the active option when the keyboard made it active. Hover removes it, so a keyboard focus ring can be styled apart from the hover highlight." />
   <api-attribute name="data-disabled" description="Applied when the option is disabled." />
 </api-reference-attributes>
 
@@ -358,6 +359,8 @@ bootstrapApplication(AppComponent, {
 Adheres to the [WAI-ARIA](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) guidelines for comboboxes.
 
 When an `ngpComboboxList` is used, it takes `role="listbox"` and `aria-multiselectable`, and while the dropdown is open the `aria-controls` of the input and of the button point at it. The dropdown takes no role, since focus stays on the input, or on the combobox itself when it has no input, and the list is the popup being controlled. Naming is left to the consumer, so add an `aria-label` (or `aria-labelledby`) to the list.
+
+A disabled option, and every option of a disabled combobox, exposes `aria-disabled`.
 
 ### Keyboard Interactions
 
