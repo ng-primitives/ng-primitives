@@ -110,10 +110,10 @@ function toastWithLabel(label: string): HTMLElement {
 
 // The toasts only pause for keyboard focus, and Chromium counts a scripted focus as
 // `:focus-visible` only after a key press, so a click left by an earlier test would otherwise
-// make the focus look like pointer focus.
-async function focusWithKeyboard(element: HTMLElement): Promise<void> {
-  await userEvent.keyboard('{Shift}');
-  element.focus();
+// make the focus look like pointer focus. Pressed before the toast's timer starts, as the
+// round trip can outlast a short duration.
+function useKeyboardModality(): Promise<void> {
+  return userEvent.keyboard('{Shift}');
 }
 
 function wait(ms: number): Promise<void> {
@@ -336,11 +336,12 @@ describe('NgpToastManager behaviour', () => {
 
     it('does not auto-dismiss while focus is inside a toast and resumes once it leaves', async () => {
       const host = await renderHost({ duration: 60 });
+      await useKeyboardModality();
       host.show('A');
 
       await waitFor(() => expect(toasts().length).toBe(1));
       const button = toasts()[0].querySelector<HTMLButtonElement>('.dismiss')!;
-      await focusWithKeyboard(button);
+      button.focus();
       await waitFor(() => expect(toasts()[0]).toHaveAttribute('data-paused'));
       expect(toasts()[0]).toHaveAttribute('data-expanded', 'true');
 
@@ -353,11 +354,12 @@ describe('NgpToastManager behaviour', () => {
 
     it('stays paused while focus is inside when the toast is updated, then runs the new duration', async () => {
       const host = await renderHost({ duration: 60_000 });
+      await useKeyboardModality();
       const ref = host.show('A');
 
       await waitFor(() => expect(toasts().length).toBe(1));
       const button = toasts()[0].querySelector<HTMLButtonElement>('.dismiss')!;
-      await focusWithKeyboard(button);
+      button.focus();
       await waitFor(() => expect(toasts()[0]).toHaveAttribute('data-paused'));
 
       ref.update({ duration: 50 });
@@ -371,12 +373,13 @@ describe('NgpToastManager behaviour', () => {
 
     it('keeps the timer paused while focus moves between toasts of the same container', async () => {
       const host = await renderHost({ duration: 60 });
+      await useKeyboardModality();
       host.show('A');
       host.show('B');
 
       await waitFor(() => expect(toasts().length).toBe(2));
-      await focusWithKeyboard(toastWithLabel('A').querySelector<HTMLButtonElement>('.dismiss')!);
-      await focusWithKeyboard(toastWithLabel('B').querySelector<HTMLButtonElement>('.dismiss')!);
+      toastWithLabel('A').querySelector<HTMLButtonElement>('.dismiss')!.focus();
+      toastWithLabel('B').querySelector<HTMLButtonElement>('.dismiss')!.focus();
 
       await wait(200);
       expect(toasts().length).toBe(2);
@@ -385,12 +388,13 @@ describe('NgpToastManager behaviour', () => {
 
     it('stays paused when the pointer leaves while focus is still inside', async () => {
       const host = await renderHost({ duration: 60 });
+      await useKeyboardModality();
       host.show('A');
 
       await waitFor(() => expect(toasts().length).toBe(1));
       const container = containers()[0];
       container.dispatchEvent(new MouseEvent('mouseenter'));
-      await focusWithKeyboard(toasts()[0].querySelector<HTMLButtonElement>('.dismiss')!);
+      toasts()[0].querySelector<HTMLButtonElement>('.dismiss')!.focus();
       container.dispatchEvent(new MouseEvent('mouseleave'));
 
       await wait(200);
@@ -405,12 +409,13 @@ describe('NgpToastManager behaviour', () => {
 
       try {
         const host = await renderHost({ duration: 100 });
+        await useKeyboardModality();
         host.show('A', { persistent: true });
         host.show('B');
 
         await waitFor(() => expect(toasts().length).toBe(2));
         const toast = toastWithLabel('A');
-        await focusWithKeyboard(toast.querySelector<HTMLButtonElement>('.dismiss')!);
+        toast.querySelector<HTMLButtonElement>('.dismiss')!.focus();
         await waitFor(() => expect(toastWithLabel('B')).toHaveAttribute('data-paused'));
 
         // A swipe hands focus to no other toast, and focus entered from nowhere has nowhere to
@@ -446,11 +451,12 @@ describe('NgpToastManager behaviour', () => {
 
     it('collapses the placement once its focused last toast is dismissed', async () => {
       const host = await renderHost({ persistent: true });
+      await useKeyboardModality();
       host.show('A');
 
       await waitFor(() => expect(toasts().length).toBe(1));
       const button = toasts()[0].querySelector<HTMLButtonElement>('.dismiss')!;
-      await focusWithKeyboard(button);
+      button.focus();
       await waitFor(() => expect(toasts()[0]).toHaveAttribute('data-expanded', 'true'));
 
       button.click();
@@ -483,11 +489,12 @@ describe('NgpToastManager behaviour', () => {
 
     it('stays paused while the window loses focus with focus inside a toast', async () => {
       const host = await renderHost({ duration: 60 });
+      await useKeyboardModality();
       host.show('A');
 
       await waitFor(() => expect(toasts().length).toBe(1));
       const button = toasts()[0].querySelector<HTMLButtonElement>('.dismiss')!;
-      await focusWithKeyboard(button);
+      button.focus();
       await waitFor(() => expect(toasts()[0]).toHaveAttribute('data-paused'));
 
       // what the browser dispatches when the user switches to another app
