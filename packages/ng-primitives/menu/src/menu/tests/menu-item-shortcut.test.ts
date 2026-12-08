@@ -1,5 +1,5 @@
 import { Component, Directive, signal } from '@angular/core';
-import { render, screen, waitFor } from '@testing-library/angular';
+import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import {
   NgpContextMenu,
   NgpContextMenuItem,
@@ -21,6 +21,7 @@ import {
   ngpMenuItemShortcut,
   provideMenuItemShortcutState,
 } from 'ng-primitives/menu';
+import { NgpTooltip, NgpTooltipTrigger } from 'ng-primitives/tooltip';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
@@ -404,6 +405,103 @@ describe('NgpMenuItemShortcut', () => {
     await waitFor(() =>
       expect(byId('archive')).toHaveAttribute('aria-describedby', 'archive-hint archive-keys'),
     );
+  });
+
+  describe('on an item that is also a tooltip trigger', () => {
+    @Component({
+      template: `
+        <button [ngpMenuTrigger]="menu" data-testid="trigger">Edit</button>
+
+        <ng-template #menu>
+          <div ngpMenu data-testid="menu">
+            <button
+              [ngpTooltipTrigger]="tooltip"
+              ngpMenuItem
+              ngpTooltipTriggerShowDelay="0"
+              ngpTooltipTriggerHideDelay="0"
+              aria-describedby="save-hint"
+              data-testid="save"
+            >
+              Save
+              @if (showShortcut()) {
+                <span id="save-keys" ngpMenuItemShortcut ngpMenuItemShortcutKeys="Meta+S">⌘S</span>
+              }
+            </button>
+          </div>
+        </ng-template>
+
+        <ng-template #tooltip><div ngpTooltip>Save the draft</div></ng-template>
+      `,
+      imports: [
+        NgpMenu,
+        NgpMenuItem,
+        NgpMenuItemShortcut,
+        NgpMenuTrigger,
+        NgpTooltip,
+        NgpTooltipTrigger,
+      ],
+    })
+    class ItemWithTooltip {
+      readonly showShortcut = signal(true);
+    }
+
+    async function openTooltip(): Promise<HTMLElement> {
+      fireEvent.mouseEnter(byId('save'));
+      return screen.findByRole('tooltip');
+    }
+
+    async function closeTooltip(tooltip: HTMLElement): Promise<void> {
+      fireEvent.mouseLeave(byId('save'));
+      await waitFor(() => expect(tooltip).not.toBeInTheDocument());
+    }
+
+    it("keeps the consumer's and the shortcut's ids while the tooltip is open and after it closes", async () => {
+      await render(ItemWithTooltip);
+      await openMenu();
+      await waitFor(() =>
+        expect(byId('save')).toHaveAttribute('aria-describedby', 'save-hint save-keys'),
+      );
+
+      const tooltip = await openTooltip();
+      // the tooltip adds its id after the ones already there
+      await waitFor(() =>
+        expect(byId('save')).toHaveAttribute(
+          'aria-describedby',
+          `save-hint save-keys ${tooltip.id}`,
+        ),
+      );
+
+      await closeTooltip(tooltip);
+      await waitFor(() =>
+        expect(byId('save')).toHaveAttribute('aria-describedby', 'save-hint save-keys'),
+      );
+    });
+
+    // A known limit: the item takes a value written from outside for the consumer's, and the value
+    // the tooltip writes holds the shortcut's id too.
+    it('still lists the id of a removed shortcut once the tooltip has been open', async () => {
+      const { fixture } = await render(ItemWithTooltip);
+      await openMenu();
+      const tooltip = await openTooltip();
+      await waitFor(() =>
+        expect(byId('save')).toHaveAttribute(
+          'aria-describedby',
+          `save-hint save-keys ${tooltip.id}`,
+        ),
+      );
+      await closeTooltip(tooltip);
+      await waitFor(() =>
+        expect(byId('save')).toHaveAttribute('aria-describedby', 'save-hint save-keys'),
+      );
+
+      fixture.componentInstance.showShortcut.set(false);
+      // the item has dropped what the shortcut registered: its keys are gone
+      await waitFor(() => expect(byId('save')).not.toHaveAttribute('aria-keyshortcuts'));
+      await fixture.whenStable();
+
+      expect(screen.queryByText('⌘S')).not.toBeInTheDocument();
+      expect(byId('save')).toHaveAttribute('aria-describedby', 'save-hint save-keys');
+    });
   });
 
   it('works in checkbox and radio items', async () => {
