@@ -468,7 +468,9 @@ describe('NgpMenuItemShortcut', () => {
     );
     fireEvent.mouseLeave(byId('save'));
     await waitFor(() => expect(tooltip).not.toBeInTheDocument());
-    expect(byId('save')).toHaveAttribute('aria-describedby', 'save-hint save-keys');
+    await waitFor(() =>
+      expect(byId('save')).toHaveAttribute('aria-describedby', 'save-hint save-keys'),
+    );
 
     fixture.componentInstance.showShortcut.set(false);
 

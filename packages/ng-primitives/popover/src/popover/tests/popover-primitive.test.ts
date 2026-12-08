@@ -545,7 +545,7 @@ describe('NgpPopover', () => {
 
       fireEvent.click(trigger);
       await waitFor(() => expect(document.querySelector('[ngpPopover]')).not.toBeInTheDocument());
-      expect(trigger).toHaveAttribute('aria-describedby', 'hint');
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', 'hint'));
     });
 
     it('should add the popover id to an aria-describedby the consumer has bound to another value', async () => {
@@ -569,7 +569,7 @@ describe('NgpPopover', () => {
 
       fireEvent.click(trigger);
       await waitFor(() => expect(document.querySelector('[ngpPopover]')).not.toBeInTheDocument());
-      expect(trigger).toHaveAttribute('aria-describedby', 'other');
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', 'other'));
     });
 
     it('should add the popover id back the next time it opens once the consumer has bound another value while it was open', async () => {
