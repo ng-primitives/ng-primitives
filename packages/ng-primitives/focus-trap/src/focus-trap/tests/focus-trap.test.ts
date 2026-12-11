@@ -1139,6 +1139,36 @@ describe('Tab handling cost', () => {
   });
 });
 
+describe('Tab already handled inside the trap', () => {
+  it('should leave a Tab whose default a handler inside the trap prevented', async () => {
+    const { getByTestId } = await render(TestFocusTrapComponent);
+    const button1 = getByTestId('button1');
+    const button2 = getByTestId('button2');
+
+    // Stands in for a part that moves focus on Tab itself.
+    button1.addEventListener('keydown', event => {
+      event.preventDefault();
+      button2.focus();
+    });
+
+    button1.focus();
+    fireEvent.keyDown(button1, { key: 'Tab' });
+
+    expect(button2).toHaveFocus();
+  });
+
+  it('should still wrap a Tab that no handler prevented', async () => {
+    const { getByTestId } = await render(TestFocusTrapComponent);
+    const button1 = getByTestId('button1');
+    const button2 = getByTestId('button2');
+
+    button2.focus();
+    fireEvent.keyDown(button2, { key: 'Tab' });
+
+    expect(button1).toHaveFocus();
+  });
+});
+
 describe('Focus-in with CDK overlays and external traps', () => {
   it('should not redirect focus when it moves to a [data-focus-trap] element', async () => {
     const { getByTestId, fixture } = await render(TestFocusTrapWithExternalTrapComponent);
