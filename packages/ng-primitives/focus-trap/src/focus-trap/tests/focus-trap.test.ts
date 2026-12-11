@@ -1137,22 +1137,35 @@ describe('Tab handling cost', () => {
     fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
     expect(last).toHaveFocus();
   });
+});
 
-  it('should not wrap a Tab that was already handled', async () => {
-    const { getByTestId } = await render(TestFocusTrapLongListComponent);
-    const first = getByTestId('item-0');
-    const last = getByTestId('item-49');
-    const preventTab = (event: KeyboardEvent) => event.preventDefault();
-    first.addEventListener('keydown', preventTab);
-    last.addEventListener('keydown', preventTab);
+describe('Tab already handled inside the trap', () => {
+  it('should leave a Tab whose default a handler inside the trap prevented', async () => {
+    const { getByTestId } = await render(TestFocusTrapComponent);
+    const button1 = getByTestId('button1');
+    const button2 = getByTestId('button2');
 
-    last.focus();
-    fireEvent.keyDown(last, { key: 'Tab' });
-    expect(last).toHaveFocus();
+    // Stands in for a part that moves focus on Tab itself.
+    button1.addEventListener('keydown', event => {
+      event.preventDefault();
+      button2.focus();
+    });
 
-    first.focus();
-    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
-    expect(first).toHaveFocus();
+    button1.focus();
+    fireEvent.keyDown(button1, { key: 'Tab' });
+
+    expect(button2).toHaveFocus();
+  });
+
+  it('should still wrap a Tab that no handler prevented', async () => {
+    const { getByTestId } = await render(TestFocusTrapComponent);
+    const button1 = getByTestId('button1');
+    const button2 = getByTestId('button2');
+
+    button2.focus();
+    fireEvent.keyDown(button2, { key: 'Tab' });
+
+    expect(button1).toHaveFocus();
   });
 });
 
