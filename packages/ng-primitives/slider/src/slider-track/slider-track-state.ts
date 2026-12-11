@@ -28,15 +28,7 @@ export const [
   // Register track for thumb measurements
   slider().setTrack(element);
 
-  // Listener for pointer interactions to set value
-  listener(element, 'pointerdown', (event: PointerEvent) => {
-    if (slider().disabled()) {
-      return;
-    }
-
-    // prevent text selection
-    event.preventDefault();
-
+  function setValueFromPointer(event: PointerEvent): void {
     const rect = element.nativeElement.getBoundingClientRect();
     const isHorizontal = slider().orientation() === 'horizontal';
     const position = isHorizontal ? event.clientX - rect.left : event.clientY - rect.top;
@@ -48,7 +40,31 @@ export const [
       slider().min() + (slider().max() - slider().min()) * Math.max(0, Math.min(1, percentage));
 
     slider().setValue(value);
+  }
+
+  // Pressing the track jumps the thumb to the pointer, then the thumb takes over the drag
+  listener(element, 'pointerdown', (event: PointerEvent) => {
+    // only the primary button drags, so a right-click doesn't move the value
+    if (slider().disabled() || event.button !== 0) {
+      return;
+    }
+
+    // prevent text selection
+    event.preventDefault();
+
+    // a press on a nested thumb is dragged by the thumb itself
+    if (
+      slider()
+        .thumb()
+        ?.nativeElement.contains(event.target as Node)
+    ) {
+      return;
+    }
+
+    // start the drag first, so the jump to the pointer is part of it
     slider().focusThumb(event.pointerType === 'touch' ? 'touch' : 'mouse');
+    slider().startThumbDrag(event);
+    setValueFromPointer(event);
   });
 
   // Prevent mousedown default to stop the browser from stealing focus

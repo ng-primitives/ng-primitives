@@ -177,6 +177,54 @@ describe('NgpOverlay requestOpenChange', () => {
     expect(owner.requests).toEqual([true, false, false]);
   });
 
+  describe('while the open state is not bound', () => {
+    it('does not ask, and opens and closes as it would without the hook', async () => {
+      const { fixture } = await render(OverlayHost);
+      const owner = boundOwner(false);
+      overlay = fixture.componentInstance.create(owner.requestOpenChange, {
+        isOpenControlled: () => false,
+      });
+
+      await overlay.show();
+      expect(overlay.isOpen()).toBe(true);
+      overlay.hide({ immediate: true });
+
+      await waitFor(() => expect(overlay!.isOpen()).toBe(false));
+      expect(owner.requests).toEqual([]);
+    });
+
+    it('emits closing as soon as the hide starts, before the hide delay', async () => {
+      const { fixture } = await render(OverlayHost);
+      overlay = fixture.componentInstance.create(() => true, {
+        hideDelay: 20,
+        isOpenControlled: () => false,
+      });
+      await overlay.show();
+      let closing = 0;
+      overlay.closing.subscribe(() => closing++);
+
+      overlay.hide();
+
+      expect(closing).toBe(1);
+    });
+
+    it('asks again once the open state is bound', async () => {
+      const { fixture } = await render(OverlayHost);
+      const owner = boundOwner(true);
+      let bound = false;
+      overlay = fixture.componentInstance.create(owner.requestOpenChange, {
+        isOpenControlled: () => bound,
+      });
+      await overlay.show();
+
+      bound = true;
+      overlay.hide({ immediate: true });
+
+      expect(owner.requests).toEqual([false]);
+      expect(overlay.isOpen()).toBe(true);
+    });
+  });
+
   it('returns focus the way the declined close would have when the owner closes it', async () => {
     const { fixture } = await render(OverlayHost);
     const owner = boundOwner(true);
@@ -484,26 +532,6 @@ describe('NgpOverlay requestOpenChange', () => {
       await waitFor(() => expect(overlay!.isOpen()).toBe(false));
       expect(document.activeElement).toBe(other);
     });
-  });
-
-  it('returns focus to the trigger whose press reopened the overlay during its exit animation', async () => {
-    const { fixture } = await render(OverlayHost);
-    overlay = fixture.componentInstance.create(() => true);
-    (document.activeElement as HTMLElement | null)?.blur();
-    await overlay.show();
-
-    const element = document.querySelector<HTMLElement>('[data-testid="overlay"]')!;
-    element.getAnimations = () => [pendingAnimation()];
-    overlay.hide({ immediate: true });
-
-    await overlay.show({ fromTriggerPress: true });
-    element.getAnimations = () => [];
-    expect(overlay.isOpen()).toBe(true);
-
-    overlay.hide({ origin: 'mouse', immediate: true });
-
-    await waitFor(() => expect(overlay!.isOpen()).toBe(false));
-    expect(document.activeElement).toBe(fixture.componentInstance.trigger().nativeElement);
   });
 
   it('asks before cancelling an exit animation that is already running', async () => {

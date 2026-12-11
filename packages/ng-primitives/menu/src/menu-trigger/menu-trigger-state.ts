@@ -186,10 +186,10 @@ export interface NgpMenuTriggerState<T = unknown> {
   setPointerOverContent(isOver: boolean): void;
 
   /**
-   * The id of the trigger element, which names the menu.
+   * The trigger element, which names the menu.
    * @internal
    */
-  triggerId(): string | null;
+  triggerElement(): HTMLElement | null;
 
   /**
    * Whether `open` is bound, so the binding decides whether the menu closes. Optional because
@@ -876,7 +876,7 @@ export const [
       setContainer,
       setDefaultOpen,
       setPointerOverContent,
-      triggerId: () => element.nativeElement.id,
+      triggerElement: () => element.nativeElement,
       isOpenControlled: () => _open?.() !== undefined,
       flip,
       container: deprecatedSetter(container, 'setContainer', setContainer),
