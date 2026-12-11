@@ -1,4 +1,4 @@
-import { Component, signal, viewChild } from '@angular/core';
+import { Component, Directive, signal, viewChild } from '@angular/core';
 import { ComponentFixture } from '@angular/core/testing';
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import {
@@ -8,6 +8,7 @@ import {
   NgpMenuTriggerType,
   NgpSubmenuTrigger,
 } from 'ng-primitives/menu';
+import { injectOverlay } from 'ng-primitives/portal';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
@@ -101,6 +102,32 @@ class UnboundComponent {
   showDelay = 0;
   readonly changes: boolean[] = [];
   readonly trigger = viewChild.required<NgpMenuTrigger>('trigger');
+}
+
+@Component({
+  template: `
+    <button
+      [(ngpMenuTriggerOpen)]="open"
+      [ngpMenuTrigger]="menu"
+      [ngpMenuTriggerOpenTriggers]="triggers"
+      (ngpMenuTriggerOpenChange)="changes.push($event)"
+      data-testid="trigger"
+    >
+      Trigger
+    </button>
+
+    <ng-template #menu>
+      <div ngpMenu data-testid="menu">
+        <button ngpMenuItem data-testid="rename">Rename</button>
+      </div>
+    </ng-template>
+  `,
+  imports: [NgpMenuTrigger, NgpMenu, NgpMenuItem],
+})
+class TwoWayComponent {
+  triggers: NgpMenuTriggerType[] = ['click'];
+  readonly open = signal(false);
+  readonly changes: boolean[] = [];
 }
 
 @Component({
@@ -271,6 +298,33 @@ class OneWayComponent {
 }
 
 /** Releases for every held exit animation, so no overlay is left mid-close for later tests. */
+/** Counts how often the menu's overlay emits `closing`. */
+@Directive({ selector: '[countClosing]' })
+class CountClosing {
+  static count = 0;
+
+  constructor() {
+    injectOverlay().closing.subscribe(() => CountClosing.count++);
+  }
+}
+
+@Component({
+  template: `
+    <button [ngpMenuTrigger]="menu" ngpMenuTriggerHideDelay="200" data-testid="trigger">
+      Trigger
+    </button>
+
+    <ng-template #menu>
+      <div ngpMenu countClosing data-testid="menu">
+        <input (keydown.escape)="$event.stopPropagation()" data-testid="input" />
+        <button ngpMenuItem data-testid="rename">Rename</button>
+      </div>
+    </ng-template>
+  `,
+  imports: [NgpMenuTrigger, NgpMenu, NgpMenuItem, CountClosing],
+})
+class UnboundHideDelayComponent {}
+
 const releases: (() => void)[] = [];
 
 /** An exit animation that settles only once released, holding the menu mid-close. */
@@ -521,20 +575,6 @@ describe('NgpMenuTrigger open binding, interactions', () => {
       expect(document.activeElement).toBe(byId('trigger'));
     });
 
-    it('unbound: closes the root without its hide delay on Escape in a submenu', async () => {
-      await render(HideDelayWithSubmenuComponent);
-      await userEvent.click(byId('trigger'));
-      await openSubmenu();
-
-      await userEvent.keyboard('{Escape}');
-      await new Promise(resolve => setTimeout(resolve, 200));
-
-      expect({ menu: present('menu'), submenu: present('submenu') }).toEqual({
-        menu: false,
-        submenu: false,
-      });
-    });
-
     it('bound: reports an Escape in a submenu without waiting for the hide delay', async () => {
       const { fixture } = await render(HideDelayWithSubmenuComponent, {
         componentProperties: { open: signal(true) },
@@ -581,8 +621,8 @@ describe('NgpMenuTrigger open binding, interactions', () => {
   });
 
   describe('exit animation', () => {
-    it('reopens on a trigger press during the exit animation', async () => {
-      const { fixture } = await render(UnboundComponent);
+    it('bound: reopens on a trigger press during the exit animation', async () => {
+      const { fixture } = await render(TwoWayComponent);
       await userEvent.click(byId('trigger'));
       await waitFor(() => expect(present('menu')).toBe(true));
       const element = holdExitAnimation();
@@ -595,8 +635,8 @@ describe('NgpMenuTrigger open binding, interactions', () => {
       expect(fixture.componentInstance.changes).toEqual([true, false, true]);
     });
 
-    it('reopens on Enter during the exit animation', async () => {
-      const { fixture } = await render(UnboundComponent, {
+    it('bound: reopens on Enter during the exit animation', async () => {
+      const { fixture } = await render(TwoWayComponent, {
         componentProperties: { triggers: ['enter'] },
       });
       byId('trigger').focus();
@@ -783,5 +823,30 @@ describe('NgpMenuTrigger open binding, interactions', () => {
     await settle();
 
     expect(present('menu')).toBe(false);
+  });
+
+  describe('unbound', () => {
+    it('emits closing as soon as a hide starts, before the hide delay', async () => {
+      await render(UnboundHideDelayComponent);
+      await userEvent.click(byId('trigger'));
+      await waitFor(() => expect(present('menu')).toBe(true));
+      CountClosing.count = 0;
+
+      await userEvent.click(byId('trigger'));
+
+      expect(CountClosing.count).toBe(1);
+      expect(present('menu')).toBe(true);
+    });
+
+    it('closes on Escape from a control that stops it, as the overlay registry dismisses it', async () => {
+      await render(UnboundHideDelayComponent);
+      await userEvent.click(byId('trigger'));
+      await waitFor(() => expect(present('menu')).toBe(true));
+
+      byId('input').focus();
+      await userEvent.keyboard('{Escape}');
+
+      await waitFor(() => expect(present('menu')).toBe(false));
+    });
   });
 });

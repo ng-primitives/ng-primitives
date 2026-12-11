@@ -1,14 +1,12 @@
 import { FocusOrigin, InputModalityDetector } from '@angular/cdk/a11y';
 import { Directionality } from '@angular/cdk/bidi';
 import {
-  afterRenderEffect,
   computed,
   effect,
   inject,
   Injector,
   signal,
   Signal,
-  untracked,
   ViewContainerRef,
   WritableSignal,
 } from '@angular/core';
@@ -26,6 +24,7 @@ import {
   NgpOverlayContent,
   NgpPlacement,
   NgpShift,
+  overlayOpenBinding,
 } from 'ng-primitives/portal';
 import {
   attrBinding,
@@ -341,11 +340,6 @@ export const [
     // completes, so track what has been announced rather than what was open per call.
     let announcedOpen = false;
 
-    // Set while the binding has an open request to answer: only an open in the render right
-    // after the request answers it.
-    let answeringOpenRequest = false;
-    const declinedRequests = signal(0);
-
     // Tearing the overlay down closes it, but a destroyed directive can no longer
     // emit through `openChange` (Angular NG0953), so skip the notification.
     let destroyed = false;
@@ -354,30 +348,13 @@ export const [
       destroyed = true;
     });
 
-    // Runs after render, so a bound or default open never runs during server rendering.
-    let defaultOpenApplied = false;
-    afterRenderEffect(() => {
-      const bound = _open?.();
-      // Tracked so that a binding already `true`, or `defaultOpen`, opens once the content arrives.
-      const hasContent = !!menu();
-      // `defaultOpen` applies to the first render that has content, never again.
-      const applyDefaultOpen = hasContent && !defaultOpenApplied;
-      defaultOpenApplied ||= hasContent;
-
-      untracked(() => {
-        if (bound === false) {
-          closeOverlay({ immediate: true, fromOwner: true });
-        } else if (hasContent && (bound === true || (applyDefaultOpen && defaultOpen()))) {
-          openOverlay();
-        }
-      });
-    });
-
-    // Runs after the effect above in the same render, so a request the binding has not answered
-    // by then lapses, and a later open from the binding starts fresh.
-    afterRenderEffect(() => {
-      declinedRequests();
-      answeringOpenRequest = false;
+    const openBinding = overlayOpenBinding({
+      open: _open,
+      defaultOpen,
+      hasContent: computed(() => !!menu()),
+      onOpenChange,
+      openOverlay,
+      closeOverlay: () => closeOverlay({ immediate: true, fromOwner: true }),
     });
 
     // Track whether pointer is over trigger or content (for hover triggers)
@@ -574,7 +551,7 @@ export const [
       if (event.key === 'Enter' && enabledTriggers.includes('enter')) {
         event.preventDefault();
         const origin: FocusOrigin = 'keyboard';
-        if (expanded()) {
+        if (pressCloses()) {
           hide(origin);
         } else {
           show(origin);
@@ -627,8 +604,8 @@ export const [
       // determine the origin of the event, 0 is keyboard, 1 is mouse
       const origin: FocusOrigin = event.detail === 0 ? 'keyboard' : 'mouse';
 
-      // if the menu is open then hide it - one that is animating out opens again
-      if (expanded()) {
+      // if the menu is open then hide it
+      if (pressCloses()) {
         hide(origin);
       } else {
         show(origin, true);
@@ -667,23 +644,28 @@ export const [
     }
 
     /**
+     * Whether a trigger press closes the menu. A bound menu that is animating out asks the
+     * binding to open it again instead, so the press is not lost.
+     */
+    function pressCloses(): boolean {
+      return openBinding.isOpenControlled() ? expanded() : open();
+    }
+
+    /**
      * Report an open once. A show also settles when the menu was already open, or when a
      * concurrent call opened it first.
      */
     function announceOpen(): void {
       if (expanded() && !announcedOpen) {
         announcedOpen = true;
-        announce(true);
+        openBinding.announce(true);
       }
     }
 
     /** Open for the binding or `defaultOpen`: no delay, nothing to report. */
-    function openOverlay(): void {
+    function openOverlay(answering: boolean): void {
       // An open that answers a declined request keeps how the user asked for it. Any other
       // starts fresh: the binding does not say how it was set, so take the input last used.
-      const answering = answeringOpenRequest;
-      answeringOpenRequest = false;
-
       if (!answering) {
         openOrigin.set(inputModality.mostRecentModality ?? 'program');
         openedOnHover.set(false);
@@ -697,36 +679,6 @@ export const [
       overlay()
         ?.show({ immediate: true, fromOwner: answering })
         .then(() => (announcedOpen ||= open()));
-    }
-
-    /**
-     * Let a change through when nothing is bound or it matches the binding. Anything else is
-     * reported through `onOpenChange` and left to the binding.
-     */
-    function requestOpenChange(next: boolean): boolean {
-      const bound = _open?.();
-      answeringOpenRequest = false;
-
-      if (bound === undefined || bound === next) {
-        return true;
-      }
-
-      answeringOpenRequest = next;
-      declinedRequests.update(count => count + 1);
-      onOpenChange?.(next);
-      return false;
-    }
-
-    /**
-     * Report a change the menu made on its own. While bound, only a close can be one: every
-     * open is the binding's own, or a request `requestOpenChange` has already reported.
-     */
-    function announce(value: boolean): void {
-      const bound = _open?.();
-
-      if (bound === undefined || (bound && !value)) {
-        onOpenChange?.(value);
-      }
     }
 
     function hide(origin: FocusOrigin = 'program'): void {
@@ -777,11 +729,12 @@ export const [
         // The pointer leaves a menu opened on hover, and a trigger group switches between its
         // menus, so neither can make the rest of the page inert.
         modal: computed(() => modal() && !openedOnHover() && !triggerGroup()),
-        requestOpenChange,
+        requestOpenChange: openBinding.requestOpenChange,
+        isOpenControlled: openBinding.isOpenControlled,
         onClose: () => {
           announcedOpen = false;
           if (!destroyed) {
-            announce(false);
+            openBinding.announce(false);
           }
         },
       };
@@ -877,7 +830,7 @@ export const [
       setDefaultOpen,
       setPointerOverContent,
       triggerElement: () => element.nativeElement,
-      isOpenControlled: () => _open?.() !== undefined,
+      isOpenControlled: openBinding.isOpenControlled,
       flip,
       container: deprecatedSetter(container, 'setContainer', setContainer),
     } satisfies NgpMenuTriggerState<T>;

@@ -27,7 +27,7 @@ export interface NgpMenuState extends HoverTransitTracker {
   /**
    * Close the menu and any parent menus.
    * @param origin - The focus origin
-   * @param options.immediate - Whether to skip the hide delay
+   * @param options.immediate - Whether a bound root skips its hide delay
    */
   closeAllMenus(origin: FocusOrigin, options?: { immediate?: boolean }): void;
   /**
@@ -105,9 +105,11 @@ export const [NgpMenuStateToken, ngpMenu, injectMenuState, provideMenuState] = c
     listener(element, 'pointerleave', onPointerLeave);
     listener(element, 'keydown', onKeydown);
 
-    // Escape inside the menu is handled by onKeydown, so the overlay registry must not
-    // dismiss it as well: a bound trigger would report the same Escape twice.
-    claimEscapeKey(event => event.composedPath().includes(element.nativeElement));
+    // While the root is bound, Escape inside the menu is handled by onKeydown only: the overlay
+    // registry dismissing it as well would report the same Escape to the binding twice.
+    claimEscapeKey(
+      event => isOpenControlled() && event.composedPath().includes(element.nativeElement),
+    );
 
     // Subject to notify children to close submenus
     const closeSubmenus = new Subject<HTMLElement>();
@@ -166,26 +168,21 @@ export const [NgpMenuStateToken, ngpMenu, injectMenuState, provideMenuState] = c
     }
 
     function closeAllMenus(origin: FocusOrigin, options?: { immediate?: boolean }): void {
-      const parent = parentMenu();
-
-      if (!parent) {
-        if (!overlay.isClosing()) {
-          overlay.hide({ origin, immediate: options?.immediate });
-        }
+      if (!isOpenControlled()) {
+        menuTrigger().hide(origin);
+        parentMenu()?.closeAllMenus(origin);
         return;
       }
 
       // A bound root decides for the chain: its overlay closes the nested menus once the close
       // commits, so a close the binding declines leaves them open.
-      if (isOpenControlled()) {
-        parent.closeAllMenus(origin, options);
-        return;
-      }
+      const parent = parentMenu();
 
-      // Otherwise each nested menu closes first, without the root's hide delay, and animates out:
-      // its exit is under way before the root closes, so the root lets it finish.
-      overlay.hide({ origin, immediate: options?.immediate });
-      parent.closeAllMenus(origin, options);
+      if (parent) {
+        parent.closeAllMenus(origin, options);
+      } else if (!overlay.isClosing()) {
+        overlay.hide({ origin, immediate: options?.immediate });
+      }
     }
 
     function isOpenControlled(): boolean {
