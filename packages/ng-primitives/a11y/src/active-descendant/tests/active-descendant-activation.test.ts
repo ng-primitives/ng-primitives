@@ -77,6 +77,76 @@ describe('activeDescendantManager activation', () => {
     expect(manager.index()).toBe(0);
   });
 
+  describe('reindex', () => {
+    function createListManager(initial: string[]) {
+      const ids = signal(initial);
+      const scrollIntoView = vi.fn();
+      const manager = TestBed.runInInjectionContext(() =>
+        activeDescendantManager({
+          count: computed(() => ids().length),
+          getItemId: index => ids()[index],
+          isItemDisabled: () => false,
+          scrollIntoView,
+        }),
+      );
+      return { manager, ids, scrollIntoView };
+    }
+
+    it('should keep the recorded origin when the old index no longer names the item', () => {
+      const { manager, ids } = createListManager(['a', 'b', 'c', 'd']);
+      manager.activateByIndex(3, { origin: 'keyboard' });
+
+      ids.set(['d']);
+      expect(manager.origin()).toBe('program');
+
+      manager.reindex(0);
+
+      expect(manager.index()).toBe(0);
+      expect(manager.id()).toBe('d');
+      expect(manager.origin()).toBe('keyboard');
+    });
+
+    it('should renew the pointer grace for an item the keyboard made active', () => {
+      vi.useFakeTimers();
+      const { manager, ids } = createListManager(['a', 'b', 'c', 'd']);
+      manager.activateByIndex(3, { origin: 'keyboard' });
+      vi.advanceTimersByTime(500);
+
+      ids.set(['x', 'a', 'b', 'c', 'd']);
+      manager.reindex(4);
+      manager.activateByIndex(0, { origin: 'pointer' });
+      expect(manager.index()).toBe(4);
+
+      vi.advanceTimersByTime(500);
+      manager.activateByIndex(0, { origin: 'pointer' });
+      expect(manager.index()).toBe(0);
+    });
+
+    it('should keep a pointer origin without ignoring the pointer', () => {
+      const { manager, ids } = createListManager(['a', 'b', 'c']);
+      manager.activateByIndex(1, { scroll: false, origin: 'pointer' });
+
+      ids.set(['x', 'a', 'b', 'c']);
+      manager.reindex(2);
+      expect(manager.origin()).toBe('pointer');
+
+      manager.activateByIndex(0, { origin: 'pointer' });
+      expect(manager.index()).toBe(0);
+    });
+
+    it('should scroll to the new index unless scroll is false', () => {
+      const { manager, ids, scrollIntoView } = createListManager(['a', 'b']);
+      manager.activateByIndex(1, { scroll: false });
+
+      ids.set(['x', 'a', 'b']);
+      manager.reindex(2, { scroll: false });
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      manager.reindex(2);
+      expect(scrollIntoView).toHaveBeenCalledWith(2);
+    });
+  });
+
   describe('origin', () => {
     it('should be null before the first activation', () => {
       const { manager } = createManager();

@@ -90,6 +90,11 @@ export interface NgpActiveDescendantManagerState {
    */
   validate: () => void;
   /**
+   * Follow the active item to its new index after the items changed, keeping how it became active.
+   * @internal
+   */
+  reindex: (index: number, options?: Pick<ActivationOptions, 'scroll'>) => void;
+  /**
    * Reset the active descendant group, clearing the active index.
    */
   reset: (options?: ActivationOptions) => void;
@@ -281,6 +286,32 @@ export function activeDescendantManager({
     }
   }
 
+  function reindex(index: number, { scroll = true }: Pick<ActivationOptions, 'scroll'> = {}): void {
+    if (disabled() || (index >= 0 && isItemDisabled(index))) {
+      return;
+    }
+
+    // while a virtual list catches up with the change, neither the old nor the new index gives the
+    // item's id, so the origin is recorded with no id and stays with the active item until the
+    // next activation
+    const activation = lastActivation();
+
+    if (activation) {
+      lastActivation.set({ origin: activation.origin, id: undefined });
+    }
+
+    // the move can put another item under a resting pointer, as a keyboard move can
+    if (activation?.origin === 'keyboard') {
+      startIgnoringPointer();
+    }
+
+    activeIndex.set(index);
+
+    if (scroll && index >= 0 && index < count()) {
+      scrollIntoView(index);
+    }
+  }
+
   /**
    * Reset the active descendant group, clearing the active index.
    */
@@ -313,6 +344,7 @@ export function activeDescendantManager({
     previous,
     reset,
     validate,
+    reindex,
     typeahead,
   } satisfies NgpActiveDescendantManagerState;
 }

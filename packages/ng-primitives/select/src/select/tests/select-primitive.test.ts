@@ -2963,3 +2963,250 @@ describe('NgpSelect container', () => {
     });
   });
 });
+
+describe('NgpSelect active option when options change', () => {
+  // each call creates new objects, so only a compareWith on id matches them
+  const fruits = (ids: string[]) => ids.map(id => ({ id }));
+
+  @Component({
+    template: `
+      <div [ngpSelectDisabled]="disabled()" ngpSelect data-testid="select">
+        <div *ngpSelectPortal ngpSelectDropdown>
+          @for (option of options(); track option) {
+            <div [ngpSelectOptionValue]="option" ngpSelectOption>{{ option }}</div>
+          }
+        </div>
+      </div>
+    `,
+    imports: [NgpSelect, NgpSelectDropdown, NgpSelectOption, NgpSelectPortal],
+  })
+  class RenderedOptionsComponent {
+    readonly options = signal(['Apple', 'Banana', 'Cherry', 'Date']);
+    readonly disabled = signal(false);
+  }
+
+  @Component({
+    template: `
+      <div
+        [ngpSelectOptions]="options()"
+        [ngpSelectCompareWith]="compareWith"
+        ngpSelect
+        data-testid="select"
+      >
+        <div *ngpSelectPortal ngpSelectDropdown>
+          @for (option of options(); track option.id; let i = $index) {
+            <div [ngpSelectOptionValue]="option" [ngpSelectOptionIndex]="i" ngpSelectOption>
+              {{ option.id }}
+            </div>
+          }
+        </div>
+      </div>
+    `,
+    imports: [NgpSelect, NgpSelectDropdown, NgpSelectOption, NgpSelectPortal],
+  })
+  class VirtualOptionsComponent {
+    readonly options = signal(fruits(['Apple', 'Banana', 'Cherry', 'Date']));
+    readonly compareWith = (a?: { id: string }, b?: { id: string }) => a?.id === b?.id;
+  }
+
+  @Component({
+    template: `
+      <div
+        [ngpSelectOptions]="options()"
+        [ngpSelectCompareWith]="compareWith"
+        [ngpSelectScrollToOption]="scrollToOption"
+        (ngpSelectValueChange)="selected = $event"
+        ngpSelect
+        data-testid="select"
+      >
+        <div *ngpSelectPortal ngpSelectDropdown>
+          @for (option of rendered(); track option.id; let i = $index) {
+            <div
+              [ngpSelectOptionValue]="option"
+              [ngpSelectOptionIndex]="start() + i"
+              ngpSelectOption
+            >
+              {{ option.id }}
+            </div>
+          }
+        </div>
+      </div>
+    `,
+    imports: [NgpSelect, NgpSelectDropdown, NgpSelectOption, NgpSelectPortal],
+  })
+  class WindowedOptionsComponent {
+    readonly options = signal(fruits(['Apple', 'Banana', 'Cherry', 'Date']));
+    // renders two options at a time, as a virtual list renders only its viewport
+    readonly start = signal(0);
+    readonly rendered = computed(() => this.options().slice(this.start(), this.start() + 2));
+    readonly compareWith = (a?: { id: string }, b?: { id: string }) => a?.id === b?.id;
+    readonly scrollToOption = (index: number) => {
+      if (index < this.start() || index >= this.start() + 2) {
+        this.start.set(Math.max(0, index - 1));
+      }
+    };
+    selected?: { id: string };
+  }
+
+  const activeOption = () =>
+    document.querySelector('[ngpSelectOption][data-active]')?.textContent?.trim();
+
+  async function openOnCherry(): Promise<HTMLElement> {
+    const select = screen.getByTestId('select');
+    select.focus();
+    fireEvent.keyDown(select, { key: 'ArrowUp' });
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+    fireEvent.keyDown(select, { key: 'ArrowUp' });
+    await waitFor(() => expect(activeOption()).toBe('Cherry'));
+    return select;
+  }
+
+  it('should keep the active option when an option before it is removed', async () => {
+    const { fixture } = await render(RenderedOptionsComponent);
+    const select = await openOnCherry();
+
+    fixture.componentInstance.options.set(['Banana', 'Cherry', 'Date']);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(screen.queryByText('Apple')).toBeNull());
+    await waitFor(() => expect(activeOption()).toBe('Cherry'));
+    expect(select.getAttribute('aria-activedescendant')).toBe(screen.getByText('Cherry').id);
+  });
+
+  it('should keep the active option when an option is inserted before it', async () => {
+    const { fixture } = await render(RenderedOptionsComponent);
+    await openOnCherry();
+
+    fixture.componentInstance.options.set(['Apricot', 'Apple', 'Banana', 'Cherry', 'Date']);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(screen.getByText('Apricot')).toBeInTheDocument());
+    await waitFor(() => expect(activeOption()).toBe('Cherry'));
+  });
+
+  it('should keep the active option when options change while the select is disabled', async () => {
+    const { fixture } = await render(RenderedOptionsComponent);
+    await openOnCherry();
+
+    fixture.componentInstance.disabled.set(true);
+    fixture.detectChanges();
+    fixture.componentInstance.options.set(['Banana', 'Cherry', 'Date']);
+    fixture.detectChanges();
+    await waitFor(() => expect(screen.queryByText('Apple')).toBeNull());
+
+    fixture.componentInstance.disabled.set(false);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Cherry'));
+  });
+
+  it('should activate the first option when options load after opening empty', async () => {
+    const { fixture } = await render(RenderedOptionsComponent);
+    fixture.componentInstance.options.set([]);
+    fixture.detectChanges();
+
+    const select = screen.getByTestId('select');
+    select.focus();
+    fireEvent.keyDown(select, { key: 'ArrowDown' });
+    await waitFor(() => expect(select).toHaveAttribute('aria-expanded', 'true'));
+
+    fixture.componentInstance.options.set(['Apple', 'Banana']);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+  });
+
+  it('should keep the active virtual option when an option before it is removed', async () => {
+    const { fixture } = await render(VirtualOptionsComponent);
+    await openOnCherry();
+
+    // new objects, so the active option can only be found through compareWith
+    fixture.componentInstance.options.set(fruits(['Banana', 'Cherry', 'Date']));
+    fixture.detectChanges();
+
+    await waitFor(() => expect(screen.queryByText('Apple')).toBeNull());
+    await waitFor(() => expect(activeOption()).toBe('Cherry'));
+  });
+
+  it('should render the active virtual option when options inserted before it move it out of view', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    const select = screen.getByTestId('select');
+    await userEvent.click(select);
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    expect(fixture.componentInstance.start()).toBe(0);
+
+    fixture.componentInstance.options.set(
+      fruits(['Apricot', 'Avocado', 'Acerola', 'Apple', 'Banana', 'Cherry', 'Date']),
+    );
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    expect(select.getAttribute('aria-activedescendant')).toBe(screen.getByText('Banana').id);
+
+    fireEvent.keyDown(select, { key: 'Enter' });
+    expect(fixture.componentInstance.selected).toEqual({ id: 'Banana' });
+  });
+
+  it('should render the active virtual option when its new index is outside a window that starts later', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    fixture.componentInstance.options.set(
+      fruits(['Apple', 'Banana', 'Cherry', 'Date', 'Elder', 'Fig']),
+    );
+    fixture.detectChanges();
+    const select = screen.getByTestId('select');
+    await userEvent.click(select);
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await userEvent.keyboard('{arrowdown}{arrowdown}{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+    expect(fixture.componentInstance.start()).toBe(2);
+
+    // Date moves to index 1 while index 3 stays valid and the window still starts at index 2
+    fixture.componentInstance.options.set(fruits(['Apple', 'Date', 'Elder', 'Fig']));
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+  });
+
+  it('should keep the restored option active when its scroll moves another option under a resting pointer', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    const select = screen.getByTestId('select');
+    await userEvent.click(select);
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await browserUserEvent.hover(screen.getByText('Apple'));
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    // let the keyboard's pointer grace lapse, so only the restoration can renew it
+    await new Promise(resolve => setTimeout(resolve, 250));
+
+    fixture.componentInstance.options.set(
+      fruits(['Apple', 'Apricot', 'Avocado', 'Acerola', 'Banana', 'Cherry', 'Date']),
+    );
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(activeOption()).toBe('Banana');
+
+    fireEvent.keyDown(select, { key: 'Enter' });
+    expect(fixture.componentInstance.selected).toEqual({ id: 'Banana' });
+  });
+
+  it('should keep the keyboard origin of the restored option when its old index no longer exists', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    const select = screen.getByTestId('select');
+    await userEvent.click(select);
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await userEvent.keyboard('{arrowdown}{arrowdown}{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+
+    fixture.componentInstance.options.set(fruits(['Date']));
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+    expect(document.querySelector('[ngpSelectOption][data-active]')).toHaveAttribute(
+      'data-focus-visible',
+    );
+  });
+});

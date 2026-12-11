@@ -22,6 +22,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { userEvent } from '@testing-library/user-event';
 import { NgpDialog, NgpDialogContext, NgpDialogManager } from 'ng-primitives/dialog';
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
+import { userEvent as browserUserEvent } from 'vitest/browser';
 import { NgpComboboxButton } from '../../combobox-button/combobox-button';
 import { NgpComboboxDropdown } from '../../combobox-dropdown/combobox-dropdown';
 import { NgpComboboxInput } from '../../combobox-input/combobox-input';
@@ -3219,5 +3220,274 @@ describe('NgpCombobox ArrowUp open options and scrolling', () => {
       const lastOption = screen.getByTestId('virtual-opt-99999');
       expect(lastOption).toHaveAttribute('data-active');
     });
+  });
+});
+
+describe('NgpCombobox active option when options change', () => {
+  afterEach(removeLingeringDropdown);
+
+  // each call creates new objects, so only a compareWith on id matches them
+  const fruits = (ids: string[]) => ids.map(id => ({ id }));
+
+  @Component({
+    imports: [
+      NgpCombobox,
+      NgpComboboxDropdown,
+      NgpComboboxInput,
+      NgpComboboxOption,
+      NgpComboboxPortal,
+    ],
+    template: `
+      <div [ngpComboboxDisabled]="disabled()" ngpCombobox>
+        <input ngpComboboxInput />
+        <div *ngpComboboxPortal ngpComboboxDropdown>
+          @for (option of options(); track option) {
+            <div [ngpComboboxOptionValue]="option" ngpComboboxOption>{{ option }}</div>
+          }
+        </div>
+      </div>
+    `,
+  })
+  class RenderedOptionsComponent {
+    readonly options = signal(['Apple', 'Banana', 'Cherry', 'Date']);
+    readonly disabled = signal(false);
+  }
+
+  @Component({
+    imports: [
+      NgpCombobox,
+      NgpComboboxDropdown,
+      NgpComboboxInput,
+      NgpComboboxOption,
+      NgpComboboxPortal,
+    ],
+    template: `
+      <div [ngpComboboxOptions]="options()" [ngpComboboxCompareWith]="compareWith" ngpCombobox>
+        <input ngpComboboxInput />
+        <div *ngpComboboxPortal ngpComboboxDropdown>
+          @for (option of options(); track option.id; let i = $index) {
+            <div [ngpComboboxOptionValue]="option" [ngpComboboxOptionIndex]="i" ngpComboboxOption>
+              {{ option.id }}
+            </div>
+          }
+        </div>
+      </div>
+    `,
+  })
+  class VirtualOptionsComponent {
+    readonly options = signal(fruits(['Apple', 'Banana', 'Cherry', 'Date']));
+    readonly compareWith = (a?: { id: string }, b?: { id: string }) => a?.id === b?.id;
+  }
+
+  @Component({
+    imports: [
+      NgpCombobox,
+      NgpComboboxDropdown,
+      NgpComboboxInput,
+      NgpComboboxOption,
+      NgpComboboxPortal,
+    ],
+    template: `
+      <div
+        [ngpComboboxOptions]="options()"
+        [ngpComboboxCompareWith]="compareWith"
+        [ngpComboboxScrollToOption]="scrollToOption"
+        (ngpComboboxValueChange)="selected = $event"
+        ngpCombobox
+      >
+        <input ngpComboboxInput />
+        <div *ngpComboboxPortal ngpComboboxDropdown>
+          @for (option of rendered(); track option.id; let i = $index) {
+            <div
+              [ngpComboboxOptionValue]="option"
+              [ngpComboboxOptionIndex]="start() + i"
+              ngpComboboxOption
+            >
+              {{ option.id }}
+            </div>
+          }
+        </div>
+      </div>
+    `,
+  })
+  class WindowedOptionsComponent {
+    readonly options = signal(fruits(['Apple', 'Banana', 'Cherry', 'Date']));
+    // renders two options at a time, as a virtual list renders only its viewport
+    readonly start = signal(0);
+    readonly rendered = computed(() => this.options().slice(this.start(), this.start() + 2));
+    readonly compareWith = (a?: { id: string }, b?: { id: string }) => a?.id === b?.id;
+    scrolls = 0;
+    readonly scrollToOption = (index: number) => {
+      this.scrolls++;
+      if (index < this.start() || index >= this.start() + 2) {
+        this.start.set(Math.max(0, index - 1));
+      }
+    };
+    selected?: { id: string };
+  }
+
+  const activeOption = () =>
+    document.querySelector('[ngpComboboxOption][data-active]')?.textContent?.trim();
+
+  async function openOnCherry(): Promise<HTMLElement> {
+    const input = screen.getByRole('combobox');
+    input.focus();
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await userEvent.keyboard('{arrowdown}{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Cherry'));
+    return input;
+  }
+
+  it('should keep the active option when an option before it is removed', async () => {
+    const { fixture } = await render(RenderedOptionsComponent);
+    const input = await openOnCherry();
+
+    fixture.componentInstance.options.set(['Banana', 'Cherry', 'Date']);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(screen.queryByText('Apple')).toBeNull());
+    await waitFor(() => expect(activeOption()).toBe('Cherry'));
+    expect(input.getAttribute('aria-activedescendant')).toBe(screen.getByText('Cherry').id);
+  });
+
+  it('should keep the active option when an option is inserted before it', async () => {
+    const { fixture } = await render(RenderedOptionsComponent);
+    await openOnCherry();
+
+    fixture.componentInstance.options.set(['Apricot', 'Apple', 'Banana', 'Cherry', 'Date']);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(screen.getByText('Apricot')).toBeInTheDocument());
+    await waitFor(() => expect(activeOption()).toBe('Cherry'));
+  });
+
+  it('should keep the active option when options change while the combobox is disabled', async () => {
+    const { fixture } = await render(RenderedOptionsComponent);
+    await openOnCherry();
+
+    fixture.componentInstance.disabled.set(true);
+    fixture.detectChanges();
+    fixture.componentInstance.options.set(['Banana', 'Cherry', 'Date']);
+    fixture.detectChanges();
+    await waitFor(() => expect(screen.queryByText('Apple')).toBeNull());
+
+    fixture.componentInstance.disabled.set(false);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Cherry'));
+  });
+
+  it('should keep the active virtual option when an option before it is removed', async () => {
+    const { fixture } = await render(VirtualOptionsComponent);
+    await openOnCherry();
+
+    // new objects, so the active option can only be found through compareWith
+    fixture.componentInstance.options.set(fruits(['Banana', 'Cherry', 'Date']));
+    fixture.detectChanges();
+
+    await waitFor(() => expect(screen.queryByText('Apple')).toBeNull());
+    await waitFor(() => expect(activeOption()).toBe('Cherry'));
+  });
+
+  it('should render the active virtual option when options inserted before it move it out of view', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    const input = screen.getByRole('combobox');
+    input.focus();
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    expect(fixture.componentInstance.start()).toBe(0);
+
+    fixture.componentInstance.options.set(
+      fruits(['Apricot', 'Avocado', 'Acerola', 'Apple', 'Banana', 'Cherry', 'Date']),
+    );
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    expect(input.getAttribute('aria-activedescendant')).toBe(screen.getByText('Banana').id);
+
+    await userEvent.keyboard('{enter}');
+    expect(fixture.componentInstance.selected).toEqual({ id: 'Banana' });
+  });
+
+  it('should not scroll to the active virtual option when it is still rendered after the change', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    const input = screen.getByRole('combobox');
+    input.focus();
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    fixture.componentInstance.scrolls = 0;
+
+    fixture.componentInstance.options.set(fruits(['Apricot', 'Apple', 'Banana', 'Cherry', 'Date']));
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    expect(fixture.componentInstance.scrolls).toBe(0);
+  });
+
+  it('should render the active virtual option when its new index is outside a window that starts later', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    fixture.componentInstance.options.set(
+      fruits(['Apple', 'Banana', 'Cherry', 'Date', 'Elder', 'Fig']),
+    );
+    fixture.detectChanges();
+    const input = screen.getByRole('combobox');
+    input.focus();
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await userEvent.keyboard('{arrowdown}{arrowdown}{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+    expect(fixture.componentInstance.start()).toBe(2);
+
+    // Date moves to index 1 while index 3 stays valid and the window still starts at index 2
+    fixture.componentInstance.options.set(fruits(['Apple', 'Date', 'Elder', 'Fig']));
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+  });
+
+  it('should keep the restored option active when its scroll moves another option under a resting pointer', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    const input = screen.getByRole('combobox');
+    input.focus();
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await browserUserEvent.hover(screen.getByText('Apple'));
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    // let the keyboard's pointer grace lapse, so only the restoration can renew it
+    await new Promise(resolve => setTimeout(resolve, 250));
+
+    fixture.componentInstance.options.set(
+      fruits(['Apple', 'Apricot', 'Avocado', 'Acerola', 'Banana', 'Cherry', 'Date']),
+    );
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(activeOption()).toBe('Banana');
+
+    await userEvent.keyboard('{enter}');
+    expect(fixture.componentInstance.selected).toEqual({ id: 'Banana' });
+  });
+
+  it('should keep the keyboard origin of the restored option when its old index no longer exists', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    const input = screen.getByRole('combobox');
+    input.focus();
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await userEvent.keyboard('{arrowdown}{arrowdown}{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+
+    fixture.componentInstance.options.set(fruits(['Date']));
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+    expect(document.querySelector('[ngpComboboxOption][data-active]')).toHaveAttribute(
+      'data-focus-visible',
+    );
   });
 });
