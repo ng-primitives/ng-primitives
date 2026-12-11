@@ -3148,4 +3148,24 @@ describe('NgpSelect active option when options change', () => {
     fireEvent.keyDown(select, { key: 'Enter' });
     expect(fixture.componentInstance.selected).toEqual({ id: 'Banana' });
   });
+
+  it('should render the active virtual option when its new index is outside a window that starts later', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    fixture.componentInstance.options.set(
+      fruits(['Apple', 'Banana', 'Cherry', 'Date', 'Elder', 'Fig']),
+    );
+    fixture.detectChanges();
+    const select = screen.getByTestId('select');
+    await userEvent.click(select);
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await userEvent.keyboard('{arrowdown}{arrowdown}{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+    expect(fixture.componentInstance.start()).toBe(2);
+
+    // Date moves to index 0 while the window still starts at index 2
+    fixture.componentInstance.options.set(fruits(['Date', 'Elder', 'Fig']));
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+  });
 });

@@ -501,9 +501,11 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
 
         if (nextIndex !== -1 && nextIndex !== index) {
           // a virtual list may not render the option at its new index, so bring it into view then
-          activeDescendantManagerInstance.activateByIndex(nextIndex, {
-            scroll: !getOptionAtIndex(nextIndex),
-          });
+          const indexed = options().some(option => option.index?.() !== undefined);
+          const rendered = indexed
+            ? options().some(option => option.index?.() === nextIndex)
+            : nextIndex < sortedOptions().length;
+          activeDescendantManagerInstance.activateByIndex(nextIndex, { scroll: !rendered });
         }
       }
 
