@@ -685,7 +685,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       // If destruction is in progress (exit animation running), cancel it
       // and reuse the existing overlay instead of creating a new one.
       if (this.destroyingPortal) {
-        this.cancelDestruction();
+        this.cancelDestruction(this.pressOf(options));
         resolve();
         return;
       }
@@ -794,13 +794,19 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    * restores the portal, and re-enables positioning and scroll strategy.
    * Used when show() or cancelPendingClose() is called during exit animation.
    */
-  private cancelDestruction(): void {
+  private cancelDestruction(press: Element | null = null): void {
     const portal = this.destroyingPortal;
 
     // Teardown is terminal - a destroyed overlay must not be brought back, and its portal
     // stays on the destroy path so the view is released when the detach settles.
     if (!portal || this.forceDestroyed) {
       return;
+    }
+
+    // A press that reopens it names where focus returns, as a press that opens it does.
+    if (press) {
+      this.focusBeforeOpen = this.findFocusableAncestor(press) ?? this.focusBeforeOpen;
+      this.openedByPress = true;
     }
 
     this.destroyingPortal = null;

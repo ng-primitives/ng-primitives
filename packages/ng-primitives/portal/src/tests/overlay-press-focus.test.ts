@@ -45,6 +45,16 @@ class OverlayHost {
 
 const byId = (id: string) => screen.getByTestId(id);
 
+/** An exit animation that never settles, holding the overlay mid-close. */
+function pendingAnimation(): Animation {
+  return {
+    finished: new Promise<void>(() => undefined),
+    cancel: () => undefined,
+    finish: () => undefined,
+    effect: { getComputedTiming: () => ({ iterations: 1, endTime: 100_000 }) },
+  } as unknown as Animation;
+}
+
 async function closeFromNowhere(overlay: NgpOverlay<unknown>): Promise<void> {
   (document.activeElement as HTMLElement | null)?.blur();
   overlay.hide({ origin: 'mouse' });
@@ -110,6 +120,25 @@ describe('NgpOverlay focus return after a press', () => {
     const scheduled = overlay.show();
     const pressed = overlay.show({ pressTarget: byId('inner') });
     await Promise.all([scheduled, pressed]);
+    await closeFromNowhere(overlay);
+
+    expect(document.activeElement).toBe(byId('inner'));
+  });
+
+  it('returns focus to the control a press landed on when it reopens the overlay during its exit animation', async () => {
+    const { fixture } = await render(OverlayHost);
+    const overlay = fixture.componentInstance.create();
+    byId('elsewhere').focus();
+    await overlay.show();
+
+    const content = byId('content');
+    content.getAnimations = () => [pendingAnimation()];
+    overlay.hide({ immediate: true });
+
+    await overlay.show({ pressTarget: byId('inner') });
+    content.getAnimations = () => [];
+    expect(overlay.isOpen()).toBe(true);
+
     await closeFromNowhere(overlay);
 
     expect(document.activeElement).toBe(byId('inner'));
