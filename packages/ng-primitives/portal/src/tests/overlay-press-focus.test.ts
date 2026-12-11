@@ -143,4 +143,21 @@ describe('NgpOverlay focus return after a press', () => {
 
     expect(document.activeElement).toBe(byId('inner'));
   });
+
+  it('reports the outside press a close answers while closing emits', async () => {
+    const { fixture } = await render(OverlayHost);
+    const overlay = fixture.componentInstance.create();
+    const presses: (Element | null)[] = [];
+    overlay.closing.subscribe(() => presses.push(overlay.closingPressTarget()));
+
+    await overlay.show();
+    overlay.hide({ outsidePressTarget: byId('elsewhere'), immediate: true });
+    await waitFor(() => expect(screen.queryByTestId('content')).toBeNull());
+    await overlay.show();
+    overlay.hide({ origin: 'keyboard', immediate: true });
+    await waitFor(() => expect(screen.queryByTestId('content')).toBeNull());
+
+    expect(presses).toEqual([byId('elsewhere'), null]);
+    expect(overlay.closingPressTarget()).toBeNull();
+  });
 });
