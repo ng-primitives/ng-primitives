@@ -505,7 +505,11 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           const rendered = indexed
             ? options().some(option => option.index?.() === nextIndex)
             : nextIndex < sortedOptions().length;
-          activeDescendantManagerInstance.activateByIndex(nextIndex, { scroll: !rendered });
+          // a keyboard origin renews the pointer grace, so the scroll cannot hand the option to a
+          // resting pointer; any other origin is kept by activating with none
+          const origin =
+            activeDescendantManagerInstance.origin() === 'keyboard' ? 'keyboard' : undefined;
+          activeDescendantManagerInstance.activateByIndex(nextIndex, { scroll: !rendered, origin });
         }
       }
 

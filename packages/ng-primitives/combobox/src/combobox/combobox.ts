@@ -949,7 +949,10 @@ export class NgpCombobox {
       const rendered = indexed
         ? this.options().some(option => option.index() === nextIndex)
         : nextIndex < this.sortedOptions().length;
-      this.activeDescendantManager.activateByIndex(nextIndex, { scroll: !rendered });
+      // a keyboard origin renews the pointer grace, so the scroll cannot hand the option to a
+      // resting pointer; any other origin is kept by activating with none
+      const origin = this.activeDescendantManager.origin() === 'keyboard' ? 'keyboard' : undefined;
+      this.activeDescendantManager.activateByIndex(nextIndex, { scroll: !rendered, origin });
     }
   }
 

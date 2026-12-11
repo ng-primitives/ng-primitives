@@ -22,6 +22,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { userEvent } from '@testing-library/user-event';
 import { NgpDialog, NgpDialogContext, NgpDialogManager } from 'ng-primitives/dialog';
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
+import { userEvent as browserUserEvent } from 'vitest/browser';
 import { NgpComboboxButton } from '../../combobox-button/combobox-button';
 import { NgpComboboxDropdown } from '../../combobox-dropdown/combobox-dropdown';
 import { NgpComboboxInput } from '../../combobox-input/combobox-input';
@@ -3445,5 +3446,30 @@ describe('NgpCombobox active option when options change', () => {
     fixture.detectChanges();
 
     await waitFor(() => expect(activeOption()).toBe('Date'));
+  });
+
+  it('should keep the restored option active when its scroll moves another option under a resting pointer', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    const input = screen.getByRole('combobox');
+    input.focus();
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await browserUserEvent.hover(screen.getByText('Apple'));
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    // let the keyboard's pointer grace lapse, so only the restoration can renew it
+    await new Promise(resolve => setTimeout(resolve, 250));
+
+    fixture.componentInstance.options.set(
+      fruits(['Apple', 'Apricot', 'Avocado', 'Acerola', 'Banana', 'Cherry', 'Date']),
+    );
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(activeOption()).toBe('Banana');
+
+    await userEvent.keyboard('{enter}');
+    expect(fixture.componentInstance.selected).toEqual({ id: 'Banana' });
   });
 });

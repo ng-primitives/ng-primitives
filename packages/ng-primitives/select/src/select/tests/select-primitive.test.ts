@@ -3168,4 +3168,28 @@ describe('NgpSelect active option when options change', () => {
 
     await waitFor(() => expect(activeOption()).toBe('Date'));
   });
+
+  it('should keep the restored option active when its scroll moves another option under a resting pointer', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    const select = screen.getByTestId('select');
+    await userEvent.click(select);
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await browserUserEvent.hover(screen.getByText('Apple'));
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    // let the keyboard's pointer grace lapse, so only the restoration can renew it
+    await new Promise(resolve => setTimeout(resolve, 250));
+
+    fixture.componentInstance.options.set(
+      fruits(['Apple', 'Apricot', 'Avocado', 'Acerola', 'Banana', 'Cherry', 'Date']),
+    );
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(activeOption()).toBe('Banana');
+
+    fireEvent.keyDown(select, { key: 'Enter' });
+    expect(fixture.componentInstance.selected).toEqual({ id: 'Banana' });
+  });
 });
