@@ -3162,8 +3162,8 @@ describe('NgpSelect active option when options change', () => {
     await waitFor(() => expect(activeOption()).toBe('Date'));
     expect(fixture.componentInstance.start()).toBe(2);
 
-    // Date moves to index 0 while the window still starts at index 2
-    fixture.componentInstance.options.set(fruits(['Date', 'Elder', 'Fig']));
+    // Date moves to index 1 while index 3 stays valid and the window still starts at index 2
+    fixture.componentInstance.options.set(fruits(['Apple', 'Date', 'Elder', 'Fig']));
     fixture.detectChanges();
 
     await waitFor(() => expect(activeOption()).toBe('Date'));
