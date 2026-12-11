@@ -229,6 +229,14 @@ export interface NgpOverlayConfig<T = unknown> {
    */
   requestOpenChange?: (open: boolean) => boolean;
 
+  /**
+   * Whether the owner's open state is bound. `requestOpenChange` is only asked while it is, so
+   * an overlay whose open state is not bound opens and closes as it would without the hook.
+   * Defaults to bound whenever `requestOpenChange` is set.
+   * @internal
+   */
+  isOpenControlled?: () => boolean;
+
   /** Additional middleware for floating UI positioning */
   additionalMiddleware?: NgpMiddleware[];
 
@@ -393,6 +401,9 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
   /** Portal currently being destroyed (for cancel support during exit animations) */
   private destroyingPortal: NgpPortal | null = null;
+  // Bumped by every close and cancelled close: a reopened overlay closes again on the same
+  // portal, so the portal alone cannot tell a stale close from the current one.
+  private closeRun = 0;
 
   /**
    * Portal kept alive (detached from the DOM but not destroyed) after a keepMounted hide,
@@ -475,8 +486,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   private scrollStrategy = new NoopScrollStrategy();
 
   /**
-   * An observable that emits when the overlay is closing - as soon as a hide starts, or with
-   * `requestOpenChange` set, once the close has been allowed.
+   * An observable that emits when the overlay is closing - as soon as a hide starts, or while
+   * the owner's open state is bound, once `requestOpenChange` has allowed the close.
    */
   readonly closing = new Subject<void>();
 
@@ -817,7 +828,16 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     }
   }
 
+  /** Whether `requestOpenChange` decides opens and closes: it is set and the open state is bound. */
+  private canDeclineOpenChange(): boolean {
+    return !!this.config.requestOpenChange && (this.config.isOpenControlled?.() ?? true);
+  }
+
   private isOpenChangeAllowed(open: boolean): boolean {
+    if (!this.canDeclineOpenChange()) {
+      return true;
+    }
+
     return this.config.requestOpenChange?.(open) ?? true;
   }
 
@@ -873,6 +893,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     }
 
     this.destroyingPortal = null;
+    this.closeRun++;
+    this.registry.releaseClosing(this.id());
     portal.cancelDetach();
 
     // An immediate keepMounted detach has already pulled the live view out of the DOM.
@@ -934,7 +956,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
     // A close that can still be declined is announced once it commits - a focus trap tears
     // down on it, and a declined close leaves the overlay open.
-    const canBeDeclined = !!this.config.requestOpenChange;
+    const canBeDeclined = this.canDeclineOpenChange();
 
     if (!canBeDeclined) {
       this.closingPress = options?.outsidePressTarget ?? null;
@@ -1182,9 +1204,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       return true;
     }
 
-    const containingId =
-      element instanceof HTMLElement ? this.registry.findContainingOverlay(element) : null;
-    return containingId !== null && this.registry.closesWith(containingId, this.id());
+    return this.registry.isInDescendant(element, this.id());
   }
 
   /** Where the press that opens the overlay landed, if a press opens it. */
@@ -1474,8 +1494,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   }
 
   /** Remove the overlay from the registry, and lift its `inert` layer. */
-  private deregisterFromRegistry(): void {
-    this.registry.deregister(this.id());
+  private deregisterFromRegistry(closingElements?: () => HTMLElement[]): void {
+    this.registry.deregister(this.id(), closingElements);
 
     if (this.hidingLayer) {
       this.outsideHiding.remove(this.hidingLayer);
@@ -1854,8 +1874,9 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // Close any descendant overlays before destroying this one
     this.registry.closeDescendants(this.id());
 
-    // Deregister from the overlay registry, so the page is usable during the exit animation
-    this.deregisterFromRegistry();
+    // Deregister from the overlay registry, so the page is usable during the exit animation,
+    // still counting as nested while it animates out
+    this.deregisterFromRegistry(() => portal.getElements());
 
     // Clear portal reference to prevent double destruction
     this.portal.set(null);
@@ -1868,6 +1889,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // Track the destroying portal so cancelDestruction() can restore it
     // if show() is called during the exit animation.
     this.destroyingPortal = portal;
+    const run = ++this.closeRun;
 
     // disable scroll strategy
     this.scrollStrategy.disable();
@@ -1896,12 +1918,14 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // view/component instance alive so attachPortal() can reuse it later.
     await portal.detach({ immediate, keepMounted: reusableContent !== null });
 
-    // Only complete destruction if it was not cancelled during exit animation.
+    // Only complete destruction if it was not cancelled, or superseded by a later close,
+    // during the exit animation.
     // finalPlacement and instantTransition are intentionally cleared here
     // (not before the await) so they remain valid if destruction is cancelled.
-    if (this.destroyingPortal === portal) {
+    if (run === this.closeRun) {
       const outletElement = this.registeredOutletElement;
       this.destroyingPortal = null;
+      this.registry.releaseClosing(this.id());
       this.registeredOutletElement = null;
       this.openContainer = null;
 

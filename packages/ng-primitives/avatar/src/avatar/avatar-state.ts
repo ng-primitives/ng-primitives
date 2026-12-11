@@ -12,6 +12,18 @@ export interface NgpAvatarState {
    * Set the avatar status.
    */
   setStatus(status: NgpAvatarStatus): void;
+
+  /**
+   * Make the image the one whose removal resets the avatar to idle.
+   * @internal
+   */
+  registerImage(image: HTMLElement): void;
+
+  /**
+   * Reset the avatar to idle, unless another image has already replaced this one.
+   * @internal
+   */
+  unregisterImage(image: HTMLElement): void;
 }
 
 export interface NgpAvatarProps {}
@@ -28,9 +40,26 @@ export const [NgpAvatarStateToken, ngpAvatar, injectAvatarState, provideAvatarSt
       status.set(newStatus);
     }
 
+    // A keyed swap creates the new image before it destroys the old one, so only the current
+    // image may reset the status.
+    let currentImage: HTMLElement | null = null;
+
+    function registerImage(image: HTMLElement): void {
+      currentImage = image;
+    }
+
+    function unregisterImage(image: HTMLElement): void {
+      if (currentImage === image) {
+        currentImage = null;
+        status.set(NgpAvatarStatus.Idle);
+      }
+    }
+
     return {
       status,
       setStatus,
+      registerImage,
+      unregisterImage,
     } satisfies NgpAvatarState;
   });
 
