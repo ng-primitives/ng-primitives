@@ -1,6 +1,11 @@
 import { FocusMonitor, FocusOrigin, InteractivityChecker } from '@angular/cdk/a11y';
 import { afterNextRender, inject, Injector, NgZone, signal, Signal } from '@angular/core';
-import { explicitEffect, injectElementRef } from 'ng-primitives/internal';
+import {
+  createFocusFilter,
+  explicitEffect,
+  getTabbableCandidates,
+  injectElementRef,
+} from 'ng-primitives/internal';
 import { NgpOverlay, NgpOverlayRegistry } from 'ng-primitives/portal';
 import {
   attrBinding,
@@ -343,22 +348,8 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
        * focus.
        */
       function getTabbableEdges(container: HTMLElement, focusedElement: Element) {
-        const candidates = getTabbableCandidates(container);
-        // While modals are open, everything outside the topmost one is inert, so focus is inside
-        // it. Reading it from focus, unlike a document query, also finds one in a shadow root. The
-        // nearest modal around focus is taken as the topmost, which misreads a modal shown after
-        // one nested inside it.
-        const activeModal = getModalDialogAncestor(focusedElement);
-        // `isTabbable()` checks neither `disabled` nor `inert`, accepts a link without an `href`
-        // that Tab skips, and `isVisible()` misses collapsed content, such as a closed `<details>`,
-        // which `checkVisibility()` catches. The visibility checks read layout, so the scan stops
-        // at the first match from each end. Unlike `[disabled]`, `:disabled` also matches a
-        // control in a disabled `<fieldset>`.
-        const canTakeFocus = (candidate: HTMLElement) =>
-          !candidate.matches(':disabled, a:not([href]):not([tabindex])') &&
-          !isInert(candidate, activeModal) &&
-          interactivityChecker.isVisible(candidate) &&
-          candidate.checkVisibility?.() !== false;
+        const candidates = getTabbableCandidates(container, interactivityChecker);
+        const canTakeFocus = createFocusFilter(interactivityChecker, focusedElement);
         const firstIndex = candidates.findIndex(canTakeFocus);
 
         if (firstIndex === -1) {
@@ -417,79 +408,6 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
         return (reference.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
       }
 
-      /**
-       * Returns a list of potential focusable elements inside a container.
-       */
-      function getTabbableCandidates(container: HTMLElement) {
-        const nodes: HTMLElement[] = [];
-        const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
-          acceptNode: (node: HTMLElement) =>
-            interactivityChecker.isTabbable(node)
-              ? NodeFilter.FILTER_ACCEPT
-              : NodeFilter.FILTER_SKIP,
-        });
-        while (walker.nextNode()) {
-          nodes.push(walker.currentNode as HTMLElement);
-        }
-        return nodes;
-      }
-
-      /**
-       * Whether `candidate` is inert. Walks the flat tree: the nearest `inert` ancestor wins
-       * unless the active modal `<dialog>` sits in between, and while a modal is active,
-       * everything outside it is inert. Slots inside a closed shadow root can't be seen.
-       */
-      function isInert(candidate: Element, activeModal: HTMLDialogElement | null): boolean {
-        for (let node: Element | null = candidate; node; node = getFlatTreeParent(node)) {
-          if (node instanceof HTMLElement && node.inert) {
-            return true;
-          }
-          if (node === activeModal) {
-            return false;
-          }
-        }
-        return activeModal !== null;
-      }
-
-      /**
-       * Returns the nearest modal `<dialog>` in the flat tree that holds `element` or is it.
-       */
-      function getModalDialogAncestor(element: Element): HTMLDialogElement | null {
-        for (let node: Element | null = element; node; node = getFlatTreeParent(node)) {
-          if (isModalDialog(node)) {
-            return node;
-          }
-        }
-        return null;
-      }
-
-      /**
-       * Whether `node` is a `<dialog>` opened with `showModal()`.
-       */
-      function isModalDialog(node: Element): node is HTMLDialogElement {
-        if (!(node instanceof HTMLDialogElement) || !node.open) {
-          return false;
-        }
-        try {
-          return node.matches(':modal');
-        } catch {
-          // jsdom before v27 rejects `:modal`, and has no `showModal()` either.
-          return false;
-        }
-      }
-
-      /**
-       * Returns the parent in the flat tree: the slot a node is assigned to, else its parent,
-       * else the host of the shadow root it sits in.
-       */
-      function getFlatTreeParent(node: Element): Element | null {
-        if (node.assignedSlot) {
-          return node.assignedSlot;
-        }
-        const parent = node.parentNode;
-        return parent instanceof ShadowRoot ? parent.host : node.parentElement;
-      }
-
       function focus(element: HTMLElement | null): void {
         if (!element) {
           return;
@@ -539,7 +457,9 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
       function focusFirst(): void {
         const previouslyFocusedElement = getFocusedElement();
 
-        for (const candidate of getTabbableCandidates(element.nativeElement)) {
+        const candidates = getTabbableCandidates(element.nativeElement, interactivityChecker);
+
+        for (const candidate of candidates) {
           focus(candidate);
 
           if (getFocusedElement() !== previouslyFocusedElement) {
