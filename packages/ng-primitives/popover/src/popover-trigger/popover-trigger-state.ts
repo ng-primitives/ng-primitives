@@ -1,13 +1,11 @@
 import { FocusOrigin } from '@angular/cdk/a11y';
 import {
-  afterRenderEffect,
   computed,
   ElementRef,
   inject,
   Injector,
   signal,
   Signal,
-  untracked,
   ViewContainerRef,
   WritableSignal,
 } from '@angular/core';
@@ -22,6 +20,7 @@ import {
   NgpOverlayContent,
   NgpPlacement,
   NgpShift,
+  overlayOpenBinding,
 } from 'ng-primitives/portal';
 import {
   attrBinding,
@@ -406,65 +405,14 @@ export const [
       overlay()?.destroy();
     });
 
-    // Set while the binding has an open request to answer: only an open in the render right
-    // after the request answers it.
-    let answeringOpenRequest = false;
-    const declinedRequests = signal(0);
-
-    // Runs after render, so a bound or default open never runs during server rendering.
-    let rendered = false;
-    afterRenderEffect(() => {
-      const bound = _open?.();
-      // Tracked so that a binding already `true` opens once the content arrives.
-      const hasContent = !!popover();
-      const firstRender = !rendered;
-      rendered = true;
-
-      untracked(() => {
-        if (bound === false) {
-          overlay()?.hide({ immediate: true, fromOwner: true });
-        } else if (hasContent && (bound === true || (firstRender && defaultOpen()))) {
-          openOverlay();
-        }
-      });
+    const openBinding = overlayOpenBinding({
+      open: _open,
+      defaultOpen,
+      hasContent: computed(() => !!popover()),
+      onOpenChange,
+      openOverlay,
+      closeOverlay: () => overlay()?.hide({ immediate: true, fromOwner: true }),
     });
-
-    // Runs after the effect above in the same render, so a request the binding has not answered
-    // by then lapses.
-    afterRenderEffect(() => {
-      declinedRequests();
-      answeringOpenRequest = false;
-    });
-
-    /**
-     * Let a change through when nothing is bound or it matches the binding. Anything else is
-     * reported through `openChange` and left to the binding.
-     */
-    function requestOpenChange(next: boolean): boolean {
-      const bound = _open?.();
-      answeringOpenRequest = false;
-
-      if (bound === undefined || bound === next) {
-        return true;
-      }
-
-      answeringOpenRequest = next;
-      declinedRequests.update(count => count + 1);
-      onOpenChange?.(next);
-      return false;
-    }
-
-    /**
-     * Report a change the popover made on its own. While bound, only a close can be one: every
-     * open is the binding's own, or a request `requestOpenChange` has already reported.
-     */
-    function announce(value: boolean): void {
-      const bound = _open?.();
-
-      if (bound === undefined || (bound && !value)) {
-        onOpenChange?.(value);
-      }
-    }
 
     function createOverlayInstance(): void {
       const popoverInstance = popover();
@@ -497,11 +445,12 @@ export const [
         overlayType: 'popover',
         cooldown: cooldown(),
         keepMounted: keepMounted,
-        requestOpenChange,
+        requestOpenChange: openBinding.requestOpenChange,
+        isOpenControlled: openBinding.isOpenControlled,
         onClose: () => {
           announcedOpen = false;
           if (!destroyed) {
-            announce(false);
+            openBinding.announce(false);
           }
         },
       };
@@ -544,20 +493,17 @@ export const [
       // already open, or when a concurrent call opened it first.
       if (open() && !announcedOpen) {
         announcedOpen = true;
-        announce(true);
+        openBinding.announce(true);
       }
     }
 
     /** Open for the binding or `defaultOpen`: no delay, nothing to report, disabled or not. */
-    async function openOverlay(): Promise<void> {
+    async function openOverlay(answering: boolean): Promise<void> {
       if (!overlay()) {
         createOverlayInstance();
       }
 
       // Only an open that answers a declined request takes the press that asked for it.
-      const answering = answeringOpenRequest;
-      answeringOpenRequest = false;
-
       await overlay()?.show({ immediate: true, fromOwner: answering });
       announcedOpen ||= open();
     }

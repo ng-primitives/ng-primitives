@@ -140,6 +140,54 @@ class SetDefaultOpen implements OnInit {
 })
 class SetDefaultOpenComponent {}
 
+@Component({
+  template: `
+    <button
+      [ngpPopoverTrigger]="hasContent() ? content : undefined"
+      (ngpPopoverTriggerOpenChange)="changes.push($event)"
+      ngpPopoverTriggerDefaultOpen
+    >
+      Trigger
+    </button>
+
+    <ng-template #content>
+      <div ngpPopover>Content</div>
+    </ng-template>
+  `,
+  imports: [NgpPopoverTrigger, NgpPopover],
+})
+class DefaultOpenLateContentComponent {
+  readonly hasContent = signal(false);
+  readonly changes: boolean[] = [];
+}
+
+/** Exposes the trigger state, to watch the overlay it creates. */
+@Directive({ selector: '[exposeState]', exportAs: 'exposeState' })
+class ExposeState {
+  readonly state = injectPopoverTriggerState();
+}
+
+@Component({
+  template: `
+    <button
+      #exposed="exposeState"
+      [ngpPopoverTrigger]="content"
+      exposeState
+      ngpPopoverTriggerHideDelay="200"
+    >
+      Trigger
+    </button>
+
+    <ng-template #content>
+      <div ngpPopover>Content</div>
+    </ng-template>
+  `,
+  imports: [NgpPopoverTrigger, NgpPopover, ExposeState],
+})
+class UnboundHideDelayComponent {
+  readonly exposed = viewChild.required<ExposeState>('exposed');
+}
+
 /** An exit animation that never settles, holding the popover mid-close. */
 function pendingAnimation(): Animation {
   return {
@@ -406,6 +454,18 @@ describe('NgpPopoverTrigger open binding', () => {
       await waitFor(() => expect(popover()).toBeInTheDocument());
     });
 
+    it('opens on the first render that has content when the content arrives later', async () => {
+      const { fixture } = await render(DefaultOpenLateContentComponent);
+      await settle();
+      expect(popover()).not.toBeInTheDocument();
+
+      fixture.componentInstance.hasContent.set(true);
+      fixture.detectChanges();
+
+      await waitFor(() => expect(popover()).toBeInTheDocument());
+      expect(fixture.componentInstance.changes).toEqual([]);
+    });
+
     it('then behaves as an unbound popover', async () => {
       const { fixture } = await render(DefaultOpenComponent);
       await waitFor(() => expect(popover()).toBeInTheDocument());
@@ -414,6 +474,25 @@ describe('NgpPopoverTrigger open binding', () => {
 
       await waitFor(() => expect(popover()).not.toBeInTheDocument());
       expect(fixture.componentInstance.changes).toEqual([false]);
+    });
+  });
+
+  describe('unbound', () => {
+    it('emits closing as soon as a hide starts, before the hide delay', async () => {
+      const { fixture, getByRole } = await render(UnboundHideDelayComponent);
+      fireEvent.click(getByRole('button', { name: 'Trigger' }));
+      await waitFor(() => expect(popover()).toBeInTheDocument());
+
+      let closing = 0;
+      fixture.componentInstance
+        .exposed()
+        .state()
+        .overlay()!
+        .closing.subscribe(() => closing++);
+      fireEvent.click(getByRole('button', { name: 'Trigger' }));
+
+      expect(closing).toBe(1);
+      expect(popover()).toBeInTheDocument();
     });
   });
 });
