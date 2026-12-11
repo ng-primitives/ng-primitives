@@ -156,8 +156,15 @@ describe('NgpOverlay focus return after a press', () => {
     await overlay.show();
     overlay.hide({ origin: 'keyboard', immediate: true });
     await waitFor(() => expect(screen.queryByTestId('content')).toBeNull());
+    await overlay.show();
+    overlay.hide({ outsidePressTarget: byId('elsewhere'), immediate: true });
+    await waitFor(() => expect(screen.queryByTestId('content')).toBeNull());
+    await overlay.show();
+    // emits closing without going through hide()
+    overlay.hideImmediate();
+    await waitFor(() => expect(screen.queryByTestId('content')).toBeNull());
 
-    expect(presses).toEqual([byId('elsewhere'), null]);
+    expect(presses).toEqual([byId('elsewhere'), null, byId('elsewhere'), null]);
     expect(overlay.closingPressTarget()).toBeNull();
   });
 });
