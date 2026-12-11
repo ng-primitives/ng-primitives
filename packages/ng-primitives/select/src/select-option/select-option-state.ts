@@ -24,7 +24,7 @@ export interface NgpSelectOptionState {
   /** The value of the option. */
   readonly value: Signal<any>;
 
-  /** The disabled state of the option. */
+  /** Whether the option is disabled (its own disabled state or the select's). */
   readonly disabled: Signal<boolean>;
 
   /** The index of the option in the list. */
@@ -100,17 +100,19 @@ export const [
   ({
     id = signal(uniqueId('ngp-select-option')),
     value = signal<any>(undefined),
-    disabled = signal(false),
+    disabled: _disabled = signal(false),
     index = signal<number | undefined>(undefined),
     onActivated,
   }: NgpSelectOptionProps) => {
     const elementRef = injectElementRef<HTMLElement>();
     const selectState = injectSelectState();
 
+    const disabled = computed(() => _disabled() || selectState().disabled());
+
     ngpInteractions({
       hover: true,
       press: true,
-      disabled: disabled,
+      disabled,
     });
     // Computed states
     const active = computed(() => {
@@ -122,6 +124,11 @@ export const [
 
       return selectState().activeDescendantManager.id() === id();
     });
+
+    // options never take DOM focus, so the keyboard ring follows how the option became active
+    const focusVisible = computed(
+      () => active() && selectState().activeDescendantManager.origin() === 'keyboard',
+    );
 
     const selected = computed(() => {
       const val = value();
@@ -149,8 +156,10 @@ export const [
     attrBinding(elementRef, 'tabindex', -1);
     attrBinding(elementRef, 'id', id);
     attrBinding(elementRef, 'aria-selected', () => (selected() ? 'true' : undefined));
+    attrBinding(elementRef, 'aria-disabled', disabled);
     dataBinding(elementRef, 'data-selected', () => (selected() ? '' : null));
     dataBinding(elementRef, 'data-active', () => (active() ? '' : null));
+    dataBinding(elementRef, 'data-focus-visible', () => (focusVisible() ? '' : null));
     dataBinding(elementRef, 'data-disabled', () => (disabled() ? '' : null));
 
     // Event listeners

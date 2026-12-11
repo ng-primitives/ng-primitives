@@ -85,20 +85,6 @@ export const [
     listener(elementRef, 'keydown', handleKeydown);
     listener(elementRef, 'blur', onBlur);
 
-    // options are focusable, so a click in the list would pull focus out of the search field
-    const dropdown = selectState().dropdown();
-    if (dropdown) {
-      listener(dropdown.elementRef, 'mousedown', event => {
-        if (
-          selectState()
-            .list()
-            ?.elementRef.nativeElement.contains(event.target as Node)
-        ) {
-          event.preventDefault();
-        }
-      });
-    }
-
     /** The input only exists while the dropdown is open, so no key here needs to open it. */
     function handleKeydown(event: KeyboardEvent): void {
       switch (event.key) {
@@ -130,11 +116,16 @@ export const [
           break;
         }
         case 'Tab':
-          // the dropdown is portaled to the end of the body, so close it (focusing the trigger)
-          // and let the browser tab on from the select's place in the page
-          if (!selectState().elementRef.nativeElement.contains(elementRef.nativeElement)) {
-            selectState().closeDropdown();
-          }
+          // Close right away, so a modal dropdown lifts `inert` from the page before the browser
+          // picks where focus goes. A dropdown portaled to the end of the body hands focus to the
+          // trigger first, so the browser tabs on from the select's place in the page; one
+          // rendered inside the select is already there.
+          selectState().closeDropdown({
+            immediate: true,
+            focusTrigger: !selectState().elementRef.nativeElement.contains(
+              elementRef.nativeElement,
+            ),
+          });
           break;
         case 'Escape':
           selectState().closeDropdown();
@@ -194,6 +185,13 @@ export const [
           if (!selectState().list()) {
             console.error(
               '[ngpSelectInput]: When using ngpSelectInput, the options must be wrapped in an element with the ngpSelectList directive (role="listbox"). Without it the input (role="combobox") is nested inside the listbox, which is invalid.',
+            );
+          } else if (
+            selectState().elementRef.nativeElement.getAttribute('aria-haspopup') !== 'dialog'
+          ) {
+            // read from the DOM, so a static, a bound and a host-metadata value all count
+            console.warn(
+              '[ngpSelectInput]: The dropdown is a dialog while it holds an ngpSelectInput and an ngpSelectList. Set aria-haspopup="dialog" on the element with the ngpSelect directive, so the closed select announces it.',
             );
           }
         }

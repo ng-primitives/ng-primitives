@@ -1,7 +1,7 @@
-import { computed, Signal, signal } from '@angular/core';
-import { ngpButton } from 'ng-primitives/button';
+import { Signal, signal } from '@angular/core';
 import { injectElementRef } from 'ng-primitives/internal';
-import { attrBinding, createPrimitive, dataBinding, listener } from 'ng-primitives/state';
+import { createPrimitive, dataBinding } from 'ng-primitives/state';
+import { setupPaginationControl } from '../pagination/pagination-control';
 import { injectPaginationState } from '../pagination/pagination-state';
 
 export interface NgpPaginationNextState {
@@ -27,38 +27,13 @@ export const [
     const elementRef = injectElementRef();
     const paginationState = injectPaginationState();
 
-    const disabled = computed(
-      () => _disabled() || paginationState().disabled() || paginationState().lastPage(),
-    );
+    const { disabled, goToPage: goToNextPage } = setupPaginationControl({
+      disabled: _disabled,
+      atBound: () => paginationState().lastPage(),
+      goToPage: () => paginationState().goToPage(paginationState().page() + 1),
+    });
 
-    // Setup interactions
-    ngpButton({ disabled: disabled });
-
-    // Host binding
-    attrBinding(elementRef, 'tabindex', () => (disabled() ? -1 : 0));
     dataBinding(elementRef, 'data-last-page', () => (paginationState().lastPage() ? '' : null));
-
-    // Listener
-    listener(elementRef, 'click', goToNextPage);
-    listener(elementRef, 'keydown', handleKeydown);
-
-    function goToNextPage(): void {
-      if (disabled()) {
-        return;
-      }
-
-      paginationState().goToPage(paginationState().page() + 1);
-    }
-
-    function handleKeydown(event: KeyboardEvent): void {
-      if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) {
-        return;
-      }
-
-      event.preventDefault();
-      event.stopPropagation();
-      goToNextPage();
-    }
 
     return {
       disabled,
