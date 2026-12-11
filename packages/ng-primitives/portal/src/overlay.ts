@@ -229,6 +229,14 @@ export interface NgpOverlayConfig<T = unknown> {
    */
   requestOpenChange?: (open: boolean) => boolean;
 
+  /**
+   * Whether the owner's open state is bound. `requestOpenChange` is only asked while it is, so
+   * an overlay whose open state is not bound opens and closes as it would without the hook.
+   * Defaults to bound whenever `requestOpenChange` is set.
+   * @internal
+   */
+  isOpenControlled?: () => boolean;
+
   /** Additional middleware for floating UI positioning */
   additionalMiddleware?: NgpMiddleware[];
 
@@ -478,8 +486,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   private scrollStrategy = new NoopScrollStrategy();
 
   /**
-   * An observable that emits when the overlay is closing - as soon as a hide starts, or with
-   * `requestOpenChange` set, once the close has been allowed.
+   * An observable that emits when the overlay is closing - as soon as a hide starts, or while
+   * the owner's open state is bound, once `requestOpenChange` has allowed the close.
    */
   readonly closing = new Subject<void>();
 
@@ -820,7 +828,16 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     }
   }
 
+  /** Whether `requestOpenChange` decides opens and closes: it is set and the open state is bound. */
+  private canDeclineOpenChange(): boolean {
+    return !!this.config.requestOpenChange && (this.config.isOpenControlled?.() ?? true);
+  }
+
   private isOpenChangeAllowed(open: boolean): boolean {
+    if (!this.canDeclineOpenChange()) {
+      return true;
+    }
+
     return this.config.requestOpenChange?.(open) ?? true;
   }
 
@@ -939,7 +956,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
     // A close that can still be declined is announced once it commits - a focus trap tears
     // down on it, and a declined close leaves the overlay open.
-    const canBeDeclined = !!this.config.requestOpenChange;
+    const canBeDeclined = this.canDeclineOpenChange();
 
     if (!canBeDeclined) {
       this.closingPress = options?.outsidePressTarget ?? null;
