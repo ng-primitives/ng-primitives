@@ -6,34 +6,35 @@ import { NgpPreviewCard, NgpPreviewCardTrigger } from 'ng-primitives/preview-car
   selector: 'app-preview-card-controlled',
   imports: [NgpPreviewCardTrigger, NgpPreviewCard, NgpButton],
   template: `
-    <p class="message">
-      <a
-        [ngpPreviewCardTrigger]="profile"
-        [ngpPreviewCardTriggerOpen]="open()"
-        (ngpPreviewCardTriggerOpenChange)="onOpenChange($event)"
-        href="https://github.com/ng-primitives"
+    <div class="row">
+      <p class="message">
+        <a
+          [ngpPreviewCardTrigger]="profile"
+          [ngpPreviewCardTriggerOpen]="open()"
+          (ngpPreviewCardTriggerOpenChange)="onOpenChange($event)"
+          href="https://github.com/ng-primitives"
+        >
+          &#64;sofiachen
+        </a>
+        requested your review on Add the preview card primitive.
+      </p>
+
+      <button
+        [attr.aria-pressed]="pinned()"
+        [attr.data-pinned]="pinned() ? '' : null"
+        (click)="togglePinned()"
+        ngpButton
+        type="button"
       >
-        &#64;sofiachen
-      </a>
-      requested your review on Add the preview card primitive.
-    </p>
+        Show profile
+      </button>
+    </div>
 
     <ng-template #profile>
       <div ngpPreviewCard>
-        <div class="header">
-          <div>
-            <p class="profile-name">Sofia Chen</p>
-            <p class="profile-handle">&#64;sofiachen</p>
-          </div>
-          <button
-            [attr.aria-pressed]="pinned()"
-            [attr.data-pinned]="pinned() ? '' : null"
-            (click)="pinned.set(!pinned())"
-            ngpButton
-            type="button"
-          >
-            Pin
-          </button>
+        <div>
+          <p class="profile-name">Sofia Chen</p>
+          <p class="profile-handle">&#64;sofiachen</p>
         </div>
 
         <p class="profile-bio">
@@ -43,7 +44,14 @@ import { NgpPreviewCard, NgpPreviewCardTrigger } from 'ng-primitives/preview-car
     </ng-template>
   `,
   styles: `
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
     .message {
+      margin: 0;
       font-size: 0.875rem;
       letter-spacing: -0.006em;
       color: var(--ngp-text-secondary);
@@ -81,13 +89,6 @@ import { NgpPreviewCard, NgpPreviewCardTrigger } from 'ng-primitives/preview-car
       transform-origin: var(--ngp-preview-card-transform-origin);
     }
 
-    .header {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 0.5rem;
-    }
-
     .profile-name {
       margin: 0;
       font-size: 0.875rem;
@@ -111,6 +112,7 @@ import { NgpPreviewCard, NgpPreviewCardTrigger } from 'ng-primitives/preview-car
     }
 
     button {
+      flex-shrink: 0;
       height: 1.75rem;
       padding-inline: 0.625rem;
       border: none;
@@ -192,6 +194,11 @@ import { NgpPreviewCard, NgpPreviewCardTrigger } from 'ng-primitives/preview-car
 export default class PreviewCardControlledExample {
   readonly open = signal(false);
   readonly pinned = signal(false);
+
+  togglePinned(): void {
+    this.pinned.update(pinned => !pinned);
+    this.open.set(this.pinned());
+  }
 
   onOpenChange(open: boolean): void {
     // a pinned card ignores requests to close

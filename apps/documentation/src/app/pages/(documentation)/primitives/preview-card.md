@@ -79,7 +79,7 @@ Add `ngpPreviewCardArrow` inside the card to point back at the trigger.
 
 ### Controlled
 
-Bind `ngpPreviewCardTriggerOpen` to own the open state. Here the card can be pinned: while it is pinned, requests to close are ignored.
+Bind `ngpPreviewCardTriggerOpen` to own the open state. Here the "Show profile" toggle beside the text opens the card and keeps it open, ignoring requests to close, until it is turned off. The card still opens and closes on hover and focus while the toggle is off. A control outside the card drives the binding because the card itself is not reachable with the keyboard.
 
 <docs-example name="preview-card-controlled"></docs-example>
 
