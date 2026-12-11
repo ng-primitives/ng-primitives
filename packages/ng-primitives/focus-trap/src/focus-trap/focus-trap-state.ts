@@ -301,8 +301,8 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
        * Handles the `keydown` event.
        */
       function handleKeyDown(event: KeyboardEvent): void {
-        // A Tab a handler inside the trap already handled, such as one that moved focus
-        // itself, is left alone.
+        // Leave a Tab that a handler inside the trap has already handled, for example by
+        // moving focus itself.
         if (!focusTrap.active || disabled?.() || event.defaultPrevented) {
           return;
         }
