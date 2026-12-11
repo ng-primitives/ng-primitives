@@ -1,0 +1,32 @@
+name: Fast checks
+
+# Cheap, metadata-only checks on a pull request. pull_request, not pull_request_target:
+# GitHub blocks pull_request_target on public repositories, and nothing here needs a
+# token that can write.
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  base-branch:
+    name: Base branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Not a branch filter: after a retarget to next the job reruns as skipped and clears the failure.
+    if: github.event.pull_request.base.ref == 'main'
+    steps:
+      - name: Only next merges into main
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          ALLOWED: ${{ contains(github.event.pull_request.labels.*.name, 'allow-main') }}
+        run: |
+          if [ "$AUTHOR" = 'ashley-hunter' ] || [ "$ALLOWED" = 'true' ]; then
+            echo "Allowed to target main."
+            exit 0
+          fi
+
+          echo "::error::Pull requests must target next, not main: main only moves when a release ships. Change the base branch to next (Edit next to the title), rebasing onto next first if your branch was cut from main. A maintainer can add the 'allow-main' label instead."
+          exit 1

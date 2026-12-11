@@ -1,4 +1,5 @@
-import { Directive, input } from '@angular/core';
+import { BooleanInput } from '@angular/cdk/coercion';
+import { booleanAttribute, Directive, input } from '@angular/core';
 import { uniqueId } from 'ng-primitives/utils';
 import { ngpAccordionContent } from './accordion-content-state';
 
@@ -15,7 +16,16 @@ export class NgpAccordionContent {
    */
   readonly id = input<string>(uniqueId('ngp-accordion-content'));
 
+  /**
+   * Whether the content sets `role="region"` and an `aria-labelledby` naming its trigger.
+   * @default true
+   */
+  readonly region = input<boolean, BooleanInput>(true, {
+    alias: 'ngpAccordionContentRegion',
+    transform: booleanAttribute,
+  });
+
   constructor() {
-    ngpAccordionContent({ id: this.id });
+    ngpAccordionContent({ id: this.id, region: this.region });
   }
 }

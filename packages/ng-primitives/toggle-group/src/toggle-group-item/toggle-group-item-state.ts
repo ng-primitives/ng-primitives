@@ -1,5 +1,9 @@
-import { computed, signal, Signal } from '@angular/core';
+import { computed, effect, signal, Signal, untracked } from '@angular/core';
 import { injectElementRef } from 'ng-primitives/internal';
+import {
+  injectRovingFocusGroupState,
+  injectRovingFocusItemState,
+} from 'ng-primitives/roving-focus';
 import { attrBinding, createPrimitive, dataBinding, listener } from 'ng-primitives/state';
 import { injectToggleGroupState } from '../toggle-group/toggle-group-state';
 
@@ -63,6 +67,19 @@ export const [
 
     // Host listener
     listener(element, 'click', () => toggle());
+
+    // Claim the roving tab stop while selected, when the group says the selected item holds it.
+    // setTabStop moves it without stealing focus.
+    const rovingFocusGroup = injectRovingFocusGroupState();
+    const rovingFocusItem = injectRovingFocusItemState();
+
+    effect(() => {
+      if (!selected() || disabled() || !toggleGroup()?.selectedItemClaimsTabStop()) {
+        return;
+      }
+
+      untracked(() => rovingFocusGroup()?.setTabStop(rovingFocusItem().id()));
+    });
 
     // Toggle the item.
     const toggle = (): void => {
