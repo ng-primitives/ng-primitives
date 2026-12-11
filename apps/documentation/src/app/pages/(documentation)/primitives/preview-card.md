@@ -85,7 +85,7 @@ Bind `ngpPreviewCardTriggerOpen` to own the open state. Here the "Show profile" 
 
 While it is bound, the binding decides. Hovering, keyboard focus, the pointer or focus leaving, and Escape emit `ngpPreviewCardTriggerOpenChange` once their delay has passed, and the card waits for the binding to change. A change you make to the binding opens or closes the card straight away, without the delays, and is not emitted back. A few closes cannot wait for the binding - the trigger being hidden, another preview card taking over, the content being cleared - and are emitted as they happen.
 
-Use `ngpPreviewCardTriggerDefaultOpen` instead to open an unbound card on first render.
+Use `ngpPreviewCardTriggerDefaultOpen` instead to open an unbound card on the first render that has content.
 
 ## API Reference
 

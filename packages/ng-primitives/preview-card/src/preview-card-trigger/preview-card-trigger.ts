@@ -57,7 +57,7 @@ export class NgpPreviewCardTrigger<T = null> {
   });
 
   /**
-   * Whether the preview card opens on first render when `ngpPreviewCardTriggerOpen` is unset.
+   * Whether the preview card opens on the first render that has content when `ngpPreviewCardTriggerOpen` is unset.
    * @default false
    */
   readonly defaultOpen = input<boolean, BooleanInput>(false, {
