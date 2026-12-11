@@ -297,7 +297,6 @@ class OneWayComponent {
   readonly changes: boolean[] = [];
 }
 
-/** Releases for every held exit animation, so no overlay is left mid-close for later tests. */
 /** Counts how often the menu's overlay emits `closing`. */
 @Directive({ selector: '[countClosing]' })
 class CountClosing {
@@ -325,6 +324,7 @@ class CountClosing {
 })
 class UnboundHideDelayComponent {}
 
+/** Releases for every held exit animation, so no overlay is left mid-close for later tests. */
 const releases: (() => void)[] = [];
 
 /** An exit animation that settles only once released, holding the menu mid-close. */
@@ -633,6 +633,21 @@ describe('NgpMenuTrigger open binding, interactions', () => {
 
       await waitFor(() => expect(element).not.toHaveAttribute('data-exit'));
       expect(fixture.componentInstance.changes).toEqual([true, false, true]);
+    });
+
+    it('unbound: does not reopen on a trigger press during the exit animation', async () => {
+      const { fixture } = await render(UnboundComponent);
+      await userEvent.click(byId('trigger'));
+      await waitFor(() => expect(present('menu')).toBe(true));
+      const element = holdExitAnimation();
+
+      fireEvent.keyDown(element, { key: 'Escape' });
+      await waitFor(() => expect(element).toHaveAttribute('data-exit'));
+      await userEvent.click(byId('trigger'));
+      releases.splice(0).forEach(release => release());
+
+      await waitFor(() => expect(present('menu')).toBe(false));
+      expect(fixture.componentInstance.changes).toEqual([true, false]);
     });
 
     it('bound: reopens on Enter during the exit animation', async () => {
