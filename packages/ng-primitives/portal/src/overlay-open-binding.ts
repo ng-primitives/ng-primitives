@@ -1,4 +1,11 @@
-import { afterRenderEffect, Signal, signal, untracked } from '@angular/core';
+import {
+  afterNextRender,
+  afterRenderEffect,
+  inject,
+  Injector,
+  Signal,
+  untracked,
+} from '@angular/core';
 
 /**
  * What a trigger with a two-way open input gives `overlayOpenBinding`.
@@ -66,8 +73,8 @@ export function overlayOpenBinding({
   // Set while the binding has an open request to answer: only an open in the render right
   // after the request answers it.
   let answeringOpenRequest = false;
-  const declinedRequests = signal(0);
   let defaultOpenApplied = false;
+  const injector = inject(Injector);
 
   // Runs after render, so a bound or default open never runs during server rendering.
   afterRenderEffect(() => {
@@ -88,27 +95,21 @@ export function overlayOpenBinding({
     });
   });
 
-  // Runs after the effect above in the same render, so a request the binding has not answered
-  // by then lapses, and a later open from the binding starts fresh.
-  afterRenderEffect(() => {
-    declinedRequests();
-    answeringOpenRequest = false;
-  });
-
   function isOpenControlled(): boolean {
     return open?.() !== undefined;
   }
 
   function requestOpenChange(next: boolean): boolean {
     const bound = open?.();
-    answeringOpenRequest = false;
 
     if (bound === undefined || bound === next) {
       return true;
     }
 
     answeringOpenRequest = next;
-    declinedRequests.update(count => count + 1);
+    // Runs after the effect above in the next render, so a request the binding has not answered
+    // by then lapses, and a later open from the binding starts fresh.
+    afterNextRender(() => (answeringOpenRequest = false), { injector });
     onOpenChange?.(next);
     return false;
   }
