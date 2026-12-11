@@ -458,6 +458,9 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   /** An observable that emits when the overlay is closing */
   readonly closing = new Subject<void>();
 
+  /** Where the outside press that the close now under way answers landed, if one did. */
+  private closingPress: Element | null = null;
+
   /**
    * Signal tracking whether the current transition is instant due to cooldown.
    * When true, CSS can skip animations using the data-instant attribute.
@@ -685,7 +688,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       // If destruction is in progress (exit animation running), cancel it
       // and reuse the existing overlay instead of creating a new one.
       if (this.destroyingPortal) {
-        this.cancelDestruction();
+        this.cancelDestruction(this.pressOf(options));
         resolve();
         return;
       }
@@ -794,13 +797,19 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    * restores the portal, and re-enables positioning and scroll strategy.
    * Used when show() or cancelPendingClose() is called during exit animation.
    */
-  private cancelDestruction(): void {
+  private cancelDestruction(press: Element | null = null): void {
     const portal = this.destroyingPortal;
 
     // Teardown is terminal - a destroyed overlay must not be brought back, and its portal
     // stays on the destroy path so the view is released when the detach settles.
     if (!portal || this.forceDestroyed) {
       return;
+    }
+
+    // A press that reopens it names where focus returns, as a press that opens it does.
+    if (press) {
+      this.focusBeforeOpen = this.findFocusableAncestor(press) ?? this.focusBeforeOpen;
+      this.openedByPress = true;
     }
 
     this.destroyingPortal = null;
@@ -865,7 +874,9 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       this.closeTimeout = undefined;
     }
 
+    this.closingPress = options?.outsidePressTarget ?? null;
     this.closing.next();
+    this.closingPress = null;
 
     // Check cooldown BEFORE recording, then record for the next overlay
     let delay = this.config.hideDelay ?? 0;
@@ -918,6 +929,14 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       this.instantTransition.set(false);
       this.closeTimeout = this.disposables.setTimeout(dispose, delay);
     }
+  }
+
+  /**
+   * The outside press the close under way answers, read while `closing` emits.
+   * @internal
+   */
+  closingPressTarget(): Element | null {
+    return this.closingPress;
   }
 
   /**
