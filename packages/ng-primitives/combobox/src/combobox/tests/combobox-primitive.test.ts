@@ -3472,4 +3472,22 @@ describe('NgpCombobox active option when options change', () => {
     await userEvent.keyboard('{enter}');
     expect(fixture.componentInstance.selected).toEqual({ id: 'Banana' });
   });
+
+  it('should keep the keyboard origin of the restored option when its old index no longer exists', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    const input = screen.getByRole('combobox');
+    input.focus();
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await userEvent.keyboard('{arrowdown}{arrowdown}{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+
+    fixture.componentInstance.options.set(fruits(['Date']));
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+    expect(document.querySelector('[ngpComboboxOption][data-active]')).toHaveAttribute(
+      'data-focus-visible',
+    );
+  });
 });

@@ -3192,4 +3192,21 @@ describe('NgpSelect active option when options change', () => {
     fireEvent.keyDown(select, { key: 'Enter' });
     expect(fixture.componentInstance.selected).toEqual({ id: 'Banana' });
   });
+
+  it('should keep the keyboard origin of the restored option when its old index no longer exists', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    const select = screen.getByTestId('select');
+    await userEvent.click(select);
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await userEvent.keyboard('{arrowdown}{arrowdown}{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+
+    fixture.componentInstance.options.set(fruits(['Date']));
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+    expect(document.querySelector('[ngpSelectOption][data-active]')).toHaveAttribute(
+      'data-focus-visible',
+    );
+  });
 });
