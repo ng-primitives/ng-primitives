@@ -625,6 +625,20 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
     }
 
     describe('without tabIntoCard', () => {
+      it('should wait for the show delay on keyboard focus', async () => {
+        const { getByTestId } = await renderTab('off-keyboard-delay', {
+          tabIntoCard: false,
+          showDelay: 600,
+        });
+
+        getByTestId('before').focus();
+        await userEvent.tab();
+        await new Promise(resolve => setTimeout(resolve, 300));
+
+        expect(getByTestId('trigger')).toHaveFocus();
+        expect(card('off-keyboard-delay')).toBeNull();
+      });
+
       it('should move focus from the trigger to the element after it while the card is open', async () => {
         const { getByTestId } = await openWithKeyboard('off-tab-from-trigger', {
           tabIntoCard: false,
