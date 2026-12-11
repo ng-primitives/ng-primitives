@@ -1,4 +1,5 @@
 import { computed, Signal, signal } from '@angular/core';
+import { createTypeahead } from 'ng-primitives/internal';
 import { controlled } from 'ng-primitives/state';
 import { injectDisposables } from 'ng-primitives/utils';
 
@@ -54,6 +55,11 @@ export interface NgpActiveDescendantManagerState {
   id: Signal<string | undefined>;
 
   /**
+   * How the active item was made active, or `null` before the first activation.
+   */
+  origin: Signal<NgpActivationOrigin | null>;
+
+  /**
    * Activate an item in the active descendant group.
    */
   activateByIndex: (index: number, options?: ActivationOptions) => void;
@@ -106,20 +112,34 @@ export function activeDescendantManager({
   const disposables = injectDisposables();
 
   const activeIndex = signal<number>(0);
+  // the origin belongs to the item it was recorded for, so it follows that item across re-indexing
+  const lastActivation = signal<{ origin: NgpActivationOrigin; id: string | undefined } | null>(
+    null,
+  );
   const disabled = controlled(_disabled);
   let isIgnoringPointer = false;
 
   let clearPointerIgnoreTimer: (() => void) | undefined;
 
-  // buffer of characters typed for typeahead navigation, cleared after a short idle
-  let typeaheadBuffer = '';
-  let clearTypeaheadTimer: (() => void) | undefined;
+  const typeaheadSearch = createTypeahead();
 
   // compute the id of the active descendant
-  const id = computed(() => {
-    const index = activeIndex();
-    return index >= 0 && index < count() ? getItemId(index) : undefined;
+  const id = computed(() => getActiveItemId(activeIndex()));
+
+  // a virtual list's item has no id until it renders, so an unknown id counts as the same item
+  const origin = computed(() => {
+    const activation = lastActivation();
+
+    if (!activation) {
+      return null;
+    }
+
+    return activation.id === undefined || activation.id === id() ? activation.origin : 'program';
   });
+
+  function getActiveItemId(index: number): string | undefined {
+    return index >= 0 && index < count() ? getItemId(index) : undefined;
+  }
 
   /**
    * Start ignoring pointer interactions temporarily.
@@ -137,19 +157,30 @@ export function activeDescendantManager({
     }, 200); // 200ms should be enough for scroll to complete
   }
 
-  function activateByIndex(index: number, { scroll = true, origin }: ActivationOptions = {}): void {
+  function activateByIndex(
+    index: number,
+    { scroll = true, origin: activationOrigin }: ActivationOptions = {},
+  ): void {
     if (disabled() || (index >= 0 && isItemDisabled(index))) {
       return;
     }
 
     // if the origin is the pointer but we are ignoring pointer interactions, do nothing
-    if (origin === 'pointer' && isIgnoringPointer) {
+    if (activationOrigin === 'pointer' && isIgnoringPointer) {
       return;
     }
 
     // ensure any pointer interactions triggered via scrolling due to keyboard navigation are ignored
-    if (origin === 'keyboard') {
+    if (activationOrigin === 'keyboard') {
       startIgnoringPointer();
+    }
+
+    // an activation with no origin of the same item (selecting it, or re-indexing it after the
+    // list changed) keeps how it became active
+    const itemId = getActiveItemId(index);
+
+    if (activationOrigin || itemId !== lastActivation()?.id) {
+      lastActivation.set({ origin: activationOrigin ?? 'program', id: itemId });
     }
 
     activeIndex.set(index);
@@ -263,50 +294,17 @@ export function activeDescendantManager({
       return;
     }
 
-    typeaheadBuffer += key.toLowerCase();
+    const index = typeaheadSearch.search(key, count(), activeIndex(), getItemLabel, isItemDisabled);
 
-    // clear the buffer shortly after the last keystroke so a new search can begin
-    clearTypeaheadTimer?.();
-    clearTypeaheadTimer = disposables.setTimeout(() => {
-      typeaheadBuffer = '';
-      clearTypeaheadTimer = undefined;
-    }, 500);
-
-    const total = count();
-    if (total === 0) {
-      return;
-    }
-
-    // when every buffered character is the same, treat it as a single-character
-    // search that starts after the current item, so repeating a character cycles
-    // through the items whose label starts with it
-    const hasActive = activeIndex() >= 0;
-    const isRepeatedChar = [...typeaheadBuffer].every(char => char === typeaheadBuffer[0]);
-    const search = isRepeatedChar ? typeaheadBuffer[0] : typeaheadBuffer;
-    // only skip past the current item when there is one to cycle from; with no
-    // active item the search must start at index 0 so the first match is found
-    const startOffset = isRepeatedChar && hasActive ? 1 : 0;
-    const base = hasActive ? activeIndex() : 0;
-
-    for (let i = 0; i < total; i++) {
-      const index = (base + startOffset + i) % total;
-
-      if (isItemDisabled(index)) {
-        continue;
-      }
-
-      const label = (getItemLabel(index) ?? '').toLowerCase().trim();
-
-      if (label.startsWith(search)) {
-        activateByIndex(index, { origin: 'keyboard', ...options });
-        return;
-      }
+    if (index >= 0) {
+      activateByIndex(index, { origin: 'keyboard', ...options });
     }
   }
 
   return {
     id,
     index: activeIndex,
+    origin,
     activateByIndex,
     activateById,
     first,
@@ -319,9 +317,15 @@ export function activeDescendantManager({
   } satisfies NgpActiveDescendantManagerState;
 }
 
+/**
+ * How an item was made active: by the keyboard, the pointer, or the program (an activation
+ * given no origin).
+ */
+export type NgpActivationOrigin = 'keyboard' | 'pointer' | 'program';
+
 export interface ActivationOptions {
   /** Whether to scroll the activated item into view. */
   scroll?: boolean;
   /** Define the source of activation. */
-  origin?: 'keyboard' | 'pointer';
+  origin?: NgpActivationOrigin;
 }

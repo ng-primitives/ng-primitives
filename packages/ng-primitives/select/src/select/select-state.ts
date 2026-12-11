@@ -10,7 +10,7 @@ import {
 import { activeDescendantManager } from 'ng-primitives/a11y';
 import { ngpFormControl } from 'ng-primitives/form-field';
 import { ngpInteractions } from 'ng-primitives/interactions';
-import { domSort, injectElementRef } from 'ng-primitives/internal';
+import { domSort, injectElementRef, isFocusField } from 'ng-primitives/internal';
 import { NgpPlacement } from 'ng-primitives/portal';
 import type { NgpFlip, NgpOffset, NgpOverlay } from 'ng-primitives/portal';
 import {
@@ -55,7 +55,10 @@ export interface NgpSelectState<T> {
   /** Whether the select is multiple selection. */
   readonly multiple: Signal<boolean>;
 
-  /** Whether the select is disabled. */
+  /**
+   * Whether the select is disabled (its own disabled state or its form control's). Writing to it
+   * sets only the select's own state, so a disabled form control still keeps it disabled.
+   */
   readonly disabled: WritableSignal<boolean>;
 
   /** The comparator function used to compare options. */
@@ -75,6 +78,9 @@ export interface NgpSelectState<T> {
    * Can be a number (applies to mainAxis) or an object with mainAxis, crossAxis, and alignmentAxis.
    */
   readonly offset: Signal<NgpOffset>;
+
+  /** Whether the dropdown is modal. */
+  readonly modal: Signal<boolean>;
 
   /**
    * A function that will scroll the active option into view. This can be overridden
@@ -148,9 +154,13 @@ export interface NgpSelectState<T> {
 
   /**
    * Close the dropdown.
+   * @param options.immediate - Skip the hide delay, so the dropdown leaves the page (and a modal
+   * one lifts `inert`) right away. The exit animation still runs.
+   * @param options.focusTrigger - Move focus from the search input to the trigger first. Defaults
+   * to true.
    * @internal
    */
-  closeDropdown(): void;
+  closeDropdown(options?: { immediate?: boolean; focusTrigger?: boolean }): void;
 
   /**
    * Handle the overlay being closed (e.g. via outside click or Escape).
@@ -332,6 +342,9 @@ export interface NgpSelectProps<T> {
    */
   readonly offset?: Signal<NgpOffset>;
 
+  /** Whether the dropdown is modal: the rest of the page is `inert` while it is open. */
+  readonly modal?: Signal<boolean>;
+
   /**
    * A function that will scroll the active option into view. This can be overridden
    * for cases such as virtual scrolling where we cannot scroll the option directly because
@@ -361,6 +374,7 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
       container: _container,
       flip = signal<NgpFlip>(true),
       offset = signal<NgpOffset>(0),
+      modal = signal(false),
       scrollToOption = signal<((index: number) => void) | undefined>(undefined),
       allOptions = signal<T[] | undefined>(undefined),
       onValueChange,
@@ -368,7 +382,7 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
     }: NgpSelectProps<T>): NgpSelectState<T> => {
       const elementRef = injectElementRef<HTMLElement>();
       const value = controlled(_value);
-      const disabled = controlled(_disabled, false);
+      const disabledInput = controlled(_disabled, false);
       const container = controlled(_container, 'body');
       const valueChangeEmitter = emitter<T | undefined>();
 
@@ -381,12 +395,17 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
       }
 
       function setDisabled(isDisabled: boolean): void {
-        disabled.set(isDisabled);
+        disabledInput.set(isDisabled);
       }
 
       function setContainer(newContainer: HTMLElement | string | null): void {
         container.set(newContainer);
       }
+
+      // A form control can be disabled without telling the select (a value accessor with no
+      // setDisabledState), so the status is part of the one state every reader below uses.
+      const status = ngpFormControl({ id, disabled: disabledInput });
+      const disabled = computed(() => status().disabled ?? false);
 
       ngpInteractions({
         focus: true,
@@ -395,8 +414,6 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         press: true,
         disabled,
       });
-
-      ngpFormControl({ id, disabled });
 
       const portal = signal<NgpSelectPortalState | undefined>(undefined);
       const dropdown = signal<NgpSelectDropdownState | undefined>(undefined);
@@ -487,22 +504,36 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         }
       }
 
+      // While an ngpSelectInput is registered it is the combobox, so the host
+      // drops the role and the ARIA state that belongs to it.
+      function unlessInputIsCombobox<V>(value: () => V): () => V | undefined {
+        return () => (input() ? undefined : value());
+      }
+
       // Host bindings
-      attrBinding(elementRef, 'role', () => (input() ? null : 'combobox'));
-      attrBinding(elementRef, 'id', id);
-      attrBinding(elementRef, 'aria-expanded', () => (input() ? undefined : expanded()));
-      attrBinding(elementRef, 'aria-controls', () =>
-        input() ? undefined : open() ? (list()?.id() ?? dropdown()?.id()) : undefined,
+      attrBinding(
+        elementRef,
+        'role',
+        unlessInputIsCombobox(() => 'combobox'),
       );
-      attrBinding(elementRef, 'aria-activedescendant', () =>
-        input() ? undefined : open() ? activeDescendantManagerInstance.id() : undefined,
+      attrBinding(elementRef, 'aria-expanded', unlessInputIsCombobox(expanded));
+      attrBinding(elementRef, 'aria-disabled', unlessInputIsCombobox(disabled));
+      attrBinding(
+        elementRef,
+        'aria-controls',
+        unlessInputIsCombobox(() => (open() ? (list()?.id() ?? dropdown()?.id()) : undefined)),
+      );
+      attrBinding(
+        elementRef,
+        'aria-activedescendant',
+        unlessInputIsCombobox(() => (open() ? activeDescendantManagerInstance.id() : undefined)),
       );
       attrBinding(elementRef, 'tabindex', () => {
         if (input() || disabled()) return -1;
         return 0;
       });
+      // `id` and `data-disabled` are bound by `ngpFormControl` from the same id and disabled state.
       dataBinding(elementRef, 'data-open', () => (open() ? '' : null));
-      dataBinding(elementRef, 'data-disabled', () => (disabled() ? '' : null));
       dataBinding(elementRef, 'data-multiple', () => (multiple() ? '' : null));
 
       // Event listeners
@@ -511,9 +542,12 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
       listener(elementRef, 'blur', onBlur);
 
       function onClick(event: MouseEvent): void {
-        // if the click originated from the input, let the input keep focus. the event only
-        // reaches us when the dropdown is rendered into a container inside the select element.
-        if (event.target === input()?.elementRef.nativeElement) {
+        // a click in the dropdown (the input included) belongs to the dropdown. it only reaches
+        // us when the dropdown is rendered into a container inside the select element.
+        if (
+          event.target === input()?.elementRef.nativeElement ||
+          dropdown()?.elementRef.nativeElement.contains(event.target as Node)
+        ) {
           return;
         }
 
@@ -578,17 +612,20 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
        * Close the dropdown.
        * @internal
        */
-      function closeDropdown(): void {
+      function closeDropdown({
+        immediate,
+        focusTrigger = true,
+      }: { immediate?: boolean; focusTrigger?: boolean } = {}): void {
         if (!open()) {
           return;
         }
 
         // the search input is about to be removed, so don't let focus fall back to the body
-        if (document.activeElement === input()?.elementRef.nativeElement) {
+        if (focusTrigger && document.activeElement === input()?.elementRef.nativeElement) {
           focus();
         }
 
-        portal()?.hide();
+        portal()?.hide({ immediate });
       }
 
       /**
@@ -895,9 +932,14 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
 
       /** Handle keydown events for accessibility. */
       function handleKeydown(event: KeyboardEvent): void {
-        // if the event originated from the input element, let the input handle it. the event only
-        // bubbles here when the dropdown is rendered into a container inside the select element.
-        if (event.target === input()?.elementRef.nativeElement) {
+        // a key pressed in the input, or in another field of the dropdown, belongs to that field.
+        // it only bubbles here when the dropdown is rendered into a container inside the select.
+        if (
+          event.target === input()?.elementRef.nativeElement ||
+          (event.target instanceof Element &&
+            isFocusField(event.target) &&
+            !!dropdown()?.elementRef.nativeElement.contains(event.target))
+        ) {
           return;
         }
 
@@ -946,6 +988,11 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           case ' ':
             void toggleDropdown();
             event.preventDefault();
+            break;
+          case 'Tab':
+            // close right away, so a modal dropdown lifts `inert` from the page before the
+            // browser picks where focus goes next
+            closeDropdown({ immediate: true });
             break;
         }
       }
@@ -1003,6 +1050,7 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         container: deprecatedSetter(container, 'setContainer', setContainer),
         flip,
         offset,
+        modal,
         scrollToOption,
         allOptions,
         portal,

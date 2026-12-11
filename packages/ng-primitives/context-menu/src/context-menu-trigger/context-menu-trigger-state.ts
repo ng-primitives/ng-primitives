@@ -1,4 +1,4 @@
-import { FocusOrigin } from '@angular/cdk/a11y';
+import { FocusOrigin, InputModalityDetector } from '@angular/cdk/a11y';
 import {
   computed,
   inject,
@@ -9,7 +9,7 @@ import {
   WritableSignal,
 } from '@angular/core';
 import { injectElementRef } from 'ng-primitives/internal';
-import { NgpMenuTriggerStateToken } from 'ng-primitives/menu';
+import { NgpMenuTriggerState, NgpMenuTriggerStateToken } from 'ng-primitives/menu';
 import {
   createOverlay,
   NgpFlip,
@@ -143,6 +143,7 @@ export const [
     const element = injectElementRef();
     const injector = inject(Injector);
     const viewContainerRef = inject(ViewContainerRef);
+    const inputModality = inject(InputModalityDetector);
 
     // Controlled properties
     const menu = controlled(_menu);
@@ -170,6 +171,7 @@ export const [
     let longPressStartX = 0;
     let longPressStartY = 0;
     let longPressTriggered = false;
+    let longPressTarget: Element | undefined;
 
     // Event listeners
     listener(element, 'contextmenu', onContextMenu);
@@ -192,13 +194,15 @@ export const [
       }
 
       cursorPosition.set({ x: event.clientX, y: event.clientY });
-      openOrigin.set('mouse');
+      // The Menu key and Shift+F10 fire contextmenu too, and browsers do not mark it as keyboard
+      // input the same way (Chromium sends pointerType "mouse"), so go by the last input.
+      openOrigin.set(inputModality.mostRecentModality ?? 'mouse');
 
       if (open()) {
         // Already open - reposition by updating cursor position and triggering reposition
         overlay()?.updatePosition();
       } else {
-        showMenu();
+        showMenu(event.target as Element);
       }
     }
 
@@ -210,12 +214,13 @@ export const [
       longPressTriggered = false;
       longPressStartX = event.clientX;
       longPressStartY = event.clientY;
+      longPressTarget = event.target as Element;
 
       longPressTimer = setTimeout(() => {
         longPressTriggered = true;
         cursorPosition.set({ x: longPressStartX, y: longPressStartY });
         openOrigin.set('touch');
-        showMenu();
+        showMenu(longPressTarget);
       }, LONG_PRESS_DURATION);
     }
 
@@ -255,11 +260,11 @@ export const [
 
     onDestroy(() => cancelLongPress());
 
-    function showMenu(): void {
+    function showMenu(pressTarget?: Element): void {
       if (!overlay()) {
         createOverlayInstance();
       }
-      overlay()?.show();
+      overlay()?.show({ pressTarget });
     }
 
     function show(origin: FocusOrigin = 'program'): void {
@@ -296,7 +301,7 @@ export const [
         closeOnOutsideClick: true,
         closeOnEscape: true,
         treatTriggerClickAsOutside: true,
-        restoreFocus: false,
+        restoreFocus: true,
         scrollBehaviour: scrollBehavior?.() ?? 'close',
         overlayType: 'menu',
         position: cursorPosition,
@@ -314,35 +319,28 @@ export const [
       // No-op for context menu
     }
 
-    // Set the compat state on NgpMenuTriggerStateToken so NgpMenu can find it.
-    // NgpMenu injects this token and calls hide(), openOrigin(), setPointerOverContent() on it.
-    const menuTriggerToken = inject(NgpMenuTriggerStateToken, { optional: true });
-    // eslint-disable-next-line @angular-eslint/no-uncalled-signals -- checking inject() nullability, not signal value
-    if (menuTriggerToken) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (menuTriggerToken as any).set({
-        menu,
-        placement: signal('bottom-start'),
-        open,
-        offset,
-        disabled,
-        flip,
-        context,
-        openOrigin,
-        setDisabled: noop,
-        setFlip: noop,
-        setPlacement: noop,
-        setOffset: noop,
-        setContext: noop,
-        show,
-        hide,
-        toggle: noop,
-        setMenu: noop,
-        setPointerOverContent,
-        // the area a context menu opens from is no name for it
-        triggerId: () => null,
-      });
-    }
+    setMenuTriggerCompatState({
+      menu,
+      placement: signal('bottom-start'),
+      open,
+      offset,
+      disabled,
+      flip,
+      context,
+      openOrigin,
+      setDisabled: noop,
+      setFlip: noop,
+      setPlacement: noop,
+      setOffset: noop,
+      setContext: noop,
+      show,
+      hide,
+      toggle: noop,
+      setMenu: noop,
+      setPointerOverContent,
+      // the area a context menu opens from is no name for it
+      triggerElement: () => null,
+    });
 
     return {
       open,
@@ -355,6 +353,28 @@ export const [
     } satisfies NgpContextMenuTriggerState;
   },
 );
+
+/**
+ * The part of the menu trigger state a context menu has: the members `NgpMenu` calls without a
+ * guard are required, the rest may be left out.
+ */
+type MenuTriggerCompatState<T> = Pick<
+  NgpMenuTriggerState<T>,
+  'hide' | 'openOrigin' | 'setPointerOverContent' | 'triggerElement'
+> &
+  Partial<NgpMenuTriggerState<T>>;
+
+/**
+ * Publish the context menu trigger where `NgpMenu` looks for its trigger. The token is typed for
+ * the whole menu trigger state, hence the cast.
+ */
+function setMenuTriggerCompatState<T>(state: MenuTriggerCompatState<T>): void {
+  const menuTriggerState = inject(NgpMenuTriggerStateToken, { optional: true }) as WritableSignal<
+    MenuTriggerCompatState<T>
+  > | null;
+
+  menuTriggerState?.set(state);
+}
 
 export function injectContextMenuTriggerState(
   options?: StateInjectionOptions,

@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 @Component({
   template: `
-    <div ngpListbox data-testid="listbox">
+    <div [ngpListboxDisabled]="disabled()" ngpListbox data-testid="listbox">
       @for (item of items(); track item) {
         <div [ngpListboxOptionValue]="item" [attr.data-testid]="'option-' + item" ngpListboxOption>
           {{ item }}
@@ -22,6 +22,7 @@ import { describe, expect, it, vi } from 'vitest';
 })
 class TestListboxDynamicOptionsComponent {
   readonly items = signal(['One', 'Two', 'Three']);
+  readonly disabled = signal(false);
 
   addItem(value: string): void {
     this.items.update(items => [...items, value]);
@@ -31,7 +32,7 @@ class TestListboxDynamicOptionsComponent {
 @Component({
   template: `
     <div
-      [ngpListboxValue]="[{ id: 2 }]"
+      [ngpListboxValue]="value()"
       [ngpListboxCompareWith]="compareWith"
       ngpListbox
       data-testid="listbox"
@@ -43,7 +44,23 @@ class TestListboxDynamicOptionsComponent {
   imports: [NgpListbox, NgpListboxOption],
 })
 class TestListboxCompareWithComponent {
+  readonly value = signal([{ id: 2 }]);
   readonly compareWith = (a: { id: number }, b: { id: number }): boolean => a.id === b.id;
+}
+
+@Component({
+  template: `
+    <div [(ngpListboxValue)]="value" ngpListbox ngpListboxMode="multiple">
+      @for (fruit of fruits; track fruit) {
+        <div [ngpListboxOptionValue]="fruit" ngpListboxOption>{{ fruit }}</div>
+      }
+    </div>
+  `,
+  imports: [NgpListbox, NgpListboxOption],
+})
+class TestListboxTwoWayComponent {
+  readonly fruits = ['Apple', 'Banana', 'Cherry'];
+  readonly value = signal(['Banana']);
 }
 
 const imports = [NgpListbox, NgpListboxOption, NgpListboxSection, NgpListboxHeader];
@@ -281,6 +298,23 @@ describe('NgpListbox', () => {
       await waitFor(() => expect(container.getByTestId('opt-a')).toHaveAttribute('data-active'));
     });
 
+    it('should keep the active option when no option matches the typed character', async () => {
+      const container = await render(
+        `<div ngpListbox data-testid="listbox">
+          <div ngpListboxOption ngpListboxOptionValue="a" data-testid="opt-a">Apple</div>
+          <div ngpListboxOption ngpListboxOptionValue="b" data-testid="opt-b">Banana</div>
+        </div>`,
+        { imports },
+      );
+      const listbox = container.getByTestId('listbox');
+      fireEvent.focusIn(listbox);
+      await waitFor(() => expect(container.getByTestId('opt-a')).toHaveAttribute('data-active'));
+
+      fireEvent.keyDown(listbox, { key: 'z' });
+
+      expect(container.getByTestId('opt-a')).toHaveAttribute('data-active');
+    });
+
     it('should skip disabled options during typeahead', async () => {
       const container = await render(
         `<div ngpListbox data-testid="listbox">
@@ -434,6 +468,44 @@ describe('NgpListbox', () => {
       expect(container.getByTestId('opt-b')).toHaveAttribute('data-selected');
       expect(container.getByTestId('opt-a')).not.toHaveAttribute('data-selected');
     });
+
+    it('should set aria-selected on every option and move it with the selection', async () => {
+      const container = await render(
+        `<div ngpListbox [ngpListboxDefaultValue]="['b']" data-testid="listbox">
+          <div ngpListboxOption ngpListboxOptionValue="a" data-testid="opt-a">A</div>
+          <div ngpListboxOption ngpListboxOptionValue="b" data-testid="opt-b">B</div>
+        </div>`,
+        { imports },
+      );
+      expect(container.getByTestId('opt-a')).toHaveAttribute('aria-selected', 'false');
+      expect(container.getByTestId('opt-b')).toHaveAttribute('aria-selected', 'true');
+
+      fireEvent.click(container.getByTestId('opt-a'));
+      expect(container.getByTestId('opt-a')).toHaveAttribute('aria-selected', 'true');
+      expect(container.getByTestId('opt-b')).toHaveAttribute('aria-selected', 'false');
+    });
+
+    it('should move aria-selected with a selection made from the keyboard', async () => {
+      const container = await render(
+        `<div ngpListbox data-testid="listbox">
+          <div ngpListboxOption ngpListboxOptionValue="a" data-testid="opt-a">A</div>
+          <div ngpListboxOption ngpListboxOptionValue="b" data-testid="opt-b">B</div>
+        </div>`,
+        { imports },
+      );
+      const listbox = container.getByTestId('listbox');
+      fireEvent.focusIn(listbox);
+      await waitFor(() => expect(container.getByTestId('opt-a')).toHaveAttribute('data-active'));
+
+      fireEvent.keyDown(listbox, { key: 'Enter' });
+      expect(container.getByTestId('opt-a')).toHaveAttribute('aria-selected', 'true');
+      expect(container.getByTestId('opt-b')).toHaveAttribute('aria-selected', 'false');
+
+      fireEvent.keyDown(listbox, arrowDown);
+      fireEvent.keyDown(listbox, { key: ' ' });
+      expect(container.getByTestId('opt-a')).toHaveAttribute('aria-selected', 'false');
+      expect(container.getByTestId('opt-b')).toHaveAttribute('aria-selected', 'true');
+    });
   });
 
   describe('multiple selection', () => {
@@ -469,6 +541,40 @@ describe('NgpListbox', () => {
 
       fireEvent.click(container.getByTestId('opt-a'));
       expect(valueChange).toHaveBeenLastCalledWith(['b']);
+    });
+
+    it('should set aria-selected on every option as options are selected and deselected', async () => {
+      const container = await render(
+        `<div ngpListbox ngpListboxMode="multiple" [ngpListboxDefaultValue]="['a', 'b']" data-testid="listbox">
+          <div ngpListboxOption ngpListboxOptionValue="a" data-testid="opt-a">A</div>
+          <div ngpListboxOption ngpListboxOptionValue="b" data-testid="opt-b">B</div>
+          <div ngpListboxOption ngpListboxOptionValue="c" data-testid="opt-c">C</div>
+        </div>`,
+        { imports },
+      );
+      expect(container.getByTestId('opt-a')).toHaveAttribute('aria-selected', 'true');
+      expect(container.getByTestId('opt-b')).toHaveAttribute('aria-selected', 'true');
+      expect(container.getByTestId('opt-c')).toHaveAttribute('aria-selected', 'false');
+
+      fireEvent.click(container.getByTestId('opt-a'));
+      fireEvent.click(container.getByTestId('opt-c'));
+      expect(container.getByTestId('opt-a')).toHaveAttribute('aria-selected', 'false');
+      expect(container.getByTestId('opt-b')).toHaveAttribute('aria-selected', 'true');
+      expect(container.getByTestId('opt-c')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('should set aria-selected from a two-way bound value and keep both in step', async () => {
+      const { fixture, getByText } = await render(TestListboxTwoWayComponent);
+      expect(getByText('Apple')).toHaveAttribute('aria-selected', 'false');
+      expect(getByText('Banana')).toHaveAttribute('aria-selected', 'true');
+      expect(getByText('Cherry')).toHaveAttribute('aria-selected', 'false');
+
+      fireEvent.click(getByText('Apple'));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.value()).toEqual(['Banana', 'Apple']);
+      expect(getByText('Apple')).toHaveAttribute('aria-selected', 'true');
+      expect(getByText('Banana')).toHaveAttribute('aria-selected', 'true');
+      expect(getByText('Cherry')).toHaveAttribute('aria-selected', 'false');
     });
   });
 
@@ -506,6 +612,21 @@ describe('NgpListbox', () => {
       );
       fireEvent.click(container.getByTestId('opt-a'));
       expect(valueChange).not.toHaveBeenCalled();
+      expect(container.getByTestId('opt-a')).toHaveAttribute('aria-selected', 'false');
+    });
+
+    it('should set aria-selected on a disabled option selected by the default value', async () => {
+      const container = await render(
+        `<div ngpListbox [ngpListboxDefaultValue]="['a']" data-testid="listbox">
+          <div ngpListboxOption ngpListboxOptionValue="a" ngpListboxOptionDisabled data-testid="opt-a">A</div>
+          <div ngpListboxOption ngpListboxOptionValue="b" data-testid="opt-b">B</div>
+        </div>`,
+        { imports },
+      );
+      expect(container.getByTestId('opt-a')).toHaveAttribute('aria-selected', 'true');
+
+      fireEvent.click(container.getByTestId('opt-a'));
+      expect(container.getByTestId('opt-a')).toHaveAttribute('aria-selected', 'true');
     });
 
     it('should skip disabled options during keyboard navigation', async () => {
@@ -662,6 +783,95 @@ describe('NgpListbox', () => {
       await waitFor(() => expect(optionThree).toHaveAttribute('data-active'));
       expect(listbox.getAttribute('aria-activedescendant')).toBe(activeId);
     });
+
+    it('should navigate in DOM order after options are filtered out and re-created', async () => {
+      const { getByTestId, fixture } = await render(TestListboxDynamicOptionsComponent);
+      const all = ['Alpha', 'Bravo', 'Charlie', 'Delta'];
+      fixture.componentInstance.items.set(all);
+      fixture.detectChanges();
+
+      const listbox = getByTestId('listbox');
+      fireEvent.focusIn(listbox);
+      await waitFor(() => expect(getByTestId('option-Alpha')).toHaveAttribute('data-active'));
+
+      // Charlie is the only option left and becomes active, then the others are re-created
+      fixture.componentInstance.items.set(['Charlie']);
+      fixture.detectChanges();
+      await waitFor(() => expect(getByTestId('option-Charlie')).toHaveAttribute('data-active'));
+
+      fixture.componentInstance.items.set(all);
+      fixture.detectChanges();
+      await waitFor(() => expect(getByTestId('option-Alpha')).toBeInTheDocument());
+      await waitFor(() => expect(getByTestId('option-Charlie')).toHaveAttribute('data-active'));
+
+      fireEvent.keyDown(listbox, arrowDown);
+      await waitFor(() => expect(getByTestId('option-Delta')).toHaveAttribute('data-active'));
+
+      fireEvent.keyDown(listbox, arrowUp);
+      await waitFor(() => expect(getByTestId('option-Charlie')).toHaveAttribute('data-active'));
+      expect(listbox.getAttribute('aria-activedescendant')).toBe(
+        getByTestId('option-Charlie').getAttribute('id'),
+      );
+    });
+
+    it('should move to the first rendered option with Home after options are re-created', async () => {
+      const { getByTestId, fixture } = await render(TestListboxDynamicOptionsComponent);
+
+      fixture.componentInstance.items.set(['Three']);
+      fixture.detectChanges();
+      fixture.componentInstance.items.set(['One', 'Two', 'Three']);
+      fixture.detectChanges();
+      await waitFor(() => expect(getByTestId('option-One')).toBeInTheDocument());
+
+      const listbox = getByTestId('listbox');
+      fireEvent.focusIn(listbox);
+      fireEvent.keyDown(listbox, { key: 'Home', code: 'Home' });
+      await waitFor(() => expect(getByTestId('option-One')).toHaveAttribute('data-active'));
+
+      fireEvent.keyDown(listbox, arrowDown);
+      await waitFor(() => expect(getByTestId('option-Two')).toHaveAttribute('data-active'));
+    });
+
+    it('should keep the active option when an earlier option is removed', async () => {
+      const { getByTestId, fixture } = await render(TestListboxDynamicOptionsComponent);
+
+      const listbox = getByTestId('listbox');
+      fireEvent.focusIn(listbox);
+      fireEvent.keyDown(listbox, arrowDown);
+      fireEvent.keyDown(listbox, arrowDown);
+      await waitFor(() => expect(getByTestId('option-Three')).toHaveAttribute('data-active'));
+
+      fixture.componentInstance.items.set(['Two', 'Three']);
+      fixture.detectChanges();
+
+      await waitFor(() => expect(getByTestId('option-Three')).toHaveAttribute('data-active'));
+      expect(listbox.getAttribute('aria-activedescendant')).toBe(
+        getByTestId('option-Three').getAttribute('id'),
+      );
+    });
+
+    it('should keep the active option when options change while the listbox is disabled', async () => {
+      const { getByTestId, fixture } = await render(TestListboxDynamicOptionsComponent);
+
+      const listbox = getByTestId('listbox');
+      fireEvent.focusIn(listbox);
+      fireEvent.keyDown(listbox, arrowDown);
+      await waitFor(() => expect(getByTestId('option-Two')).toHaveAttribute('data-active'));
+
+      fixture.componentInstance.disabled.set(true);
+      fixture.detectChanges();
+      fixture.componentInstance.items.set(['Zero', 'One', 'Two', 'Three']);
+      fixture.detectChanges();
+      await waitFor(() => expect(getByTestId('option-Zero')).toBeInTheDocument());
+
+      fixture.componentInstance.disabled.set(false);
+      fixture.detectChanges();
+
+      await waitFor(() => expect(getByTestId('option-Two')).toHaveAttribute('data-active'));
+      expect(listbox.getAttribute('aria-activedescendant')).toBe(
+        getByTestId('option-Two').getAttribute('id'),
+      );
+    });
   });
 
   describe('mouse activation', () => {
@@ -683,12 +893,104 @@ describe('NgpListbox', () => {
     });
   });
 
+  describe('keyboard focus ring', () => {
+    // the manager ignores the pointer for 200ms after a keyboard move, as the move may scroll
+    // an option under a resting cursor
+    const pointerIgnoreToLapse = () => new Promise(resolve => setTimeout(resolve, 250));
+
+    const template = `<div ngpListbox data-testid="listbox">
+      <div ngpListboxOption ngpListboxOptionValue="a" data-testid="opt-a">A</div>
+      <div ngpListboxOption ngpListboxOptionValue="b" data-testid="opt-b">B</div>
+      <div ngpListboxOption ngpListboxOptionValue="c" data-testid="opt-c">C</div>
+    </div>`;
+
+    it('should set data-focus-visible on the option the keyboard makes active', async () => {
+      const container = await render(template, { imports });
+      const listbox = container.getByTestId('listbox');
+      fireEvent.focusIn(listbox);
+      await waitFor(() => expect(container.getByTestId('opt-a')).toHaveAttribute('data-active'));
+      expect(container.getByTestId('opt-a')).not.toHaveAttribute('data-focus-visible');
+
+      fireEvent.keyDown(listbox, arrowDown);
+
+      await waitFor(() =>
+        expect(container.getByTestId('opt-b')).toHaveAttribute('data-focus-visible'),
+      );
+      expect(container.getByTestId('opt-a')).not.toHaveAttribute('data-focus-visible');
+
+      fireEvent.focusOut(listbox);
+      await waitFor(() =>
+        expect(container.getByTestId('opt-b')).not.toHaveAttribute('data-focus-visible'),
+      );
+    });
+
+    it('should not set data-focus-visible again when the listbox is focused again', async () => {
+      const container = await render(template, { imports });
+      const listbox = container.getByTestId('listbox');
+      fireEvent.focusIn(listbox);
+      fireEvent.keyDown(listbox, arrowDown);
+      await waitFor(() =>
+        expect(container.getByTestId('opt-b')).toHaveAttribute('data-focus-visible'),
+      );
+
+      fireEvent.focusOut(listbox);
+      fireEvent.focusIn(listbox);
+
+      await waitFor(() => expect(container.getByTestId('opt-b')).toHaveAttribute('data-active'));
+      expect(container.getByTestId('opt-b')).not.toHaveAttribute('data-focus-visible');
+    });
+
+    it('should clear data-focus-visible when the pointer makes another option active', async () => {
+      const container = await render(template, { imports });
+      const listbox = container.getByTestId('listbox');
+      fireEvent.focusIn(listbox);
+      fireEvent.keyDown(listbox, arrowDown);
+      await waitFor(() =>
+        expect(container.getByTestId('opt-b')).toHaveAttribute('data-focus-visible'),
+      );
+      await pointerIgnoreToLapse();
+
+      fireEvent.mouseEnter(container.getByTestId('opt-c'));
+
+      await waitFor(() => expect(container.getByTestId('opt-c')).toHaveAttribute('data-active'));
+      expect(container.getByTestId('opt-c')).not.toHaveAttribute('data-focus-visible');
+      expect(container.getByTestId('opt-b')).not.toHaveAttribute('data-focus-visible');
+    });
+
+    it('should set data-focus-visible again on a keyboard move after the pointer', async () => {
+      const container = await render(template, { imports });
+      const listbox = container.getByTestId('listbox');
+      fireEvent.focusIn(listbox);
+      fireEvent.mouseEnter(container.getByTestId('opt-b'));
+      await waitFor(() => expect(container.getByTestId('opt-b')).toHaveAttribute('data-active'));
+      expect(container.getByTestId('opt-b')).not.toHaveAttribute('data-focus-visible');
+
+      fireEvent.keyDown(listbox, arrowDown);
+
+      await waitFor(() =>
+        expect(container.getByTestId('opt-c')).toHaveAttribute('data-focus-visible'),
+      );
+    });
+  });
+
   describe('compareWith', () => {
     it('should use the compareWith function to determine the selected option', async () => {
       const container = await render(TestListboxCompareWithComponent);
       // opt-b should be selected even though the value object is a different reference
       expect(container.getByTestId('opt-b')).toHaveAttribute('data-selected');
       expect(container.getByTestId('opt-a')).not.toHaveAttribute('data-selected');
+      expect(container.getByTestId('opt-b')).toHaveAttribute('aria-selected', 'true');
+      expect(container.getByTestId('opt-a')).toHaveAttribute('aria-selected', 'false');
+    });
+
+    it('should move aria-selected when the parent writes a new value', async () => {
+      const { fixture, getByTestId } = await render(TestListboxCompareWithComponent);
+
+      fixture.componentInstance.value.set([{ id: 1 }]);
+      fixture.detectChanges();
+
+      expect(getByTestId('opt-a')).toHaveAttribute('aria-selected', 'true');
+      expect(getByTestId('opt-b')).toHaveAttribute('aria-selected', 'false');
     });
   });
 

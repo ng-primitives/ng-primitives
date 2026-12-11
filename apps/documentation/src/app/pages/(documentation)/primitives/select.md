@@ -116,9 +116,24 @@ Options without a value do not perform any selection by default. You can use thi
 
 ### Searchable Select
 
-Add `ngpSelectInput` inside the dropdown to provide a search field. Filtering is left to the consumer. Wrap the options in `ngpSelectList` to keep the accessibility tree valid.
+Add `ngpSelectInput` inside the dropdown to provide a search field. Filtering is left to the consumer. Wrap the options in `ngpSelectList` to keep the accessibility tree valid, and set `aria-haspopup="dialog"` on the `ngpSelect` element (see Accessibility below).
 
 <docs-example name="select-input"></docs-example>
+
+### Modal
+
+By default a click outside the open dropdown closes it and also reaches what is underneath: a button fires, a link navigates. Set `ngpSelectDropdownModal` to make the rest of the page `inert` while the dropdown is open, so a click outside only closes the dropdown.
+
+```html
+<div ngpSelect ngpSelectDropdownModal>...</div>
+```
+
+- The select stays usable, so clicking it again closes the dropdown.
+- An outside click closes the topmost modal overlay only, one layer at a time. A click fired from code, such as `element.click()` or a test's `fireEvent.click`, does not close it.
+- The document still scrolls. Any other scroll container, such as the `<main>` of an app shell, is `inert` and does not scroll with the wheel.
+- Toasts stay usable. Add the `data-ngp-modal-exempt` attribute to any other element that must stay usable, such as the container of a third-party overlay library.
+
+End-to-end tests that click something outside an open modal select have to close it first: the target is `inert`, so a Playwright click waits for it to take pointer events and times out.
 
 ## API Reference
 
@@ -158,6 +173,13 @@ The following directives are available to import from the `ng-primitives/select`
 
 <api-reference-props name="NgpSelectOption"></api-reference-props>
 
+<api-reference-attributes>
+  <api-attribute name="data-selected" description="Applied when the option is selected." />
+  <api-attribute name="data-active" description="Applied when the option is active." />
+  <api-attribute name="data-focus-visible" description="Applied to the active option when the keyboard made it active. Hover removes it, so a keyboard focus ring can be styled apart from the hover highlight." />
+  <api-attribute name="data-disabled" description="Applied when the option is disabled." />
+</api-reference-attributes>
+
 ### NgpSelectInput
 
 <api-docs name="NgpSelectInput"></api-docs>
@@ -196,6 +218,7 @@ bootstrapApplication(AppComponent, {
       container: document.body,
       flip: true,
       offset: 4,
+      modal: false,
     }),
   ],
 });
@@ -207,9 +230,13 @@ bootstrapApplication(AppComponent, {
 
 ## Accessibility
 
-The select primitive follows the [WAI-ARIA Combobox pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/). The trigger uses `role="combobox"` with `aria-expanded` and `aria-controls`. The dropdown uses `role="listbox"` (with `aria-multiselectable` reflecting `ngpSelectMultiple`) and options use `role="option"` with `aria-selected`. Focus is managed using `aria-activedescendant`.
+The select primitive follows the [WAI-ARIA Combobox pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/). The trigger uses `role="combobox"` with `aria-expanded` and `aria-controls`. The dropdown uses `role="listbox"` (with `aria-multiselectable` reflecting `ngpSelectMultiple`) and options use `role="option"` with `aria-selected`. Focus is managed using `aria-activedescendant`. A disabled select exposes `aria-disabled` on the `ngpSelect` element, or the native `disabled` attribute on `ngpSelectInput` while the input is rendered. A disabled option, and every option of a disabled select, exposes `aria-disabled`.
 
 When a search input (`ngpSelectInput`) is used, the combobox semantics move to the input, which receives focus when the dropdown opens. The dropdown becomes a `dialog` wrapping the input and an `ngpSelectList` (`role="listbox"`), and the input drives the options via `aria-activedescendant` and `aria-controls`. Naming is left to the consumer, so add an `aria-label` (or `aria-labelledby`) to both the dropdown dialog and the list.
+
+The select never sets or removes `aria-haspopup`, and the dropdown is rendered only while open, so the closed trigger cannot tell that it opens a dialog. When the dropdown holds both `ngpSelectInput` and `ngpSelectList`, put `aria-haspopup="dialog"` on the `ngpSelect` element; without it the trigger keeps the combobox role's implicit `listbox` popup, and `ngpSelectInput` logs a warning in development mode. Keep the attribute in place while the dropdown is open as well as closed: the development check reads it when the search input appears, so a binding that drops it while open still warns. A static attribute is the simplest way; bind `[attr.aria-haspopup]` only for a select that sometimes has no search input.
+
+A modal select makes the rest of the page `inert` while the dropdown is open, so screen readers only reach the select and its dropdown. Elements with `data-ngp-modal-exempt`, such as the toast region, and `aria-live` regions placed directly in `<body>` stay reachable. A live region nested in the page, such as a form error, is `inert` too while the dropdown is open.
 
 ### Keyboard Interactions
 
