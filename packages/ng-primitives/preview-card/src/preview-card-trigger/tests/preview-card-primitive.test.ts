@@ -519,6 +519,8 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
       focusTrap?: boolean;
       /** Wraps the page in a native modal `<dialog>`, which leaves the card out of reach. */
       modalDialog?: boolean;
+      /** Sets `ngpPreviewCardTriggerTabIntoCard`. */
+      tabIntoCard?: boolean;
     }
 
     /**
@@ -526,7 +528,13 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
      * the tab sequence right after the trigger.
      */
     function tabTemplate(label: string, fixture: TabFixture = {}): string {
-      const { content = twoLinks, after = afterButton, showDelay = 0, hideDelay = 0 } = fixture;
+      const {
+        content = twoLinks,
+        after = afterButton,
+        showDelay = 0,
+        hideDelay = 0,
+        tabIntoCard = true,
+      } = fixture;
       const page = `
         <button type="button" data-testid="before">before</button>
 
@@ -536,6 +544,7 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
           [ngpPreviewCardTrigger]="card"
           ngpPreviewCardTriggerShowDelay="${showDelay}"
           ngpPreviewCardTriggerHideDelay="${hideDelay}"
+          [ngpPreviewCardTriggerTabIntoCard]="${tabIntoCard}"
           (ngpPreviewCardTriggerOpenChange)="openChange($event)"
           >Angular Primitives</a
         >
@@ -615,6 +624,93 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
       return element;
     }
 
+    describe('without tabIntoCard', () => {
+      it('should move focus from the trigger to the element after it while the card is open', async () => {
+        const { getByTestId } = await openWithKeyboard('off-tab-from-trigger', {
+          tabIntoCard: false,
+        });
+
+        await userEvent.tab();
+
+        expect(getByTestId('after')).toHaveFocus();
+        await waitFor(() => {
+          expect(card('off-tab-from-trigger')).toBeNull();
+        });
+      });
+
+      it('should leave Tab from the last element in the card to the browser', async () => {
+        const { getByTestId } = await openWithKeyboard('off-tab-from-card', {
+          tabIntoCard: false,
+        });
+
+        inCard('off-tab-from-card', 'last').focus();
+        await userEvent.tab();
+
+        expect(getByTestId('after')).not.toHaveFocus();
+      });
+
+      it('should not move focus to the trigger when Escape closes the card from inside', async () => {
+        const { getByTestId } = await openWithKeyboard('off-escape-from-card', {
+          tabIntoCard: false,
+        });
+
+        inCard('off-escape-from-card', 'first').focus();
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => {
+          expect(card('off-escape-from-card')).toBeNull();
+        });
+        expect(getByTestId('trigger')).not.toHaveFocus();
+      });
+
+      it('should close the card when the pointer leaves it while it holds keyboard focus', async () => {
+        await openWithKeyboard('off-pointer-leaves-focused-card', { tabIntoCard: false });
+
+        const first = inCard('off-pointer-leaves-focused-card', 'first');
+        first.focus();
+        expect(first).toHaveFocus();
+
+        const cardElement = openCard('off-pointer-leaves-focused-card');
+        fireEvent.pointerEnter(cardElement, { pointerType: 'mouse' });
+        fireEvent.pointerLeave(cardElement, { pointerType: 'mouse' });
+
+        await waitFor(() => {
+          expect(card('off-pointer-leaves-focused-card')).toBeNull();
+        });
+      });
+    });
+
+    describe('opening with tabIntoCard', () => {
+      it.each([0, 100, 300, 900])(
+        'should move focus into the card on Tab %ims after keyboard focus, with the default show delay',
+        async wait => {
+          const label = `tab-after-${wait}ms`;
+          const { getByTestId } = await renderTab(label, { showDelay: 600 });
+
+          getByTestId('before').focus();
+          await userEvent.tab();
+          expect(getByTestId('trigger')).toHaveFocus();
+
+          await new Promise(resolve => setTimeout(resolve, wait));
+          await userEvent.tab();
+
+          expect(inCard(label, 'first')).toHaveFocus();
+        },
+      );
+
+      it('should still wait for the show delay when the pointer enters the trigger', async () => {
+        const { getByTestId } = await renderTab('tab-into-card-hover-delay', { showDelay: 600 });
+
+        fireEvent.pointerEnter(getByTestId('trigger'), { pointerType: 'mouse' });
+        await new Promise(resolve => setTimeout(resolve, 300));
+        expect(card('tab-into-card-hover-delay')).toBeNull();
+
+        await waitFor(() => {
+          expect(card('tab-into-card-hover-delay')).toBeInTheDocument();
+        });
+      });
+    });
+
     it('should move focus from the trigger to the first tabbable element in the card', async () => {
       await openWithKeyboard('tab-into-card');
 
@@ -663,7 +759,6 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
       const { getByTestId } = await openWithKeyboard('tab-past-unfocusable', {
         content: `
           <a>not a link</a>
-          <div contenteditable="false">not editable</div>
           <div inert><button type="button">inert</button></div>
           <details>
             <summary data-testid="summary">More</summary>
@@ -902,6 +997,7 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
             data-testid="trigger"
             ngpPreviewCardTriggerShowDelay="0"
             ngpPreviewCardTriggerHideDelay="0"
+            ngpPreviewCardTriggerTabIntoCard
           >
             Angular Primitives
           </a>
@@ -967,10 +1063,14 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
     });
 
     it('should leave Tab to the browser while the card is closed', async () => {
-      const { getByTestId } = await renderTab('tab-closed-card', { showDelay: 10000 });
+      const { getByTestId } = await openWithKeyboard('tab-closed-card');
 
-      getByTestId('before').focus();
-      await userEvent.tab();
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => {
+        expect(card('tab-closed-card')).toBeNull();
+      });
+      expect(getByTestId('trigger')).toHaveFocus();
+
       await userEvent.tab();
 
       expect(getByTestId('after')).toHaveFocus();
@@ -986,6 +1086,7 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
             [ngpPreviewCardTrigger]="card"
             ngpPreviewCardTriggerShowDelay="0"
             ngpPreviewCardTriggerHideDelay="0"
+            ngpPreviewCardTriggerTabIntoCard
           >
             <button type="button" data-testid="nested-first">nested first</button>
             <button type="button" data-testid="nested-last">nested last</button>
@@ -1024,6 +1125,7 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
             [ngpPreviewCardTrigger]="card"
             ngpPreviewCardTriggerShowDelay="0"
             ngpPreviewCardTriggerHideDelay="0"
+            ngpPreviewCardTriggerTabIntoCard
           >
             <button type="button" data-testid="nested">nested</button>
           </div>

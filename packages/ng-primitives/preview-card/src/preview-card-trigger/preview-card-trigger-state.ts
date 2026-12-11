@@ -1,6 +1,11 @@
 import { FocusMonitor, FocusOrigin, InteractivityChecker } from '@angular/cdk/a11y';
 import { computed, inject, Injector, signal, Signal, ViewContainerRef } from '@angular/core';
-import { createHoverBridge, injectElementRef } from 'ng-primitives/internal';
+import {
+  createFocusFilter,
+  createHoverBridge,
+  getTabbableCandidates,
+  injectElementRef,
+} from 'ng-primitives/internal';
 import {
   createOverlay,
   NgpFlip,
@@ -19,18 +24,6 @@ import {
   StateInjectionOptions,
 } from 'ng-primitives/state';
 import { safeTakeUntilDestroyed } from 'ng-primitives/utils';
-
-/** Elements whose `tabIndex` is 0 but that cannot take focus. */
-const NOT_FOCUSABLE = [
-  ':disabled',
-  '[inert]',
-  '[inert] *',
-  'a:not([href], [tabindex])',
-  'area:not([href], [tabindex])',
-  // The content of a closed `<details>`, besides its summary.
-  'details:not([open]) > :not(summary:first-of-type)',
-  'details:not([open]) > :not(summary:first-of-type) *',
-].join(', ');
 
 export interface NgpPreviewCardTriggerState<T> {
   /**
@@ -74,8 +67,8 @@ export interface NgpPreviewCardTriggerState<T> {
    */
   onCardFocusOut: (next: EventTarget | null) => void;
   /**
-   * Called by the preview card on keydown, so Tab can leave the card for the page around
-   * the trigger.
+   * Called by the preview card on keydown, so that with `tabIntoCard` Tab can leave the card
+   * for the page around the trigger.
    * @internal
    */
   onCardKeydown: (event: KeyboardEvent) => void;
@@ -148,6 +141,13 @@ export interface NgpPreviewCardTriggerProps<T> {
    * @default 300
    */
   readonly cooldown?: Signal<number>;
+  /**
+   * Whether Tab from the trigger moves focus into the open card, and Tab from the card's last
+   * focusable element continues to the element after the trigger. Keyboard focus on the trigger
+   * then opens the card without the show delay, so Tab always finds it open.
+   * @default false
+   */
+  readonly tabIntoCard?: Signal<boolean>;
   /** Callback fired when the open state changes. */
   readonly onOpenChange?: (value: boolean) => void;
 }
@@ -173,6 +173,7 @@ export const [
     context = signal<T | undefined>(undefined),
     scrollBehavior = signal<'reposition' | 'close'>('reposition'),
     cooldown = signal<number>(300),
+    tabIntoCard = signal<boolean>(false),
     onOpenChange,
   }: NgpPreviewCardTriggerProps<T>): NgpPreviewCardTriggerState<T> => {
     const elementRef = injectElementRef<HTMLElement>();
@@ -249,7 +250,8 @@ export const [
       .pipe(safeTakeUntilDestroyed())
       .subscribe(origin => {
         if (origin === 'keyboard' && !returningFocus) {
-          show();
+          // Opening at once means Tab goes into the card however soon the user presses it.
+          show({ immediate: tabIntoCard() });
         }
       });
 
@@ -346,11 +348,12 @@ export const [
 
     /**
      * The card is portalled away from the trigger, so the browser's tab order skips it.
-     * Tab from the trigger steps into the open card instead.
+     * With `tabIntoCard`, Tab from the trigger steps into the open card instead.
      */
     function onKeydown(event: KeyboardEvent): void {
       // A control nested in the trigger keeps its own place in the tab order.
       if (
+        !tabIntoCard() ||
         !shouldHandleTab(event) ||
         event.shiftKey ||
         !open() ||
@@ -375,7 +378,7 @@ export const [
      * @internal
      */
     function onCardKeydown(event: KeyboardEvent): void {
-      if (!shouldHandleTab(event) || !(event.target instanceof Node)) {
+      if (!tabIntoCard() || !shouldHandleTab(event) || !(event.target instanceof Node)) {
         return;
       }
 
@@ -421,38 +424,15 @@ export const [
     }
 
     /**
-     * `isTabbable` follows the browser's `tabIndex`, which is also 0 on elements that cannot
-     * take focus. CDK's `isFocusable` is not used: it rejects a native `<summary>` and media
-     * controls, and accepts a control in a disabled fieldset.
-     */
-    function isTabbable(element: HTMLElement): boolean {
-      return (
-        interactivityChecker.isTabbable(element) &&
-        // CDK accepts any `[contenteditable]` without a `tabindex`, `"false"` included.
-        (element.tabIndex >= 0 || element.isContentEditable) &&
-        !element.matches(NOT_FOCUSABLE) &&
-        interactivityChecker.isVisible(element)
-      );
-    }
-
-    /**
-     * The card's tabbable elements, in DOM order. Positive `tabindex` values and shadow roots
-     * are not taken into account.
+     * The card's tabbable elements, in DOM order, by the rules the focus trap uses. Positive
+     * `tabindex` values and shadow roots are not taken into account.
      */
     function getCardTabbables(): HTMLElement[] {
-      return getCardElements().flatMap(card => {
-        const tabbables: HTMLElement[] = [];
-        const walker = card.ownerDocument.createTreeWalker(card, NodeFilter.SHOW_ELEMENT, {
-          acceptNode: node =>
-            isTabbable(node as HTMLElement) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
-        });
+      const canTakeFocus = createFocusFilter(interactivityChecker, elementRef.nativeElement);
 
-        while (walker.nextNode()) {
-          tabbables.push(walker.currentNode as HTMLElement);
-        }
-
-        return tabbables;
-      });
+      return getCardElements().flatMap(card =>
+        getTabbableCandidates(card, interactivityChecker).filter(canTakeFocus),
+      );
     }
 
     /**
@@ -463,33 +443,22 @@ export const [
      */
     function getTabbableAfterTrigger(): HTMLElement | null {
       const trigger = elementRef.nativeElement;
-      const cards = getCardElements();
       const focusTrap = trigger.closest<HTMLElement>('[data-focus-trap]');
-      const walker = trigger.ownerDocument.createTreeWalker(
+      const canTakeFocus = createFocusFilter(interactivityChecker, trigger);
+      const candidates = getTabbableCandidates(
         focusTrap ?? trigger.ownerDocument.body,
-        NodeFilter.SHOW_ELEMENT,
-        {
-          acceptNode: node => {
-            if (cards.includes(node as HTMLElement)) {
-              return NodeFilter.FILTER_REJECT;
-            }
+        interactivityChecker,
+      ).filter(candidate => !isInsideCard(candidate));
 
-            return isTabbable(node as HTMLElement)
-              ? NodeFilter.FILTER_ACCEPT
-              : NodeFilter.FILTER_SKIP;
-          },
-        },
+      const next = candidates.find(
+        candidate => follows(candidate, trigger) && canTakeFocus(candidate),
       );
 
-      walker.currentNode = trigger;
-      const next = walker.nextNode() as HTMLElement | null;
-
       if (next || !focusTrap) {
-        return next;
+        return next ?? null;
       }
 
-      walker.currentNode = focusTrap;
-      return walker.nextNode() as HTMLElement | null;
+      return candidates.find(canTakeFocus) ?? null;
     }
 
     /** Whether `node` comes after `reference` in DOM order. */
@@ -538,7 +507,7 @@ export const [
       }
     }
 
-    function show(): void {
+    function show(options?: { immediate?: boolean }): void {
       if (disabled()) {
         return;
       }
@@ -565,7 +534,7 @@ export const [
       // from both the pointer and the focus path, so two calls can be waiting on the
       // same scheduled open - and it may be cancelled before it ever appears.
       overlay()
-        ?.show()
+        ?.show({ immediate: options?.immediate })
         .then(() => {
           if (open() && !announcedOpen) {
             announcedOpen = true;
@@ -580,13 +549,17 @@ export const [
     }
 
     /**
-     * Close as the pointer leaves, unless keyboard focus is in the card: leaving it then
-     * closes it. Focus from a click in the card does not hold it open.
+     * Close as the pointer leaves, unless `tabIntoCard` put keyboard focus in the card: leaving
+     * it then closes it. Focus from a click in the card does not hold it open.
      */
     function hideFromPointer(): void {
       const activeElement = elementRef.nativeElement.ownerDocument.activeElement;
 
-      if (activeElement?.matches(':focus-visible') && isInsideCard(activeElement)) {
+      if (
+        tabIntoCard() &&
+        activeElement?.matches(':focus-visible') &&
+        isInsideCard(activeElement)
+      ) {
         hoverBridge.clear();
         return;
       }
@@ -618,8 +591,9 @@ export const [
         hideDelay: hideDelay(),
         closeOnEscape: true,
         closeOnOutsideClick: true,
-        // The overlay would return focus to whatever was focused when the card opened,
-        // which is not always the trigger; `returnFocusFromCard` handles it instead.
+        // Only `tabIntoCard` moves focus into the card, and the overlay would return it to
+        // whatever was focused when the card opened, which is not always the trigger;
+        // `returnFocusFromCard` returns it to the trigger instead.
         restoreFocus: false,
         scrollBehaviour: scrollBehavior(),
         viewContainerRef,
@@ -630,7 +604,9 @@ export const [
           announcedOpen = false;
 
           if (!destroyed) {
-            returnFocusFromCard(origin);
+            if (tabIntoCard()) {
+              returnFocusFromCard(origin);
+            }
             onOpenChange?.(false);
           }
         },
