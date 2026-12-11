@@ -99,6 +99,7 @@ class VerticalTestComponent {
       [ngpRangeSliderMin]="0"
       [ngpRangeSliderMax]="100"
       [ngpRangeSliderDisabled]="disabled()"
+      (ngpRangeSliderLowChange)="events.push('lowChange')"
       ngpRangeSlider
       data-testid="range-slider"
     >
@@ -129,13 +130,16 @@ class DragEventsTestComponent {
   lowDragEndCount = 0;
   highDragStartCount = 0;
   highDragEndCount = 0;
+  readonly events: string[] = [];
 
   onLowDragStart(): void {
     this.lowDragStartCount++;
+    this.events.push('lowDragStart');
   }
 
   onLowDragEnd(): void {
     this.lowDragEndCount++;
+    this.events.push('lowDragEnd');
   }
 
   onHighDragStart(): void {
@@ -170,6 +174,11 @@ const verticalRect = {
   y: 0,
   toJSON: () => ({}),
 } as DOMRect;
+
+/** A 10px-wide thumb rect centred on the given horizontal position. */
+function thumbRectAt(x: number): DOMRect {
+  return DOMRect.fromRect({ x: x - 5, y: 0, width: 10, height: 20 });
+}
 
 describe('NgpRangeSlider', () => {
   describe('roles & attributes', () => {
@@ -852,6 +861,194 @@ describe('NgpRangeSlider', () => {
 
       expect(component.high()).toBe(70);
     });
+
+    describe('dragging from the track', () => {
+      function pointer(type: string, clientX: number, pointerId = 1): PointerEvent {
+        return new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX,
+          clientY: 10,
+          pointerId,
+        });
+      }
+
+      async function setup() {
+        const { fixture } = await render(TestComponent);
+        const track = screen.getByTestId('slider-track');
+        vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(horizontalRect);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        return { component: fixture.componentInstance, fixture, track };
+      }
+
+      it('should move the low thumb with the pointer after pressing near it', async () => {
+        const { component, track } = await setup();
+
+        track.dispatchEvent(pointer('pointerdown', 25));
+        expect(component.low()).toBe(25);
+
+        document.dispatchEvent(pointer('pointermove', 40));
+        expect(component.low()).toBe(40);
+        expect(component.high()).toBe(80);
+
+        document.dispatchEvent(pointer('pointerup', 40));
+      });
+
+      it('should move the high thumb with the pointer after pressing near it', async () => {
+        const { component, track } = await setup();
+
+        track.dispatchEvent(pointer('pointerdown', 75));
+        expect(component.high()).toBe(75);
+
+        document.dispatchEvent(pointer('pointermove', 90));
+        expect(component.high()).toBe(90);
+        expect(component.low()).toBe(20);
+
+        document.dispatchEvent(pointer('pointerup', 90));
+      });
+
+      it('should stop following the pointer after pointerup', async () => {
+        const { component, track } = await setup();
+
+        track.dispatchEvent(pointer('pointerdown', 25));
+        document.dispatchEvent(pointer('pointerup', 25));
+        document.dispatchEvent(pointer('pointermove', 50));
+
+        expect(component.low()).toBe(25);
+      });
+
+      it('should stop following the pointer after pointercancel', async () => {
+        const { component, track } = await setup();
+
+        track.dispatchEvent(pointer('pointerdown', 25));
+        document.dispatchEvent(pointer('pointercancel', 25));
+        document.dispatchEvent(pointer('pointermove', 50));
+
+        expect(component.low()).toBe(25);
+      });
+
+      it('should ignore moves from a different pointer', async () => {
+        const { component, track } = await setup();
+
+        track.dispatchEvent(pointer('pointerdown', 25, 1));
+        document.dispatchEvent(pointer('pointermove', 50, 2));
+        expect(component.low()).toBe(25);
+
+        document.dispatchEvent(pointer('pointerup', 25, 1));
+      });
+
+      it('should move the high thumb when pressing above thumbs stacked at the minimum', async () => {
+        const { component, fixture, track } = await setup();
+        component.low.set(0);
+        component.high.set(0);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        track.dispatchEvent(pointer('pointerdown', 30));
+        expect(component.high()).toBe(30);
+        expect(component.low()).toBe(0);
+
+        document.dispatchEvent(pointer('pointermove', 50));
+        expect(component.high()).toBe(50);
+
+        document.dispatchEvent(pointer('pointerup', 50));
+      });
+
+      it('should move the low thumb when pressing exactly on thumbs stacked at the maximum', async () => {
+        const { component, fixture, track } = await setup();
+        component.low.set(100);
+        component.high.set(100);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        track.dispatchEvent(pointer('pointerdown', 100));
+        document.dispatchEvent(pointer('pointermove', 70));
+        expect(component.low()).toBe(70);
+        expect(component.high()).toBe(100);
+
+        document.dispatchEvent(pointer('pointerup', 70));
+      });
+
+      it('should move the low thumb when pressing exactly between separated thumbs', async () => {
+        const { component, track } = await setup();
+
+        track.dispatchEvent(pointer('pointerdown', 50));
+        expect(component.low()).toBe(50);
+        expect(component.high()).toBe(80);
+
+        document.dispatchEvent(pointer('pointerup', 50));
+      });
+
+      it('should ignore presses from a non-primary mouse button', async () => {
+        const { component, track } = await setup();
+
+        track.dispatchEvent(
+          new PointerEvent('pointerdown', {
+            bubbles: true,
+            cancelable: true,
+            clientX: 10,
+            clientY: 10,
+            pointerId: 1,
+            button: 2,
+          }),
+        );
+        document.dispatchEvent(pointer('pointermove', 5));
+
+        expect(component.low()).toBe(20);
+        document.dispatchEvent(pointer('pointerup', 5));
+      });
+
+      it('should move the low thumb when pressing below thumbs stacked at the maximum', async () => {
+        const { component, fixture, track } = await setup();
+        component.low.set(100);
+        component.high.set(100);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        track.dispatchEvent(pointer('pointerdown', 70));
+        expect(component.low()).toBe(70);
+        expect(component.high()).toBe(100);
+
+        document.dispatchEvent(pointer('pointerup', 70));
+      });
+
+      it('should keep dragging the low thumb up after pressing below stacked thumbs', async () => {
+        const { component, fixture, track } = await setup();
+        component.low.set(50);
+        component.high.set(50);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        track.dispatchEvent(pointer('pointerdown', 20));
+        // a real app runs change detection between pointer events
+        fixture.detectChanges();
+        document.dispatchEvent(pointer('pointermove', 30));
+
+        expect(component.low()).toBe(30);
+        expect(component.high()).toBe(50);
+
+        document.dispatchEvent(pointer('pointerup', 30));
+      });
+
+      it('should only drag the pressed thumb when the press lands on a thumb', async () => {
+        const { component, fixture } = await setup();
+        component.low.set(50);
+        component.high.set(50);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const highThumb = screen.getByTestId('high-thumb');
+        vi.spyOn(highThumb, 'getBoundingClientRect').mockReturnValue(thumbRectAt(50));
+        highThumb.dispatchEvent(pointer('pointerdown', 50));
+        document.dispatchEvent(pointer('pointermove', 70));
+
+        expect(component.high()).toBe(70);
+        expect(component.low()).toBe(50);
+
+        document.dispatchEvent(pointer('pointerup', 70));
+      });
+    });
   });
 
   describe('range', () => {
@@ -947,7 +1144,258 @@ describe('NgpRangeSlider', () => {
     });
   });
 
+  describe('grabbing a thumb', () => {
+    function pointer(type: string, clientX: number): PointerEvent {
+      return new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY: 10,
+        pointerId: 1,
+      });
+    }
+
+    async function setup(low: number, high: number) {
+      const { fixture } = await render(TestComponent);
+      const component = fixture.componentInstance;
+      component.low.set(low);
+      component.high.set(high);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const lowThumb = screen.getByTestId('low-thumb');
+      const highThumb = screen.getByTestId('high-thumb');
+      vi.spyOn(screen.getByTestId('slider-track'), 'getBoundingClientRect').mockReturnValue(
+        horizontalRect,
+      );
+      vi.spyOn(lowThumb, 'getBoundingClientRect').mockReturnValue(thumbRectAt(low));
+      vi.spyOn(highThumb, 'getBoundingClientRect').mockReturnValue(thumbRectAt(high));
+      return { component, fixture, lowThumb, highThumb };
+    }
+
+    it('should keep the point where the thumb was grabbed under the pointer', async () => {
+      const { component, lowThumb } = await setup(20, 80);
+
+      // grab 3px right of centre, then move 10px right
+      lowThumb.dispatchEvent(pointer('pointerdown', 23));
+      expect(component.low()).toBe(20);
+
+      document.dispatchEvent(pointer('pointermove', 33));
+      expect(component.low()).toBe(30);
+
+      document.dispatchEvent(pointer('pointerup', 33));
+    });
+
+    it('should drag the low thumb when pressing thumbs stacked at the maximum', async () => {
+      const { component, highThumb } = await setup(100, 100);
+
+      // the high thumb is on top, but it cannot move: it is pinned at max and by low
+      highThumb.dispatchEvent(pointer('pointerdown', 100));
+      document.dispatchEvent(pointer('pointermove', 70));
+
+      expect(component.low()).toBe(70);
+      expect(component.high()).toBe(100);
+
+      document.dispatchEvent(pointer('pointerup', 70));
+    });
+
+    it('should focus the low thumb when pressing thumbs stacked at the maximum', async () => {
+      const { lowThumb, highThumb } = await setup(100, 100);
+
+      highThumb.dispatchEvent(pointer('pointerdown', 100));
+
+      expect(document.activeElement).toBe(lowThumb);
+
+      document.dispatchEvent(pointer('pointerup', 100));
+    });
+
+    it('should keep focus on the pressed thumb when min and max are equal', async () => {
+      const { component, fixture, highThumb } = await setup(50, 50);
+      component.min.set(50);
+      component.max.set(50);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // a zero-width range draws the thumbs at opposite ends, so they are not stacked
+      highThumb.dispatchEvent(pointer('pointerdown', 100));
+
+      expect(document.activeElement).toBe(highThumb);
+
+      document.dispatchEvent(pointer('pointerup', 100));
+    });
+
+    it('should drag the high thumb when pressing thumbs stacked at the minimum', async () => {
+      const { component, lowThumb } = await setup(0, 0);
+
+      lowThumb.dispatchEvent(pointer('pointerdown', 0));
+      document.dispatchEvent(pointer('pointermove', 30));
+
+      expect(component.high()).toBe(30);
+      expect(component.low()).toBe(0);
+
+      document.dispatchEvent(pointer('pointerup', 30));
+    });
+
+    it('should drag the high thumb when stacked mid-track thumbs are dragged up', async () => {
+      const { component, highThumb } = await setup(50, 50);
+
+      highThumb.dispatchEvent(pointer('pointerdown', 50));
+      document.dispatchEvent(pointer('pointermove', 70));
+
+      expect(component.high()).toBe(70);
+      expect(component.low()).toBe(50);
+
+      document.dispatchEvent(pointer('pointerup', 70));
+    });
+
+    it('should drag the low thumb when stacked mid-track thumbs are dragged down', async () => {
+      const { component, lowThumb, highThumb } = await setup(50, 50);
+
+      highThumb.dispatchEvent(pointer('pointerdown', 50));
+      document.dispatchEvent(pointer('pointermove', 40));
+      expect(component.low()).toBe(40);
+      expect(component.high()).toBe(50);
+      expect(document.activeElement).toBe(lowThumb);
+
+      document.dispatchEvent(pointer('pointermove', 30));
+      expect(component.low()).toBe(30);
+      expect(component.high()).toBe(50);
+
+      // reversing keeps the low thumb in charge rather than handing back
+      document.dispatchEvent(pointer('pointermove', 45));
+      expect(component.low()).toBe(45);
+      expect(component.high()).toBe(50);
+      expect(document.activeElement).toBe(lowThumb);
+
+      document.dispatchEvent(pointer('pointerup', 45));
+    });
+
+    it('should keep the low thumb after a hand-off when the next move reverses', async () => {
+      const { component, fixture, lowThumb, highThumb } = await setup(50, 50);
+
+      highThumb.dispatchEvent(pointer('pointerdown', 50));
+      document.dispatchEvent(pointer('pointermove', 40));
+      // a real app runs change detection between pointer events
+      fixture.detectChanges();
+      document.dispatchEvent(pointer('pointermove', 45));
+      fixture.detectChanges();
+
+      expect(component.low()).toBe(45);
+      expect(component.high()).toBe(50);
+      expect(document.activeElement).toBe(lowThumb);
+
+      document.dispatchEvent(pointer('pointerup', 45));
+    });
+  });
+
   describe('thumb drag events', () => {
+    it('should hand the drag events to the low thumb when stacked mid-track thumbs are dragged down', async () => {
+      const { fixture } = await render(DragEventsTestComponent);
+      const component = fixture.componentInstance;
+      component.low.set(50);
+      component.high.set(50);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const highThumb = screen.getByTestId('high-thumb');
+      vi.spyOn(screen.getByTestId('slider-track'), 'getBoundingClientRect').mockReturnValue(
+        horizontalRect,
+      );
+      vi.spyOn(highThumb, 'getBoundingClientRect').mockReturnValue(thumbRectAt(50));
+      const move = (type: string, clientX: number) =>
+        new PointerEvent(type, { bubbles: true, cancelable: true, clientX, pointerId: 1 });
+
+      highThumb.dispatchEvent(move('pointerdown', 50));
+      document.dispatchEvent(move('pointermove', 40));
+      document.dispatchEvent(move('pointerup', 40));
+
+      expect(component.highDragStartCount).toBe(1);
+      expect(component.highDragEndCount).toBe(1);
+      expect(component.lowDragStartCount).toBe(1);
+      expect(component.lowDragEndCount).toBe(1);
+    });
+
+    it('should emit drag events on the thumb that moves when stacked at the maximum', async () => {
+      const { fixture } = await render(DragEventsTestComponent);
+      const component = fixture.componentInstance;
+      component.low.set(100);
+      component.high.set(100);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      fireEvent.pointerDown(screen.getByTestId('high-thumb'));
+      fireEvent.pointerUp(document);
+
+      expect(component.lowDragStartCount).toBe(1);
+      expect(component.lowDragEndCount).toBe(1);
+      expect(component.highDragStartCount).toBe(0);
+      expect(component.highDragEndCount).toBe(0);
+    });
+
+    describe('when dragging from the track', () => {
+      async function setup() {
+        const { fixture } = await render(DragEventsTestComponent);
+        const track = screen.getByTestId('slider-track');
+        vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(horizontalRect);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        return { component: fixture.componentInstance, track };
+      }
+
+      function pointer(type: string, clientX: number): PointerEvent {
+        return new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX,
+          clientY: 10,
+          pointerId: 1,
+        });
+      }
+
+      it('should emit dragStart and dragEnd on the low thumb when pressing near it', async () => {
+        const { component, track } = await setup();
+
+        track.dispatchEvent(pointer('pointerdown', 25));
+        expect(component.lowDragStartCount).toBe(1);
+        expect(component.highDragStartCount).toBe(0);
+
+        document.dispatchEvent(pointer('pointerup', 25));
+        expect(component.lowDragEndCount).toBe(1);
+        expect(component.highDragEndCount).toBe(0);
+      });
+
+      it('should emit dragStart and dragEnd on the high thumb when pressing near it', async () => {
+        const { component, track } = await setup();
+
+        track.dispatchEvent(pointer('pointerdown', 75));
+        expect(component.highDragStartCount).toBe(1);
+        expect(component.lowDragStartCount).toBe(0);
+
+        document.dispatchEvent(pointer('pointercancel', 75));
+        expect(component.highDragEndCount).toBe(1);
+        expect(component.lowDragEndCount).toBe(0);
+      });
+
+      it('should emit dragStart before the value jumps to the press', async () => {
+        const { component, track } = await setup();
+
+        track.dispatchEvent(pointer('pointerdown', 25));
+        document.dispatchEvent(pointer('pointerup', 25));
+
+        expect(component.events).toEqual(['lowDragStart', 'lowChange', 'lowDragEnd']);
+      });
+
+      it('should emit dragStart only once when pressing directly on a thumb', async () => {
+        const { component } = await setup();
+
+        screen.getByTestId('low-thumb').dispatchEvent(pointer('pointerdown', 20));
+        expect(component.lowDragStartCount).toBe(1);
+
+        document.dispatchEvent(pointer('pointerup', 20));
+        expect(component.lowDragEndCount).toBe(1);
+      });
+    });
+
     it('should emit dragStart when pointer down on low thumb', async () => {
       const { fixture } = await render(DragEventsTestComponent);
       const component = fixture.componentInstance;
