@@ -944,7 +944,10 @@ export class NgpCombobox {
     }
 
     if (nextIndex !== -1 && nextIndex !== index) {
-      this.activeDescendantManager.activateByIndex(nextIndex, { scroll: false });
+      // a virtual list may not render the option at its new index, so bring it into view then
+      this.activeDescendantManager.activateByIndex(nextIndex, {
+        scroll: !this.getOptionAtIndex(nextIndex),
+      });
     }
   }
 

@@ -3009,6 +3009,45 @@ describe('NgpSelect active option when options change', () => {
     readonly compareWith = (a?: { id: string }, b?: { id: string }) => a?.id === b?.id;
   }
 
+  @Component({
+    template: `
+      <div
+        [ngpSelectOptions]="options()"
+        [ngpSelectCompareWith]="compareWith"
+        [ngpSelectScrollToOption]="scrollToOption"
+        (ngpSelectValueChange)="selected = $event"
+        ngpSelect
+        data-testid="select"
+      >
+        <div *ngpSelectPortal ngpSelectDropdown>
+          @for (option of rendered(); track option.id; let i = $index) {
+            <div
+              [ngpSelectOptionValue]="option"
+              [ngpSelectOptionIndex]="start() + i"
+              ngpSelectOption
+            >
+              {{ option.id }}
+            </div>
+          }
+        </div>
+      </div>
+    `,
+    imports: [NgpSelect, NgpSelectDropdown, NgpSelectOption, NgpSelectPortal],
+  })
+  class WindowedOptionsComponent {
+    readonly options = signal(fruits(['Apple', 'Banana', 'Cherry', 'Date']));
+    // renders two options at a time, as a virtual list renders only its viewport
+    readonly start = signal(0);
+    readonly rendered = computed(() => this.options().slice(this.start(), this.start() + 2));
+    readonly compareWith = (a?: { id: string }, b?: { id: string }) => a?.id === b?.id;
+    readonly scrollToOption = (index: number) => {
+      if (index < this.start() || index >= this.start() + 2) {
+        this.start.set(Math.max(0, index - 1));
+      }
+    };
+    selected?: { id: string };
+  }
+
   const activeOption = () =>
     document.querySelector('[ngpSelectOption][data-active]')?.textContent?.trim();
 
@@ -3087,5 +3126,26 @@ describe('NgpSelect active option when options change', () => {
 
     await waitFor(() => expect(screen.queryByText('Apple')).toBeNull());
     await waitFor(() => expect(activeOption()).toBe('Cherry'));
+  });
+
+  it('should render the active virtual option when options inserted before it move it out of view', async () => {
+    const { fixture } = await render(WindowedOptionsComponent);
+    const select = screen.getByTestId('select');
+    await userEvent.click(select);
+    await waitFor(() => expect(activeOption()).toBe('Apple'));
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    expect(fixture.componentInstance.start()).toBe(0);
+
+    fixture.componentInstance.options.set(
+      fruits(['Apricot', 'Avocado', 'Acerola', 'Apple', 'Banana', 'Cherry', 'Date']),
+    );
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Banana'));
+    expect(select.getAttribute('aria-activedescendant')).toBe(screen.getByText('Banana').id);
+
+    fireEvent.keyDown(select, { key: 'Enter' });
+    expect(fixture.componentInstance.selected).toEqual({ id: 'Banana' });
   });
 });
