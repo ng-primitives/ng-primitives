@@ -1,14 +1,5 @@
 import { FocusMonitor } from '@angular/cdk/a11y';
-import {
-  afterRenderEffect,
-  computed,
-  inject,
-  Injector,
-  signal,
-  Signal,
-  untracked,
-  ViewContainerRef,
-} from '@angular/core';
+import { computed, inject, Injector, signal, Signal, ViewContainerRef } from '@angular/core';
 import { createHoverBridge, injectElementRef } from 'ng-primitives/internal';
 import {
   createOverlay,
@@ -18,6 +9,7 @@ import {
   NgpOverlayConfig,
   NgpOverlayContent,
   NgpShift,
+  overlayOpenBinding,
 } from 'ng-primitives/portal';
 import {
   controlled,
@@ -221,56 +213,17 @@ export const [
       close: () => hide(),
     });
 
-    // Runs after render, so a bound or default open never runs during server rendering.
-    let rendered = false;
-    afterRenderEffect(() => {
-      const bound = _open?.();
-      // Tracked so that a binding already `true` opens once the content arrives.
-      const hasContent = !!previewCard();
-      const firstRender = !rendered;
-      rendered = true;
-
-      untracked(() => {
-        if (bound === false) {
-          hoverBridge.clear();
-          overlay()?.hide({ immediate: true, fromOwner: true });
-        } else if (bound === true) {
-          if (hasContent) {
-            openOverlay();
-          }
-        } else if (firstRender && defaultOpen()) {
-          // Read once, so a missing content is reported rather than waited for.
-          openOverlay();
-        }
-      });
+    const openBinding = overlayOpenBinding({
+      open: _open,
+      defaultOpen,
+      hasContent: computed(() => !!previewCard()),
+      onOpenChange,
+      openOverlay,
+      closeOverlay: () => {
+        hoverBridge.clear();
+        overlay()?.hide({ immediate: true, fromOwner: true });
+      },
     });
-
-    /**
-     * Let a change through when nothing is bound or it matches the binding. Anything else is
-     * reported through `openChange` and left to the binding.
-     */
-    function requestOpenChange(next: boolean): boolean {
-      const bound = _open?.();
-
-      if (bound === undefined || bound === next) {
-        return true;
-      }
-
-      onOpenChange?.(next);
-      return false;
-    }
-
-    /**
-     * Report a change the card made on its own. While bound, only a close can be one: every
-     * open is the binding's own, or a request `requestOpenChange` has already reported.
-     */
-    function announce(value: boolean): void {
-      const bound = _open?.();
-
-      if (bound === undefined || (bound && !value)) {
-        onOpenChange?.(value);
-      }
-    }
 
     // Host bindings.
     //
@@ -413,19 +366,20 @@ export const [
         .then(() => {
           if (open() && !announcedOpen) {
             announcedOpen = true;
-            announce(true);
+            openBinding.announce(true);
           }
         });
     }
 
     /** Open for the binding or `defaultOpen`: no delay, nothing to report, disabled or not. */
-    function openOverlay(): void {
+    function openOverlay(answering: boolean): void {
       if (!ensureOverlay()) {
         return;
       }
 
+      // Only an open that answers a declined request takes the press that asked for it.
       overlay()
-        ?.show({ immediate: true })
+        ?.show({ immediate: true, fromOwner: answering })
         .then(() => (announcedOpen ||= open()));
     }
 
@@ -493,12 +447,13 @@ export const [
         overlayType: 'preview-card',
         passive: true,
         cooldown: cooldown(),
-        requestOpenChange,
+        requestOpenChange: openBinding.requestOpenChange,
+        isOpenControlled: openBinding.isOpenControlled,
         onClose: () => {
           announcedOpen = false;
 
           if (!destroyed) {
-            announce(false);
+            openBinding.announce(false);
           }
         },
       };

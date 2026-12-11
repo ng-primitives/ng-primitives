@@ -1,11 +1,12 @@
-import { Component, Directive, OnInit, signal } from '@angular/core';
+import { Component, Directive, OnInit, signal, viewChild } from '@angular/core';
 import { fireEvent, render, waitFor } from '@testing-library/angular';
+import { injectOverlay } from 'ng-primitives/portal';
 import {
   injectPreviewCardTriggerState,
   NgpPreviewCard,
   NgpPreviewCardTrigger,
 } from 'ng-primitives/preview-card';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 // The fixtures sit away from the viewport origin, where the headless browser parks its real
 // cursor - a trigger under it would get a genuine pointerenter at render time.
@@ -140,17 +141,66 @@ class LateContentComponent {
   template: `
     <div style="padding: 200px">
       <a
+        [ngpPreviewCardTrigger]="hasContent() ? card : undefined"
+        (ngpPreviewCardTriggerOpenChange)="changes.push($event)"
         href="https://angularprimitives.com"
-        ngpPreviewCardTrigger
         ngpPreviewCardTriggerDefaultOpen
       >
         Angular Primitives
       </a>
     </div>
+
+    <ng-template #card>
+      <div ngpPreviewCard>Card</div>
+    </ng-template>
   `,
-  imports: [NgpPreviewCardTrigger],
+  imports: [NgpPreviewCardTrigger, NgpPreviewCard],
 })
-class DefaultOpenWithoutContentComponent {}
+class DefaultOpenLateContentComponent {
+  readonly hasContent = signal(false);
+  readonly changes: boolean[] = [];
+}
+
+/** Counts how often the card's overlay emits `closing`. */
+@Directive({ selector: '[countClosing]' })
+class CountClosing {
+  static count = 0;
+
+  constructor() {
+    injectOverlay().closing.subscribe(() => CountClosing.count++);
+  }
+}
+
+/** Exposes the trigger state, to show and hide the card from the test. */
+@Directive({ selector: '[exposeState]', exportAs: 'exposeState' })
+class ExposeState {
+  readonly state = injectPreviewCardTriggerState();
+}
+
+@Component({
+  template: `
+    <div style="padding: 200px">
+      <a
+        #exposed="exposeState"
+        [ngpPreviewCardTrigger]="card"
+        href="https://angularprimitives.com"
+        exposeState
+        ngpPreviewCardTriggerShowDelay="0"
+        ngpPreviewCardTriggerHideDelay="200"
+      >
+        Angular Primitives
+      </a>
+    </div>
+
+    <ng-template #card>
+      <div ngpPreviewCard countClosing>Card</div>
+    </ng-template>
+  `,
+  imports: [NgpPreviewCardTrigger, NgpPreviewCard, ExposeState, CountClosing],
+})
+class UnboundHideDelayComponent {
+  readonly exposed = viewChild.required<ExposeState>('exposed');
+}
 
 /** An exit animation that never settles, holding the card mid-close. */
 function pendingAnimation(): Animation {
@@ -279,20 +329,19 @@ describe('NgpPreviewCardTrigger open binding', () => {
   });
 
   describe('defaultOpen', () => {
-    it('reports missing content rather than waiting for it', async () => {
+    it('opens on the first render that has content when the content arrives later', async () => {
       const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      onTestFinished(() => consoleSpy.mockRestore());
+      const { fixture } = await render(DefaultOpenLateContentComponent);
+      await settle();
+      expect(card()).not.toBeInTheDocument();
 
-      try {
-        await render(DefaultOpenWithoutContentComponent);
-        await settle();
+      fixture.componentInstance.hasContent.set(true);
+      fixture.detectChanges();
 
-        expect(consoleSpy).toHaveBeenCalledWith(
-          '[ngpPreviewCardTrigger]: Preview card must be a TemplateRef or a ComponentType.',
-        );
-        expect(card()).not.toBeInTheDocument();
-      } finally {
-        consoleSpy.mockRestore();
-      }
+      await waitFor(() => expect(card()).toBeInTheDocument());
+      expect(fixture.componentInstance.changes).toEqual([]);
+      expect(consoleSpy).not.toHaveBeenCalled();
     });
 
     it('can be set through the state before the first render', async () => {
@@ -306,6 +355,21 @@ describe('NgpPreviewCardTrigger open binding', () => {
 
       await waitFor(() => expect(card()).toBeInTheDocument());
       expect(fixture.componentInstance.changes).toEqual([]);
+    });
+  });
+
+  describe('unbound', () => {
+    it('emits closing as soon as a hide starts, before the hide delay', async () => {
+      const { fixture } = await render(UnboundHideDelayComponent);
+      const state = fixture.componentInstance.exposed().state();
+      state.show();
+      await waitFor(() => expect(card()).toBeInTheDocument());
+      CountClosing.count = 0;
+
+      state.hide();
+
+      expect(CountClosing.count).toBe(1);
+      expect(card()).toBeInTheDocument();
     });
   });
 });
