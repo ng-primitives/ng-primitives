@@ -54,7 +54,7 @@ export class NgpPopoverTrigger<T = null> {
   });
 
   /**
-   * Whether the popover opens on first render when `ngpPopoverTriggerOpen` is unset.
+   * Whether the popover opens on the first render that has content when `ngpPopoverTriggerOpen` is unset.
    * @default false
    */
   readonly defaultOpen = input<boolean, BooleanInput>(false, {
