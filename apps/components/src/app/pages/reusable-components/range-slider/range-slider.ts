@@ -76,6 +76,11 @@ import { merge } from 'rxjs';
       transform: translateX(-50%);
     }
 
+    [ngpRangeSliderThumb][data-orientation='horizontal'] {
+      transform: none;
+      margin-inline-start: -10px;
+    }
+
     [ngpRangeSliderThumb][data-focus-visible] {
       outline: 2px solid var(--ngp-focus-ring);
       outline-offset: 0;
