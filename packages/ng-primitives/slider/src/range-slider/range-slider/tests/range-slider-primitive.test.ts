@@ -1009,6 +1009,34 @@ describe('NgpRangeSlider', () => {
         document.dispatchEvent(pointer('pointerup', 90));
       });
 
+      it('should move the low thumb with the pointer after pressing near it in RTL', async () => {
+        const { component, track } = await setup();
+        screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+
+        track.dispatchEvent(pointer('pointerdown', 75));
+        expect(component.low()).toBe(25);
+
+        document.dispatchEvent(pointer('pointermove', 60));
+        expect(component.low()).toBe(40);
+        expect(component.high()).toBe(80);
+
+        document.dispatchEvent(pointer('pointerup', 60));
+      });
+
+      it('should move the high thumb with the pointer after pressing near it in RTL', async () => {
+        const { component, track } = await setup();
+        screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+
+        track.dispatchEvent(pointer('pointerdown', 25));
+        expect(component.high()).toBe(75);
+
+        document.dispatchEvent(pointer('pointermove', 40));
+        expect(component.high()).toBe(60);
+        expect(component.low()).toBe(20);
+
+        document.dispatchEvent(pointer('pointerup', 40));
+      });
+
       it('should stop following the pointer after pointerup', async () => {
         const { component, track } = await setup();
 
@@ -1436,6 +1464,22 @@ describe('NgpRangeSlider', () => {
       expect(component.low()).toBe(30);
 
       document.dispatchEvent(pointer('pointerup', 33));
+    });
+
+    it('should keep the point where the thumb was grabbed under the pointer in RTL', async () => {
+      const { component, lowThumb } = await setup(20, 80);
+      screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+      // in RTL the low thumb (20) is drawn at 80 from the left
+      vi.spyOn(lowThumb, 'getBoundingClientRect').mockReturnValue(thumbRectAt(80));
+
+      // grab 3px right of centre, then move 10px right (towards min in RTL)
+      lowThumb.dispatchEvent(pointer('pointerdown', 83));
+      expect(component.low()).toBe(20);
+
+      document.dispatchEvent(pointer('pointermove', 93));
+      expect(component.low()).toBe(10);
+
+      document.dispatchEvent(pointer('pointerup', 93));
     });
 
     it('should drag the low thumb when pressing thumbs stacked at the maximum', async () => {

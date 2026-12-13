@@ -674,6 +674,18 @@ describe('NgpSlider', () => {
       document.dispatchEvent(pointer('pointerup', 60));
     });
 
+    it('should jump to the press position and follow the pointer while held in RTL', async () => {
+      const { track, valueChange } = await setup('dir="rtl"');
+
+      track.dispatchEvent(pointer('pointerdown', 30));
+      expect(valueChange).toHaveBeenLastCalledWith(70);
+
+      document.dispatchEvent(pointer('pointermove', 60));
+      expect(valueChange).toHaveBeenLastCalledWith(40);
+
+      document.dispatchEvent(pointer('pointerup', 60));
+    });
+
     it('should stop following the pointer after pointerup', async () => {
       const { track, valueChange } = await setup();
 

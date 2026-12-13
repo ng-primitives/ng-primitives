@@ -529,6 +529,49 @@ describe('NgpSliderThumb', () => {
 
       document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
     });
+
+    it('should use the grab offset in RTL', async () => {
+      const valueChange = vi.fn();
+      const { getByTestId, fixture } = await render(
+        createTemplate('dir="rtl" (ngpSliderValueChange)="valueChange($event)"'),
+        {
+          imports: [NgpSlider, NgpSliderTrack, NgpSliderRange, NgpSliderThumb],
+          componentProperties: { value: 50, onDragStart: vi.fn(), onDragEnd: vi.fn(), valueChange },
+        },
+      );
+      const track = getByTestId('track');
+      const thumb = getByTestId('thumb');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ x: 0, y: 0, width: 100, height: 20 }),
+      );
+      // thumb centred on the value (50)
+      vi.spyOn(thumb, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ x: 45, y: 0, width: 10, height: 20 }),
+      );
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // grab 5px right of centre, then move 10px right (towards min in RTL)
+      thumb.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 55,
+          pointerId: 1,
+        }),
+      );
+      document.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 65,
+          pointerId: 1,
+        }),
+      );
+      expect(valueChange).toHaveBeenLastCalledWith(40);
+
+      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+    });
   });
 
   it('should set the value from the left edge of the track when dragging in LTR', async () => {
