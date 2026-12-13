@@ -64,6 +64,7 @@ export const [
     let dragging = false;
     let activePointerId: number | null = null;
     let grabOffset = 0;
+    let isRTL = false;
     let stackedAtPress = false;
     // checked on the first move, once a track press has moved its thumb to the pointer
     let checkStackedOnMove = false;
@@ -143,6 +144,8 @@ export const [
       dragging = true;
       activePointerId = event.pointerId;
       grabOffset = offset;
+      // the direction does not change during a drag, so read it once instead of on every move
+      isRTL = getComputedStyle(element.nativeElement).direction === 'rtl';
       // a drag handed over mid-move already chose its thumb, so only a press picks one
       stackedAtPress = false;
       checkStackedOnMove = event.type === 'pointerdown';
@@ -210,7 +213,6 @@ export const [
       const isHorizontal = rangeSlider().orientation() === 'horizontal';
       let percentage: number;
       if (isHorizontal) {
-        const isRTL = getComputedStyle(element.nativeElement).direction === 'rtl';
         const offsetX = isRTL
           ? rect.right - (event.clientX - grabOffset)
           : event.clientX - grabOffset - rect.left;
