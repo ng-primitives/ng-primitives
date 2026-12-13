@@ -1208,12 +1208,20 @@ describe('NgpRangeSlider', () => {
       const lowThumb = screen.getByTestId('low-thumb');
       const track = screen.getByTestId('slider-track');
       vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(horizontalRect);
+      // low thumb centred on its value (20)
+      vi.spyOn(lowThumb, 'getBoundingClientRect').mockReturnValue(thumbRectAt(20));
 
       fixture.detectChanges();
       await fixture.whenStable();
 
+      // Grab the thumb at its centre
       lowThumb.dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1 }),
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          clientX: 20,
+        }),
       );
 
       // Drag to 30% from the left edge
@@ -1243,12 +1251,20 @@ describe('NgpRangeSlider', () => {
       const lowThumb = screen.getByTestId('low-thumb');
       const track = screen.getByTestId('slider-track');
       vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(horizontalRect);
+      // low thumb (20) is drawn at 80 from the left in RTL
+      vi.spyOn(lowThumb, 'getBoundingClientRect').mockReturnValue(thumbRectAt(80));
 
       fixture.detectChanges();
       await fixture.whenStable();
 
+      // Grab the thumb at its centre
       lowThumb.dispatchEvent(
-        new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1 }),
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          clientX: 80,
+        }),
       );
 
       // Drag to 70% from the left edge, which is 30% from the right edge (min side in RTL)
@@ -1285,6 +1301,10 @@ describe('NgpRangeSlider', () => {
         vi.spyOn(screen.getByTestId('slider-track'), 'getBoundingClientRect').mockReturnValue(
           offsetRect,
         );
+        // high thumb (80) is drawn at x=100 on a track from 20 to 120
+        vi.spyOn(screen.getByTestId('high-thumb'), 'getBoundingClientRect').mockReturnValue(
+          thumbRectAt(100),
+        );
         view.fixture.detectChanges();
         await view.fixture.whenStable();
         return view.fixture.componentInstance;
@@ -1306,11 +1326,14 @@ describe('NgpRangeSlider', () => {
       it('should map a thumb drag using the direction of the thumb', async () => {
         const component = await renderMixedDirections();
 
-        screen
-          .getByTestId('high-thumb')
-          .dispatchEvent(
-            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1 }),
-          );
+        screen.getByTestId('high-thumb').dispatchEvent(
+          new PointerEvent('pointerdown', {
+            bubbles: true,
+            cancelable: true,
+            pointerId: 1,
+            clientX: 100,
+          }),
+        );
         document.dispatchEvent(
           new PointerEvent('pointermove', {
             bubbles: true,

@@ -558,11 +558,16 @@ describe('NgpSliderThumb', () => {
       toJSON: () => ({}),
     });
 
+    // Mock the thumb as centred on the value (50)
+    vi.spyOn(thumb, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 45, y: 0, width: 10, height: 20 }),
+    );
+
     fixture.detectChanges();
     await fixture.whenStable();
 
-    // Drag to 75% from the left edge
-    fireEvent.pointerDown(thumb);
+    // Grab the thumb at its centre and drag to 75% from the left edge
+    fireEvent.pointerDown(thumb, { clientX: 50, clientY: 10 });
     fireEvent.pointerMove(document, { clientX: 75, clientY: 10 });
     fireEvent.pointerUp(document);
 
@@ -596,11 +601,17 @@ describe('NgpSliderThumb', () => {
       toJSON: () => ({}),
     });
 
+    // Mock the thumb as centred on the value (50)
+    vi.spyOn(thumb, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 45, y: 0, width: 10, height: 20 }),
+    );
+
     fixture.detectChanges();
     await fixture.whenStable();
 
-    // Drag to 75% from the left edge, which is 25% from the right edge (min side in RTL)
-    fireEvent.pointerDown(thumb);
+    // Grab the thumb at its centre and drag to 75% from the left edge,
+    // which is 25% from the right edge (min side in RTL)
+    fireEvent.pointerDown(thumb, { clientX: 50, clientY: 10 });
     fireEvent.pointerMove(document, { clientX: 75, clientY: 10 });
     fireEvent.pointerUp(document);
 
@@ -641,6 +652,11 @@ describe('NgpSliderThumb', () => {
         toJSON: () => ({}),
       });
 
+      // Mock the thumb as on the value (50) of the track from 20 to 120
+      vi.spyOn(thumb, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ x: 65, y: 0, width: 10, height: 20 }),
+      );
+
       fixture.detectChanges();
       await fixture.whenStable();
 
@@ -659,7 +675,7 @@ describe('NgpSliderThumb', () => {
     it('should map a thumb drag using the direction of the thumb', async () => {
       const { thumb, valueChange } = await renderMixedDirections();
 
-      fireEvent.pointerDown(thumb);
+      fireEvent.pointerDown(thumb, { clientX: 70, clientY: 10 });
       fireEvent.pointerMove(document, { clientX: 95, clientY: 10 });
       fireEvent.pointerUp(document);
 
