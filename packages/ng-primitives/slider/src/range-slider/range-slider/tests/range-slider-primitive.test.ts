@@ -584,6 +584,49 @@ describe('NgpRangeSlider', () => {
 
       expect(component.low()).toBe(10);
     });
+
+    it('should set the value from the bottom edge of the vertical track when dragging a thumb', async () => {
+      const { fixture } = await render(VerticalTestComponent);
+      const component = fixture.componentInstance;
+
+      const lowThumb = screen.getByTestId('vertical-low-thumb');
+      const track = screen.getByTestId('vertical-slider-track');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(verticalRect);
+      // low thumb (30) is drawn at 70% from the top
+      vi.spyOn(lowThumb, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ x: 0, y: 65, width: 20, height: 10 }),
+      );
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // Grab the thumb at its centre
+      lowThumb.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          clientX: 10,
+          clientY: 70,
+        }),
+      );
+
+      // Drag to 50% from the top, which is the value 50
+      document.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          clientX: 10,
+          clientY: 50,
+        }),
+      );
+      expect(component.low()).toBe(50);
+
+      document.dispatchEvent(
+        new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }),
+      );
+    });
   });
 
   describe('disabled', () => {
