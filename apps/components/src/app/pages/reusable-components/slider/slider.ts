@@ -72,6 +72,7 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
 
     [ngpSliderThumb][data-orientation='horizontal'] {
       transform: none;
+      /* must be half the thumb width to center the thumb on its value */
       margin-inline-start: -10px;
     }
 

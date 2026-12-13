@@ -62,6 +62,7 @@ import { NgpTooltip, NgpTooltipTrigger } from 'ng-primitives/tooltip';
       background-color: white;
       box-shadow: var(--ngp-button-shadow);
       outline: none;
+      /* must be half the thumb width to center the thumb on its value */
       margin-inline-start: -10px;
     }
 

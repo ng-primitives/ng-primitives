@@ -19,6 +19,7 @@ import { NgpSlider, NgpSliderRange, NgpSliderThumb, NgpSliderTrack } from 'ng-pr
           ngpSliderRange
         ></div>
       </div>
+      <!-- -ms must be half the thumb width to center the thumb on its value -->
       <div
         class="absolute -ms-2.5 block h-5 w-5 rounded-full bg-white shadow-xs ring-1 ring-black/5 outline-hidden data-focus-visible:ring-2 data-focus-visible:ring-blue-500 dark:bg-white dark:ring-white/10 dark:data-focus-visible:ring-blue-400"
         ngpSliderThumb
