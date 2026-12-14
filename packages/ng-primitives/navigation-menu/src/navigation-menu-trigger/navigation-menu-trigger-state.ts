@@ -257,6 +257,9 @@ export const [
     onDestroy(() => {
       clearShowTimeout();
       clearHideTimeout();
+      // the trigger closes the overlay itself here: the menu may be destroyed with it and can no
+      // longer emit `valueChange` (Angular NG0953)
+      wasOpen = false;
       overlay()?.destroy();
       contentFocusFirstFn = null;
       contentFocusLastFn = null;
@@ -512,9 +515,28 @@ export const [
         restoreFocus: false, // We handle focus restoration ourselves
         overlayType: 'navigation-menu',
         cooldown: cooldown(),
+        onClose: onOverlayClose,
       };
 
       overlay.set(createOverlay(config));
+    }
+
+    /**
+     * The overlay closes itself on Escape, on an outside press and when its content is cleared.
+     * Such a close closes the item too, and an Escape pressed inside the content returns focus to
+     * the trigger, as the trigger's own keyboard close does.
+     */
+    function onOverlayClose(origin: FocusOrigin): void {
+      // a close the trigger started has already updated its state
+      if (!wasOpen) {
+        return;
+      }
+      wasOpen = false;
+      navigationMenuItemState().hide();
+
+      if (origin === 'keyboard' && isFocusInsideContent) {
+        focusMonitor.focusVia(element, 'keyboard');
+      }
     }
 
     function focusFirstContentItem(retryCount = 0): void {

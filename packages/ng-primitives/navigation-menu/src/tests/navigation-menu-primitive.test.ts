@@ -1,6 +1,6 @@
 import { Component, Directive, OnInit, signal, TemplateRef, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { fireEvent, render, waitFor } from '@testing-library/angular';
+import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import {
   defaultNavigationMenuConfig,
   injectNavigationMenuTriggerState,
@@ -15,6 +15,7 @@ import {
   provideNavigationMenuConfig,
 } from 'ng-primitives/navigation-menu';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 @Component({
   template: `
@@ -114,6 +115,34 @@ class TestNavigationMenuComponent {
     this.valueChanges.push(value);
   }
 }
+
+/** A menu with a control outside it, which keeps focus while the menu opens on hover. */
+@Component({
+  template: `
+    <nav [ngpNavigationMenuShowDelay]="0" ngpNavigationMenu>
+      <ul ngpNavigationMenuList>
+        <li ngpNavigationMenuItem>
+          <button [ngpNavigationMenuTrigger]="content" data-testid="trigger">Products</button>
+          <ng-template #content>
+            <div ngpNavigationMenuContent data-testid="content">
+              <a ngpNavigationMenuContentItem href="#">Product 1</a>
+            </div>
+          </ng-template>
+        </li>
+      </ul>
+    </nav>
+    <button data-testid="outside">Elsewhere</button>
+  `,
+  imports: [
+    NgpNavigationMenu,
+    NgpNavigationMenuList,
+    NgpNavigationMenuItem,
+    NgpNavigationMenuTrigger,
+    NgpNavigationMenuContent,
+    NgpNavigationMenuContentItem,
+  ],
+})
+class OutsideControlNavigationMenuComponent {}
 
 describe('Navigation Menu', () => {
   describe('Basic Rendering & ARIA Attributes', () => {
@@ -791,6 +820,20 @@ describe('Navigation Menu', () => {
 
       expect(fixture.componentInstance.valueChanges).toEqual(['products', 'solutions']);
     });
+
+    it('should not emit valueChange when the menu is destroyed while open', async () => {
+      const warn = vi.spyOn(console, 'warn');
+      const { fixture } = await render(TestNavigationMenuComponent);
+
+      fireEvent.click(screen.getByTestId('trigger-products'));
+      const content = await screen.findByTestId('content-products');
+
+      fixture.destroy();
+
+      await waitFor(() => expect(content).not.toBeInTheDocument());
+      expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('NG0953'));
+      warn.mockRestore();
+    });
   });
 
   describe('Link Behavior', () => {
@@ -1067,6 +1110,42 @@ describe('Navigation Menu', () => {
       }
 
       await waitFor(() => expect(trigger).not.toHaveAttribute('data-open'));
+    });
+
+    // These press real keys: between the listeners of a browser-dispatched key, microtasks run,
+    // so the content the overlay closes is gone before its own Escape handler can see the key.
+    it('should return focus to the trigger when Escape is pressed inside the content', async () => {
+      await render(TestNavigationMenuComponent);
+      const trigger = screen.getByTestId('trigger-products');
+
+      trigger.focus();
+      await userEvent.keyboard('{Enter}');
+      const content = await screen.findByTestId('content-products');
+      await waitFor(() => expect(screen.getByTestId('content-item-1')).toHaveFocus());
+
+      await userEvent.keyboard('{Escape}');
+
+      await waitFor(() => expect(content).not.toBeInTheDocument());
+      expect(trigger).toHaveFocus();
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('should close the trigger, and leave focus alone, when Escape is pressed outside the menu', async () => {
+      await render(OutsideControlNavigationMenuComponent);
+      const trigger = screen.getByTestId('trigger');
+      const outside = screen.getByTestId('outside');
+      outside.focus();
+
+      fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+      const content = await screen.findByTestId('content');
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+      await userEvent.keyboard('{Escape}');
+
+      await waitFor(() => expect(content).not.toBeInTheDocument());
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
+      expect(trigger).not.toHaveAttribute('data-open');
+      expect(outside).toHaveFocus();
     });
   });
 
