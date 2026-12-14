@@ -1,6 +1,6 @@
 import { Component, Directive, OnInit, signal, TemplateRef, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { fireEvent, render, waitFor } from '@testing-library/angular';
+import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import {
   defaultNavigationMenuConfig,
   injectNavigationMenuTriggerState,
@@ -14,7 +14,7 @@ import {
   NgpNavigationMenuTrigger,
   provideNavigationMenuConfig,
 } from 'ng-primitives/navigation-menu';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 @Component({
   template: `
@@ -984,6 +984,68 @@ describe('Navigation Menu', () => {
       });
     });
 
+    it('should remove aria-controls from the trigger when the content closes', async () => {
+      const { fixture } = await render(TestNavigationMenuComponent);
+      const trigger = fixture.debugElement.nativeElement.querySelector(
+        '[data-testid="trigger-products"]',
+      );
+
+      fireEvent.click(trigger);
+      fixture.detectChanges();
+      const content = await screen.findByTestId('content-products');
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-controls', content.id));
+
+      fireEvent.click(trigger);
+      fixture.detectChanges();
+
+      await waitFor(() => expect(content).not.toBeInTheDocument());
+      await waitFor(() => expect(trigger).not.toHaveAttribute('aria-controls'));
+    });
+
+    describe('while the content animates out', () => {
+      // The content's exit animation is held until finishExit(), so it stays in the document
+      // while it leaves. A long end time keeps the exit's fallback timeout from ending it first.
+      let finishExit: () => void;
+      const originalGetAnimations = Element.prototype.getAnimations;
+
+      beforeEach(() => {
+        const finished = new Promise<void>(resolve => (finishExit = resolve));
+        const animation = {
+          finished,
+          cancel: () => finishExit(),
+          effect: { getComputedTiming: () => ({ endTime: 60_000, iterations: 1 }) },
+        } as unknown as Animation;
+        Element.prototype.getAnimations = function (this: Element) {
+          return this.hasAttribute('data-exit') ? [animation] : [];
+        };
+      });
+
+      afterEach(() => {
+        finishExit();
+        Element.prototype.getAnimations = originalGetAnimations;
+      });
+
+      it('should remove aria-controls from the trigger during the exit animation', async () => {
+        const { fixture } = await render(TestNavigationMenuComponent);
+        const trigger = fixture.debugElement.nativeElement.querySelector(
+          '[data-testid="trigger-products"]',
+        );
+
+        fireEvent.click(trigger);
+        fixture.detectChanges();
+        const content = await screen.findByTestId('content-products');
+        await waitFor(() => expect(trigger).toHaveAttribute('aria-controls', content.id));
+
+        fireEvent.click(trigger);
+        fixture.detectChanges();
+        await waitFor(() => expect(content).toHaveAttribute('data-exit'));
+
+        await waitFor(() => expect(trigger).not.toHaveAttribute('aria-controls'));
+        expect(trigger).toHaveAttribute('aria-expanded', 'false');
+        expect(content).toBeInTheDocument();
+      });
+    });
+
     it('should have data-open attribute on content', async () => {
       const { fixture } = await render(TestNavigationMenuComponent);
       const trigger = fixture.debugElement.nativeElement.querySelector(
@@ -1500,7 +1562,7 @@ describe('NgpNavigationMenuTrigger dynamic content', () => {
       <ul ngpNavigationMenuList>
         <li ngpNavigationMenuItem ngpNavigationMenuItemValue="products">
           <button
-            [ngpNavigationMenuTrigger]="useFirst ? first : second"
+            [ngpNavigationMenuTrigger]="cleared ? undefined : useFirst ? first : second"
             data-testid="trigger-products"
           >
             Products
@@ -1552,5 +1614,23 @@ describe('NgpNavigationMenuTrigger dynamic content', () => {
       expect(contents).toHaveLength(1);
       expect(contents[0].textContent?.trim()).toBe('Second item');
     });
+  });
+
+  it('should remove aria-controls from the trigger when the content reference is cleared', async () => {
+    const { fixture, getByTestId } = await render(template, {
+      imports,
+      componentProperties: { useFirst: true, cleared: false },
+    });
+    const trigger = getByTestId('trigger-products');
+
+    fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+    const content = await screen.findByTestId('content');
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-controls', content.id));
+
+    fixture.componentInstance.cleared = true;
+    fixture.detectChanges();
+
+    await waitFor(() => expect(content).not.toBeInTheDocument());
+    await waitFor(() => expect(trigger).not.toHaveAttribute('aria-controls'));
   });
 });
