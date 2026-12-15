@@ -1,4 +1,4 @@
-import { FocusMonitor, FocusOrigin } from '@angular/cdk/a11y';
+import { FocusOrigin } from '@angular/cdk/a11y';
 import { Directionality } from '@angular/cdk/bidi';
 import {
   computed,
@@ -201,7 +201,6 @@ export const [
     const element = injectElementRef();
     const injector = inject(Injector);
     const viewContainerRef = inject(ViewContainerRef);
-    const focusMonitor = inject(FocusMonitor);
     const directionality = inject(Directionality);
     const navigationMenuState = injectNavigationMenuState();
     const navigationMenuItemState = injectNavigationMenuItemState();
@@ -457,20 +456,18 @@ export const [
       navigationMenuItemState().hide();
 
       // Imperatively manage overlay - hide it now
-      syncOverlayState(false);
-
-      // If closing via keyboard, restore focus to trigger
-      if (origin === 'keyboard') {
-        focusMonitor.focusVia(element, 'keyboard');
-      }
+      syncOverlayState(false, origin);
     }
 
-    function syncOverlayState(shouldBeOpen: boolean): Promise<void> {
+    function syncOverlayState(
+      shouldBeOpen: boolean,
+      origin: FocusOrigin = 'program',
+    ): Promise<void> {
       if (shouldBeOpen && !wasOpen) {
         wasOpen = true;
         return showOverlay();
       } else if (!shouldBeOpen && wasOpen) {
-        hideOverlay();
+        hideOverlay(origin);
         wasOpen = false;
       }
       return Promise.resolve();
@@ -489,8 +486,8 @@ export const [
       return overlay()?.show() ?? Promise.resolve();
     }
 
-    function hideOverlay(): void {
-      overlay()?.hide();
+    function hideOverlay(origin: FocusOrigin): void {
+      overlay()?.hide({ origin });
     }
 
     function createOverlayInstance(): void {
@@ -512,31 +509,35 @@ export const [
         shift: shift(),
         closeOnOutsideClick: true,
         closeOnEscape: true,
-        restoreFocus: false, // We handle focus restoration ourselves
         overlayType: 'navigation-menu',
         cooldown: cooldown(),
         onClose: onOverlayClose,
       };
 
-      overlay.set(createOverlay(config));
+      const newOverlay = createOverlay(config);
+      newOverlay.setFinalFocus(focusAfterClose);
+      overlay.set(newOverlay);
+    }
+
+    /**
+     * A keyboard close returns focus from the content to the trigger, also when a hover opened the
+     * menu while something else had focus. Any other close leaves focus where it is.
+     */
+    function focusAfterClose(origin: FocusOrigin): HTMLElement | false {
+      return origin === 'keyboard' && isFocusInsideContent ? element.nativeElement : false;
     }
 
     /**
      * The overlay closes itself on Escape, on an outside press and when its content is cleared.
-     * Such a close closes the item too, and an Escape pressed inside the content returns focus to
-     * the trigger, as the trigger's own keyboard close does.
+     * Such a close closes the item too.
      */
-    function onOverlayClose(origin: FocusOrigin): void {
+    function onOverlayClose(): void {
       // a close the trigger started has already updated its state
       if (!wasOpen) {
         return;
       }
       wasOpen = false;
       navigationMenuItemState().hide();
-
-      if (origin === 'keyboard' && isFocusInsideContent) {
-        focusMonitor.focusVia(element, 'keyboard');
-      }
     }
 
     function focusFirstContentItem(retryCount = 0): void {

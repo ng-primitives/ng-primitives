@@ -116,7 +116,7 @@ class TestNavigationMenuComponent {
   }
 }
 
-/** A menu with a control outside it, which keeps focus while the menu opens on hover. */
+/** A menu with a control outside it, which keeps focus while the menu opens on hover, and text. */
 @Component({
   template: `
     <nav [ngpNavigationMenuShowDelay]="0" ngpNavigationMenu>
@@ -132,6 +132,7 @@ class TestNavigationMenuComponent {
       </ul>
     </nav>
     <button data-testid="outside">Elsewhere</button>
+    <p data-testid="blank" style="margin-top: 200px">Text</p>
   `,
   imports: [
     NgpNavigationMenu,
@@ -1146,6 +1147,39 @@ describe('Navigation Menu', () => {
       await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
       expect(trigger).not.toHaveAttribute('data-open');
       expect(outside).toHaveFocus();
+    });
+
+    it('should return focus to the trigger on Escape when a hover opened the menu', async () => {
+      await render(OutsideControlNavigationMenuComponent);
+      const trigger = screen.getByTestId('trigger');
+      screen.getByTestId('outside').focus();
+
+      fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+      const content = await screen.findByTestId('content');
+      trigger.focus();
+      await userEvent.keyboard('{ArrowDown}');
+      await waitFor(() => expect(screen.getByText('Product 1')).toHaveFocus());
+
+      await userEvent.keyboard('{Escape}');
+
+      await waitFor(() => expect(content).not.toBeInTheDocument());
+      expect(trigger).toHaveFocus();
+    });
+
+    it('should leave focus alone when a press outside the menu closes it', async () => {
+      await render(OutsideControlNavigationMenuComponent);
+      const trigger = screen.getByTestId('trigger');
+
+      trigger.focus();
+      await userEvent.keyboard('{Enter}');
+      const content = await screen.findByTestId('content');
+      await waitFor(() => expect(screen.getByText('Product 1')).toHaveFocus());
+
+      await userEvent.click(screen.getByTestId('blank'));
+
+      await waitFor(() => expect(content).not.toBeInTheDocument());
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      expect(trigger).not.toHaveFocus();
     });
   });
 
