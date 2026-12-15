@@ -1179,7 +1179,7 @@ describe('Navigation Menu', () => {
 
       await waitFor(() => expect(content).not.toBeInTheDocument());
       expect(trigger).toHaveAttribute('aria-expanded', 'false');
-      expect(trigger).not.toHaveFocus();
+      expect(document.body).toHaveFocus();
     });
   });
 
