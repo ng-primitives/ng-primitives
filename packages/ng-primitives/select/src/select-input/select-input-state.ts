@@ -85,15 +85,11 @@ export const [
     listener(elementRef, 'keydown', handleKeydown);
     listener(elementRef, 'blur', onBlur);
 
-    /** The last key pressed in the input itself, as against one held since before it had focus. */
-    let lastPressedKey: string | undefined;
+    /** Whether Space was pressed in the input itself, as against held since before it had focus. */
+    let spacePressedHere = false;
 
     /** The input only exists while the dropdown is open, so no key here needs to open it. */
     function handleKeydown(event: KeyboardEvent): void {
-      if (!event.repeat) {
-        lastPressedKey = event.key;
-      }
-
       switch (event.key) {
         case 'ArrowDown':
           selectState().activateNextOption();
@@ -111,7 +107,9 @@ export const [
           break;
         case ' ':
           // pressed on the trigger to open the dropdown, and still held: it types nothing here
-          if (event.repeat && lastPressedKey !== ' ') {
+          if (!event.repeat) {
+            spacePressedHere = true;
+          } else if (!spacePressedHere) {
             event.preventDefault();
           }
           break;

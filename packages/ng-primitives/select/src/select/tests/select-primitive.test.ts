@@ -2812,13 +2812,29 @@ describe('NgpSelect', () => {
       });
 
       it('should type while a Space key pressed in the input is held', async () => {
+        const { fixture } = await render(TestSelectInputComponent);
+
+        fireEvent.click(screen.getByTestId('select-with-input'));
+
+        const input = await screen.findByTestId('select-input');
+        await waitFor(() => expect(input).toHaveFocus());
+
+        // a real key, since a dispatched event types nothing
+        await browserUserEvent.keyboard('{ >3/}');
+
+        expect(fixture.componentInstance.search()).toBe('   ');
+      });
+
+      it('should keep typing while Space is held and another key is pressed', async () => {
         await render(TestSelectInputComponent);
 
         fireEvent.click(screen.getByTestId('select-with-input'));
 
         const input = await screen.findByTestId('select-input');
 
-        expect(fireEvent.keyDown(input, { key: ' ' })).toBe(true);
+        fireEvent.keyDown(input, { key: ' ' });
+        fireEvent.keyDown(input, { key: 'Shift' });
+
         expect(fireEvent.keyDown(input, { key: ' ', repeat: true })).toBe(true);
       });
 
