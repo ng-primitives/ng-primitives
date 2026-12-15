@@ -901,6 +901,13 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           return;
         }
 
+        // one press acts once. a held key keeps repeating, also after focus has moved here from the
+        // element it was pressed on. the default is still prevented: it would click or scroll.
+        if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          return;
+        }
+
         switch (event.key) {
           case 'ArrowDown':
             if (open()) {

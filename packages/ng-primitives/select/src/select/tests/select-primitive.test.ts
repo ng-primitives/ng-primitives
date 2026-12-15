@@ -15,6 +15,9 @@ import {
 } from '../../index';
 import { injectSelectState } from '../select-state';
 
+/** Lets an open or a close the dropdown has under way finish, for a test reading that none happened. */
+const settle = () => new Promise(resolve => setTimeout(resolve, 50));
+
 @Component({
   template: `
     <div
@@ -613,6 +616,61 @@ describe('NgpSelect', () => {
       await waitFor(() => {
         expect(fixture.componentInstance.value()).toBe('Banana');
         expect(select).toHaveAttribute('aria-expanded', 'false');
+      });
+    });
+
+    it.each(['Enter', ' '])(
+      'should only open the dropdown while the "%s" key that opened it is held',
+      async key => {
+        const { fixture } = await render(TestSelectComponent);
+
+        const select = screen.getByTestId('select');
+        select.focus();
+
+        fireEvent.keyDown(select, { key });
+        await waitFor(() => {
+          expect(screen.getByTestId('option-Apple')).toHaveAttribute('data-active', '');
+        });
+
+        fireEvent.keyDown(select, { key, repeat: true });
+        await settle();
+
+        expect(fixture.componentInstance.value()).toBeUndefined();
+        expect(select).toHaveAttribute('aria-expanded', 'true');
+      },
+    );
+
+    it.each(['Enter', ' '])(
+      'should stay closed while a "%s" key pressed on another element is held',
+      async key => {
+        await render(TestSelectComponent);
+
+        const select = screen.getByTestId('select');
+        select.focus();
+
+        // prevented all the same, or the browser would click a button trigger and scroll the page
+        expect(fireEvent.keyDown(select, { key, repeat: true })).toBe(false);
+        await settle();
+
+        expect(select).toHaveAttribute('aria-expanded', 'false');
+      },
+    );
+
+    it('should keep moving through the options while an arrow key is held', async () => {
+      const user = userEvent.setup();
+      await render(TestSelectComponent);
+
+      const select = screen.getByTestId('select');
+      await user.click(select);
+      await waitFor(() => {
+        expect(screen.getByTestId('option-Apple')).toHaveAttribute('data-active', '');
+      });
+
+      fireEvent.keyDown(select, { key: 'ArrowDown' });
+      fireEvent.keyDown(select, { key: 'ArrowDown', repeat: true });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('option-Cherry')).toHaveAttribute('data-active', '');
       });
     });
 
@@ -2718,6 +2776,50 @@ describe('NgpSelect', () => {
         await waitFor(() => {
           expect(component.value()).toBe('Banana');
         });
+      });
+
+      it('should not select an option while the Enter key that opened the dropdown is held', async () => {
+        const { fixture } = await render(TestSelectInputComponent);
+        const select = screen.getByTestId('select-with-input');
+        select.focus();
+
+        fireEvent.keyDown(select, { key: 'Enter' });
+
+        const input = await screen.findByTestId('select-input');
+        await waitFor(() => {
+          expect(input).toHaveFocus();
+          expect(screen.getByTestId('option-Apple')).toHaveAttribute('data-active', '');
+        });
+
+        fireEvent.keyDown(input, { key: 'Enter', repeat: true });
+        await settle();
+
+        expect(fixture.componentInstance.value()).toBeUndefined();
+        expect(input).toHaveAttribute('aria-expanded', 'true');
+      });
+
+      it('should not type while the Space key that opened the dropdown is held', async () => {
+        const { fixture } = await render(TestSelectInputComponent);
+        screen.getByTestId('select-with-input').focus();
+
+        // a real key, since a dispatched event types nothing
+        await browserUserEvent.keyboard('{ >40/}');
+        const input = await screen.findByTestId('select-input');
+        await waitFor(() => expect(input).toHaveFocus());
+
+        expect(fixture.componentInstance.search()).toBe('');
+        expect(fireEvent.keyDown(input, { key: ' ', repeat: true })).toBe(false);
+      });
+
+      it('should type while a Space key pressed in the input is held', async () => {
+        await render(TestSelectInputComponent);
+
+        fireEvent.click(screen.getByTestId('select-with-input'));
+
+        const input = await screen.findByTestId('select-input');
+
+        expect(fireEvent.keyDown(input, { key: ' ' })).toBe(true);
+        expect(fireEvent.keyDown(input, { key: ' ', repeat: true })).toBe(true);
       });
 
       it('should keep focus in the input when Enter is pressed with no option to select', async () => {

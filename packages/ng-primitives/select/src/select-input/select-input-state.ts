@@ -85,8 +85,15 @@ export const [
     listener(elementRef, 'keydown', handleKeydown);
     listener(elementRef, 'blur', onBlur);
 
+    /** The last key pressed in the input itself, as against one held since before it had focus. */
+    let lastPressedKey: string | undefined;
+
     /** The input only exists while the dropdown is open, so no key here needs to open it. */
     function handleKeydown(event: KeyboardEvent): void {
+      if (!event.repeat) {
+        lastPressedKey = event.key;
+      }
+
       switch (event.key) {
         case 'ArrowDown':
           selectState().activateNextOption();
@@ -102,7 +109,20 @@ export const [
         case 'End':
           // let the caret move within the search term
           break;
+        case ' ':
+          // pressed on the trigger to open the dropdown, and still held: it types nothing here
+          if (event.repeat && lastPressedKey !== ' ') {
+            event.preventDefault();
+          }
+          break;
         case 'Enter': {
+          event.preventDefault();
+
+          // the press that opened the dropdown moved focus here, and repeats while it is held
+          if (event.repeat) {
+            break;
+          }
+
           const activeId = selectState().activeDescendantManager.id();
           const option = activeId
             ? selectState()
@@ -112,7 +132,6 @@ export const [
 
           // a single selection closes the dropdown, which hands focus back to the trigger
           option?.select();
-          event.preventDefault();
           break;
         }
         case 'Tab':
