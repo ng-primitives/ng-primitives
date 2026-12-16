@@ -1384,6 +1384,67 @@ class TestFocusTrapNestedProjectedComponent {
   readonly panel = viewChild.required(TestTrappedPanel);
 }
 
+@Component({
+  selector: 'test-open-trapped-panel',
+  imports: [NgpFocusTrap],
+  template: `
+    <div ngpFocusTrap><ng-content /></div>
+  `,
+})
+class TestOpenTrappedPanel {}
+
+@Component({
+  selector: 'test-focus-trap-nested-projected-open',
+  imports: [TestOpenTrappedPanel, TestTrapStartingOnLast],
+  template: `
+    <test-open-trapped-panel>
+      <div testTrapStartingOnLast>
+        <button>First</button>
+        <button data-testid="last">Last</button>
+      </div>
+    </test-open-trapped-panel>
+  `,
+})
+class TestFocusTrapNestedProjectedOpenComponent {}
+
+@Component({
+  selector: 'test-trapped-child',
+  imports: [NgpFocusTrap],
+  template: `
+    <div ngpFocusTrap>
+      <button data-testid="nested">Nested</button>
+    </div>
+  `,
+})
+class TestTrappedChild {}
+
+@Component({
+  selector: 'test-focus-trap-nested-in-child',
+  imports: [NgpFocusTrap, TestTrappedChild],
+  template: `
+    <div ngpFocusTrap><test-trapped-child /></div>
+  `,
+})
+class TestFocusTrapNestedInChildComponent {}
+
+@Directive({ selector: '[testSecondTrap]' })
+class TestSecondTrap {
+  constructor() {
+    ngpFocusTrap({});
+  }
+}
+
+@Component({
+  selector: 'test-focus-trap-same-element',
+  imports: [NgpFocusTrap, TestSecondTrap],
+  template: `
+    <div ngpFocusTrap testSecondTrap>
+      <button data-testid="first">First</button>
+    </div>
+  `,
+})
+class TestFocusTrapSameElementComponent {}
+
 describe('Initial focus', () => {
   it('should leave focus alone when the trap is disabled from the start', async () => {
     const { getByTestId, fixture } = await render(TestFocusTrapDisabledFromTheStartComponent);
@@ -1457,6 +1518,24 @@ describe('Initial focus', () => {
     fixture.componentInstance.panel().open.set(true);
 
     await waitFor(() => expect(getByTestId('projected')).toHaveFocus());
+  });
+
+  it('should let a nested trap projected into a trap choose its own initial focus', async () => {
+    const { getByTestId } = await render(TestFocusTrapNestedProjectedOpenComponent);
+
+    await waitFor(() => expect(getByTestId('last')).toHaveFocus());
+  });
+
+  it('should focus a control inside a nested trap that chooses before its parent', async () => {
+    const { getByTestId } = await render(TestFocusTrapNestedInChildComponent);
+
+    await waitFor(() => expect(getByTestId('nested')).toHaveFocus());
+  });
+
+  it('should focus the first tabbable element when two traps share an element', async () => {
+    const { getByTestId } = await render(TestFocusTrapSameElementComponent);
+
+    await waitFor(() => expect(getByTestId('first')).toHaveFocus());
   });
 
   it('should focus a natively focusable summary with the autofocus attribute', async () => {
