@@ -17,6 +17,11 @@ class FocusTrap {
    */
   active: boolean = false;
 
+  constructor(
+    readonly element: HTMLElement,
+    readonly disabled: Signal<boolean>,
+  ) {}
+
   /**
    * Activates the focus trap.
    */
@@ -79,6 +84,16 @@ class FocusTrapStack {
       }
     }
   }
+
+  /**
+   * Whether an enabled trap added after the given one contains the element. While the given trap
+   * chooses its initial focus, such a trap has rendered along with it and has yet to choose its own.
+   */
+  isInLaterTrap(element: HTMLElement, focusTrap: FocusTrap): boolean {
+    return this.stack
+      .slice(this.stack.indexOf(focusTrap) + 1)
+      .some(later => !later.disabled() && later.element.contains(element));
+  }
 }
 
 // create a global stack of focus traps
@@ -126,7 +141,7 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
       const overlayRegistry = inject(NgpOverlayRegistry);
 
       // Create a new focus trap
-      const focusTrap = new FocusTrap();
+      const focusTrap = new FocusTrap(element.nativeElement, disabled);
 
       // Store the mutation observer
       let mutationObserver: MutationObserver | null = null;
@@ -172,9 +187,13 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
         afterNextRender(
           {
             read: () => {
-              // the `disabled` input is not set yet when the trap is created, and the content may have
-              // focused an element of its own by now
-              if (disabled?.() || element.nativeElement.contains(getFocusedElementInTrapTree())) {
+              // the `disabled` input is not set yet when the trap is created, and by now the content
+              // may have closed the overlay or focused an element of its own
+              if (
+                !armed ||
+                disabled?.() ||
+                element.nativeElement.contains(getFocusedElementInTrapTree())
+              ) {
                 return;
               }
 
@@ -541,6 +560,11 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
         const previouslyFocusedElement = getFocusedElement();
 
         for (const candidate of getTabbableCandidates(element.nativeElement)) {
+          // focus already inside a nested trap would keep it from choosing its own initial focus
+          if (focusTrapStack.isInLaterTrap(candidate, focusTrap)) {
+            continue;
+          }
+
           focus(candidate);
 
           if (getFocusedElement() !== previouslyFocusedElement) {

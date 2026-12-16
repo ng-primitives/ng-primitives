@@ -4,8 +4,10 @@ import {
   ApplicationRef,
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
+  Directive,
   ElementRef,
   EnvironmentInjector,
+  inject,
   Injector,
   runInInjectionContext,
   signal,
@@ -1315,6 +1317,73 @@ describe('Focus-out with CDK overlays and external traps', () => {
 })
 class TestFocusTrapDisabledFromTheStartComponent {}
 
+@Directive({ selector: '[testTrapStartingOnLast]' })
+class TestTrapStartingOnLast {
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  constructor() {
+    ngpFocusTrap({
+      initialFocus: () =>
+        this.element.nativeElement.querySelector<HTMLElement>('button:last-child'),
+    });
+  }
+}
+
+@Component({
+  selector: 'test-focus-trap-nested-initial-focus',
+  imports: [NgpFocusTrap, TestTrapStartingOnLast],
+  template: `
+    <div ngpFocusTrap>
+      <div testTrapStartingOnLast>
+        <button>First</button>
+        <button data-testid="last">Last</button>
+      </div>
+    </div>
+  `,
+})
+class TestFocusTrapNestedInitialFocusComponent {}
+
+@Component({
+  selector: 'test-focus-trap-nested-disabled',
+  imports: [NgpFocusTrap],
+  template: `
+    <div ngpFocusTrap>
+      <div [ngpFocusTrapDisabled]="true" ngpFocusTrap>
+        <button data-testid="nested">Nested</button>
+      </div>
+    </div>
+  `,
+})
+class TestFocusTrapNestedDisabledComponent {}
+
+@Component({
+  selector: 'test-trapped-panel',
+  imports: [NgpFocusTrap],
+  template: `
+    @if (open()) {
+      <div ngpFocusTrap><ng-content /></div>
+    }
+  `,
+})
+class TestTrappedPanel {
+  readonly open = signal(false);
+}
+
+@Component({
+  selector: 'test-focus-trap-nested-projected',
+  imports: [NgpFocusTrap, TestTrappedPanel],
+  template: `
+    <test-trapped-panel>
+      <div ngpFocusTrap>
+        <button data-testid="projected">Projected</button>
+      </div>
+    </test-trapped-panel>
+  `,
+})
+class TestFocusTrapNestedProjectedComponent {
+  readonly panel = viewChild.required(TestTrappedPanel);
+}
+
 describe('Initial focus', () => {
   it('should leave focus alone when the trap is disabled from the start', async () => {
     const { getByTestId, fixture } = await render(TestFocusTrapDisabledFromTheStartComponent);
@@ -1369,6 +1438,25 @@ describe('Initial focus', () => {
     const { getByTestId } = await render(TestFocusTrapOwnFocusComponent);
 
     await waitFor(() => expect(getByTestId('own')).toHaveFocus());
+  });
+
+  it('should let a nested trap rendered along with its parent choose its own initial focus', async () => {
+    const { getByTestId } = await render(TestFocusTrapNestedInitialFocusComponent);
+
+    await waitFor(() => expect(getByTestId('last')).toHaveFocus());
+  });
+
+  it('should focus a control inside a nested trap that is disabled', async () => {
+    const { getByTestId } = await render(TestFocusTrapNestedDisabledComponent);
+
+    await waitFor(() => expect(getByTestId('nested')).toHaveFocus());
+  });
+
+  it('should focus a control inside a nested trap that was created before its parent', async () => {
+    const { getByTestId, fixture } = await render(TestFocusTrapNestedProjectedComponent);
+    fixture.componentInstance.panel().open.set(true);
+
+    await waitFor(() => expect(getByTestId('projected')).toHaveFocus());
   });
 
   it('should focus a natively focusable summary with the autofocus attribute', async () => {
