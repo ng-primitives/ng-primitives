@@ -1304,7 +1304,25 @@ describe('Focus-out with CDK overlays and external traps', () => {
   });
 });
 
+@Component({
+  selector: 'test-focus-trap-disabled-from-the-start',
+  imports: [NgpFocusTrap],
+  template: `
+    <div [ngpFocusTrapDisabled]="true" ngpFocusTrap data-testid="focus-trap">
+      <button>Inside</button>
+    </div>
+  `,
+})
+class TestFocusTrapDisabledFromTheStartComponent {}
+
 describe('Initial focus', () => {
+  it('should leave focus alone when the trap is disabled from the start', async () => {
+    const { getByTestId, fixture } = await render(TestFocusTrapDisabledFromTheStartComponent);
+    await fixture.whenStable();
+
+    expect(getByTestId('focus-trap')).not.toContainElement(document.activeElement as HTMLElement);
+  });
+
   it('should focus the first tabbable element when nothing has autofocus', async () => {
     const { getByTestId } = await render(TestFocusTrapComponent);
 

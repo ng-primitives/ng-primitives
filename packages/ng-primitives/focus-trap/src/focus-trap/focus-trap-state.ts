@@ -166,32 +166,30 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
 
         const previouslyFocusedElement = getFocusedElement();
 
-        // Only perform initial focusing if the focus trap is not disabled
-        if (!disabled?.()) {
-          // we do this to ensure the content is rendered before we try to find the first focusable element
-          // and focus it. `read` is the last phase: the primitives write their attributes before it, so a
-          // control they disable or take out of the tab order is already skipped here
-          afterNextRender(
-            {
-              read: () => {
-                // the content may have focused an element of its own by now
-                if (element.nativeElement.contains(getFocusedElementInTrapTree())) {
-                  return;
-                }
+        // we do this to ensure the content is rendered before we try to find the first focusable element
+        // and focus it. `read` is the last phase: the primitives write their attributes before it, so a
+        // control they disable or take out of the tab order is already skipped here
+        afterNextRender(
+          {
+            read: () => {
+              // the `disabled` input is not set yet when the trap is created, and the content may have
+              // focused an element of its own by now
+              if (disabled?.() || element.nativeElement.contains(getFocusedElementInTrapTree())) {
+                return;
+              }
 
-                if (!focusAutofocusElement() && !focusInitialElement()) {
-                  focusFirst();
-                }
+              if (!focusAutofocusElement() && !focusInitialElement()) {
+                focusFirst();
+              }
 
-                // if the focus didn't change, focus the container
-                if (getFocusedElement() === previouslyFocusedElement) {
-                  focus(element.nativeElement);
-                }
-              },
+              // if the focus didn't change, focus the container
+              if (getFocusedElement() === previouslyFocusedElement) {
+                focus(element.nativeElement);
+              }
             },
-            { injector },
-          );
-        }
+          },
+          { injector },
+        );
       }
 
       function teardownFocusTrap(): void {
