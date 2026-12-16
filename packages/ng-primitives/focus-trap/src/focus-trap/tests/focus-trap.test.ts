@@ -1,5 +1,6 @@
 import { FocusMonitor, InteractivityChecker } from '@angular/cdk/a11y';
 import {
+  afterNextRender,
   ApplicationRef,
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
@@ -8,11 +9,14 @@ import {
   Injector,
   runInInjectionContext,
   signal,
+  viewChild,
   ViewEncapsulation,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, waitFor } from '@testing-library/angular';
+import { NgpButton } from 'ng-primitives/button';
 import { NgpFocusTrap, ngpFocusTrap } from 'ng-primitives/focus-trap';
+import { NgpRadioGroup, NgpRadioItem } from 'ng-primitives/radio';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 @Component({
@@ -318,6 +322,50 @@ class TestFocusTrapAutofocusComponent {}
   `,
 })
 class TestFocusTrapDisabledAutofocusComponent {}
+
+@Component({
+  selector: 'test-focus-trap-disabled-first-button',
+  imports: [NgpFocusTrap, NgpButton],
+  template: `
+    <div ngpFocusTrap>
+      <button [disabled]="true" ngpButton data-testid="disabled">Disabled</button>
+      <button ngpButton data-testid="enabled">Enabled</button>
+    </div>
+  `,
+})
+class TestFocusTrapDisabledFirstButtonComponent {}
+
+@Component({
+  selector: 'test-focus-trap-radio-group',
+  imports: [NgpFocusTrap, NgpRadioGroup, NgpRadioItem],
+  template: `
+    <div ngpFocusTrap>
+      <div ngpRadioGroup ngpRadioGroupValue="b">
+        <button ngpRadioItem ngpRadioItemValue="a" data-testid="a">A</button>
+        <button ngpRadioItem ngpRadioItemValue="b" data-testid="b">B</button>
+      </div>
+    </div>
+  `,
+})
+class TestFocusTrapRadioGroupComponent {}
+
+@Component({
+  selector: 'test-focus-trap-own-focus',
+  imports: [NgpFocusTrap],
+  template: `
+    <div ngpFocusTrap>
+      <button data-testid="first">First</button>
+      <input #own data-testid="own" />
+    </div>
+  `,
+})
+class TestFocusTrapOwnFocusComponent {
+  private readonly own = viewChild.required<ElementRef<HTMLInputElement>>('own');
+
+  constructor() {
+    afterNextRender(() => this.own().nativeElement.focus());
+  }
+}
 
 @Component({
   selector: 'test-focus-trap-hidden-autofocus',
@@ -1285,6 +1333,24 @@ describe('Initial focus', () => {
     const { getByTestId } = await render(TestFocusTrapInertAutofocusComponent);
 
     await waitFor(() => expect(getByTestId('first')).toHaveFocus());
+  });
+
+  it('should skip a first button that is disabled through its primitive', async () => {
+    const { getByTestId } = await render(TestFocusTrapDisabledFirstButtonComponent);
+
+    await waitFor(() => expect(getByTestId('enabled')).toHaveFocus());
+  });
+
+  it('should focus the checked radio of a group rather than its first one', async () => {
+    const { getByTestId } = await render(TestFocusTrapRadioGroupComponent);
+
+    await waitFor(() => expect(getByTestId('b')).toHaveFocus());
+  });
+
+  it('should leave focus where the content put it after its own render', async () => {
+    const { getByTestId } = await render(TestFocusTrapOwnFocusComponent);
+
+    await waitFor(() => expect(getByTestId('own')).toHaveFocus());
   });
 
   it('should focus a natively focusable summary with the autofocus attribute', async () => {
