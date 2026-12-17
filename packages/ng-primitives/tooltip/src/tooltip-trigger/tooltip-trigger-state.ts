@@ -428,13 +428,19 @@ export const [
         }),
       );
 
+    // Whether `show()` was called since the last change detection. A bound `disabled` only
+    // arrives then, so it would close a tooltip that a handler shows right after disabling.
+    const showRequested = signal(false);
+
     onChange(disabled, (isDisabled, wasDisabled) => {
       // Interactions are ignored while disabled, so nothing else would close the tooltip, or
       // forget the pointer once it leaves.
       if (isDisabled && wasDisabled === false) {
         triggerHovered.set(false);
         contentHovered.set(false);
-        hide(true);
+        if (!showRequested()) {
+          hide(true);
+        }
         return;
       }
 
@@ -449,6 +455,9 @@ export const [
       }
     });
 
+    // Has to come after the change above, which reads it in the same change detection.
+    onChange(showRequested, () => showRequested.set(false));
+
     onDestroy(() => {
       hoverBridge.clear();
       overlay()?.destroy();
@@ -458,6 +467,7 @@ export const [
     });
 
     function show(): void {
+      showRequested.set(true);
       performShow(true);
     }
 
@@ -521,6 +531,10 @@ export const [
     }
 
     function setDisabled(isDisabled: boolean): void {
+      // Unlike a bound `disabled`, this tells a `show()` before it from one after it.
+      if (!disabled()) {
+        showRequested.set(false);
+      }
       disabled.set(isDisabled);
     }
 
