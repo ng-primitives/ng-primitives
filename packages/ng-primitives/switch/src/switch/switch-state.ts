@@ -32,6 +32,10 @@ export interface NgpSwitchState {
    */
   readonly disabled: WritableSignal<boolean>;
   /**
+   * Whether the switch is read-only.
+   */
+  readonly readonly: Signal<boolean>;
+  /**
    * Emits when the checked state changes.
    */
   readonly checkedChange: Observable<boolean>;
@@ -74,6 +78,10 @@ export interface NgpSwitchProps {
    */
   readonly disabled?: Signal<boolean>;
   /**
+   * Whether the switch is read-only.
+   */
+  readonly readonly?: Signal<boolean>;
+  /**
    * Whether the switch is required.
    */
   readonly required?: Signal<boolean>;
@@ -95,6 +103,7 @@ export const [NgpSwitchStateToken, ngpSwitch, injectSwitchState, provideSwitchSt
       checked: _checked = signal<boolean | undefined>(undefined),
       defaultChecked: _defaultChecked,
       disabled: _disabled = signal(false),
+      readonly = signal(false),
       required: _required = signal(false),
       toggleOnEnter = signal(true),
       onCheckedChange,
@@ -124,6 +133,8 @@ export const [NgpSwitchStateToken, ngpSwitch, injectSwitchState, provideSwitchSt
       dataBinding(element, 'data-checked', checked);
       attrBinding(element, 'aria-disabled', disabled);
       dataBinding(element, 'data-disabled', disabled);
+      attrBinding(element, 'aria-readonly', () => (readonly() ? 'true' : null));
+      dataBinding(element, 'data-readonly', readonly);
       attrBinding(element, 'aria-required', () => (_required() ? 'true' : null));
       attrBinding(element, 'disabled', () => (isButton && disabled() ? '' : null));
       attrBinding(element, 'tabindex', tabindex);
@@ -156,6 +167,12 @@ export const [NgpSwitchStateToken, ngpSwitch, injectSwitchState, provideSwitchSt
         }
 
         event?.preventDefault?.();
+
+        // read-only stays focusable, so the event is still prevented above (no page scroll on Space)
+        if (readonly()) {
+          return;
+        }
+
         setChecked(!checked());
       }
 
@@ -167,6 +184,7 @@ export const [NgpSwitchStateToken, ngpSwitch, injectSwitchState, provideSwitchSt
         id,
         checked: deprecatedSetter(checked, 'setChecked', setChecked),
         disabled: deprecatedSetter(disabledInput, 'setDisabled', setDisabled),
+        readonly,
         checkedChange,
         toggle,
         setChecked,
