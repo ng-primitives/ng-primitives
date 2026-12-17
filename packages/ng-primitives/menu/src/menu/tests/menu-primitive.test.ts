@@ -2,7 +2,8 @@ import { Component, TemplateRef, viewChild } from '@angular/core';
 import { fireEvent, render, waitFor } from '@testing-library/angular';
 import { NgpMenu, NgpMenuItem, NgpMenuTrigger, NgpSubmenuTrigger } from 'ng-primitives/menu';
 import { NgpTemplatePortal } from 'ng-primitives/portal';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 @Component({
   template: `
@@ -1139,6 +1140,77 @@ describe('NgpMenuItem closeOnSelect in submenu', () => {
     await waitFor(() => {
       expect(rootTrigger).not.toHaveAttribute('data-open');
       expect(document.querySelector('[data-testid="submenu"]')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('disabled link', () => {
+    @Component({
+      template: `
+        <button [ngpMenuTrigger]="menu" data-testid="trigger">Open Menu</button>
+
+        <ng-template #menu>
+          <div ngpMenu data-testid="menu">
+            <a
+              [ngpMenuItemDisabled]="true"
+              (click)="clicks = clicks + 1"
+              ngpMenuItem
+              href="#ngp-menu-link"
+              data-testid="link"
+            >
+              Link
+            </a>
+          </div>
+        </ng-template>
+      `,
+      imports: [NgpMenuTrigger, NgpMenu, NgpMenuItem],
+    })
+    class DisabledLinkComponent {
+      clicks = 0;
+    }
+
+    async function openMenu() {
+      const view = await render(DisabledLinkComponent);
+      fireEvent.click(view.getByTestId('trigger'));
+      view.fixture.detectChanges();
+      await waitFor(() => expect(document.querySelector('[data-testid="link"]')).toBeTruthy());
+      return { view, link: document.querySelector<HTMLElement>('[data-testid="link"]')! };
+    }
+
+    afterEach(() => (window.location.hash = ''));
+
+    it('does not follow the link on click', async () => {
+      const { link } = await openMenu();
+
+      await userEvent.click(link, { force: true });
+
+      expect(window.location.hash).not.toBe('#ngp-menu-link');
+      expect(document.querySelector('[data-testid="menu"]')).toBeInTheDocument();
+    });
+
+    it('does not run click handlers', async () => {
+      const { view, link } = await openMenu();
+
+      await userEvent.click(link, { force: true });
+
+      expect(view.fixture.componentInstance.clicks).toBe(0);
+    });
+
+    it('does not follow the link on Enter', async () => {
+      const { link } = await openMenu();
+
+      link.focus();
+      await userEvent.keyboard('{Enter}');
+
+      expect(window.location.hash).not.toBe('#ngp-menu-link');
+    });
+
+    it('cancels a middle click', async () => {
+      const { link } = await openMenu();
+      const event = new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 });
+
+      link.dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(true);
     });
   });
 });
