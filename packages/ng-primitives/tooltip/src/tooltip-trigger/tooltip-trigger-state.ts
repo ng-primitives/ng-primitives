@@ -60,7 +60,7 @@ export interface NgpTooltipTriggerState<T> {
    */
   readonly offset: WritableSignal<NgpOffset>;
   /**
-   * Define the delay before the tooltip is displayed.
+   * Define the delay before the tooltip is displayed on hover or by `show()`. Focus skips it.
    * @default 500
    */
   readonly showDelay: WritableSignal<number>;
@@ -165,8 +165,9 @@ export interface NgpTooltipTriggerState<T> {
   readonly hoverBridgePolygon: Signal<HoverBridgePoint[] | null>;
   /**
    * Show the tooltip programmatically (skips cooldown so multiple tooltips can coexist).
+   * Pass `true` to skip the show delay.
    */
-  show: () => void;
+  show: (immediate?: boolean) => void;
   /**
    * Hide the tooltip. Pass `true` to skip the hide delay.
    */
@@ -243,7 +244,7 @@ export interface NgpTooltipTriggerProps<T> {
    */
   readonly offset?: Signal<NgpOffset>;
   /**
-   * Define the delay before the tooltip is displayed.
+   * Define the delay before the tooltip is displayed on hover or by `show()`. Focus skips it.
    * @default 500
    */
   readonly showDelay?: Signal<number>;
@@ -403,7 +404,7 @@ export const [
     let focusShowsTooltip = false;
 
     // Listeners
-    listener(elementRef, 'mouseenter', showFromInteraction);
+    listener(elementRef, 'mouseenter', () => showFromInteraction());
     listener(elementRef, 'mouseleave', hideFromInteraction);
     listener(elementRef, 'blur', () => hideFromInteraction());
 
@@ -423,7 +424,7 @@ export const [
             !focusRestoration.isRestoring(trigger.nativeElement);
 
           if (focusShowsTooltip) {
-            showFromInteraction();
+            showFromInteraction(true);
           }
         }),
       );
@@ -436,7 +437,7 @@ export const [
         !isDisabled &&
         (trigger.nativeElement.matches(':hover') || focusShowsTooltip)
       ) {
-        showFromInteraction();
+        showFromInteraction(focusShowsTooltip);
       }
     });
 
@@ -448,8 +449,8 @@ export const [
       focusMonitor.stopMonitoring(trigger.nativeElement);
     });
 
-    function show(): void {
-      performShow(true);
+    function show(immediate = false): void {
+      performShow(true, immediate);
     }
 
     function hide(immediate = false): void {
@@ -459,22 +460,24 @@ export const [
 
     /**
      * Show the tooltip from an interaction (respects disabled state, uses cooldown).
+     * @param immediate Skip the show delay, which only keeps a passing pointer from opening it.
      * @internal
      */
-    function showFromInteraction(): void {
+    function showFromInteraction(immediate = false): void {
       if (tooltipTriggerState().disabled()) {
         return;
       }
       triggerHovered.set(true);
       hoverBridge.clear();
-      performShow(false);
+      performShow(false, immediate);
     }
 
     /**
      * Shared show logic.
      * @param skipCooldown When true, skip cooldown registration so multiple tooltips can coexist.
+     * @param immediate When true, skip the show delay.
      */
-    function performShow(skipCooldown: boolean): void {
+    function performShow(skipCooldown: boolean, immediate: boolean): void {
       // If already open, cancel any pending close
       if (open()) {
         overlay()?.cancelPendingClose();
@@ -500,7 +503,7 @@ export const [
         createOverlayInstance();
       }
 
-      overlay()?.show({ skipCooldown });
+      overlay()?.show({ skipCooldown, immediate });
     }
 
     function setTooltipId(id: string): void {

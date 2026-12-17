@@ -669,11 +669,13 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    * trigger the place to return focus to even when the browser did not focus it.
    * @param options.pressTarget Where in the trigger the press that opened it landed: focus returns
    * to the element that press would focus, if any.
+   * @param options.immediate Whether to skip the show delay.
    */
   show(options?: {
     skipCooldown?: boolean;
     fromTriggerPress?: boolean;
     pressTarget?: Element;
+    immediate?: boolean;
   }): Promise<void> {
     return new Promise<void>(resolve => {
       // If closing is in progress, cancel it
@@ -698,14 +700,18 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
       // An open is already scheduled: join it rather than starting a second one, so
       // this caller settles when that open completes (or when it is cancelled).
-      if (this.openTimeout) {
+      if (this.openTimeout && !options?.immediate) {
         this.pendingPress = this.pressOf(options) ?? this.pendingPress;
         this.pendingShowResolvers.push(resolve);
         return;
       }
 
+      // An immediate show reschedules it without the delay, keeping whoever already waits.
+      this.openTimeout?.();
+      this.openTimeout = undefined;
+
       // Use the provided delay or fall back to config
-      let delay = this.config.showDelay ?? 0;
+      let delay = options?.immediate ? 0 : (this.config.showDelay ?? 0);
       let isInstantDueToCooldown = false;
 
       // Check cooldown regardless of delay value - we need to detect instant transitions
@@ -730,7 +736,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       // Queue this caller alongside any that join while the open is scheduled, so a
       // cancelled open settles the caller that started it as well as the joiners.
       this.pendingShowResolvers.push(resolve);
-      this.pendingPress = this.pressOf(options);
+      this.pendingPress = this.pressOf(options) ?? this.pendingPress;
 
       this.openTimeout = this.disposables.setTimeout(() => {
         this.openTimeout = undefined;
