@@ -66,24 +66,26 @@ describe('NgpTooltipTrigger options changed after the first open', () => {
     await open();
     await close();
 
-    showDelay.set(5000);
+    showDelay.set(500);
     detectChanges();
     fireEvent.mouseEnter(trigger);
 
-    await wait(250);
+    await wait(200);
     expect(tooltip()).not.toBeInTheDocument();
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
   });
 
   it('uses the new hide delay, also when it changes while the tooltip is open', async () => {
     const { trigger, hideDelay, open, detectChanges } = await renderTooltip();
     await open();
 
-    hideDelay.set(5000);
+    hideDelay.set(500);
     detectChanges();
     fireEvent.mouseLeave(trigger);
 
-    await wait(250);
+    await wait(200);
     expect(tooltip()).toBeInTheDocument();
+    await waitFor(() => expect(tooltip()).not.toBeInTheDocument());
   });
 
   it('uses the new offset the next time it opens', async () => {
