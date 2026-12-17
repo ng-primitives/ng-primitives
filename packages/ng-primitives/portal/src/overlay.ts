@@ -4,6 +4,7 @@ import { DOCUMENT } from '@angular/common';
 import {
   DestroyRef,
   Injector,
+  NgZone,
   Provider,
   Signal,
   TemplateRef,
@@ -305,6 +306,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   private readonly document = inject(DOCUMENT);
   private readonly viewportRuler = inject(ViewportRuler);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly ngZone = inject(NgZone);
   private readonly viewContainerRef: ViewContainerRef;
   private readonly focusMonitor = inject(FocusMonitor);
   private readonly interactivityChecker = inject(InteractivityChecker);
@@ -738,7 +740,9 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
         this.pendingPress = null;
 
         try {
-          this.createOverlay(options?.skipCooldown, press);
+          // Triggers listen outside the Angular zone, and the content's listeners and timers stay
+          // in the zone that creates it.
+          this.ngZone.run(() => this.createOverlay(options?.skipCooldown, press));
         } finally {
           // Settle even if creating the overlay threw, so callers are never left hanging.
           this.settlePendingShows();
@@ -1148,7 +1152,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // replaced, and replaying the entrance would read as a close and reopen rather
     // than a content change.
     portal.detach({ immediate: true });
-    this.attachPortal(content, true, this.openContainer ?? undefined);
+    this.ngZone.run(() => this.attachPortal(content, true, this.openContainer ?? undefined));
 
     // The replaced content's finalFocus went with it; content that sets one does so as it renders.
     if (this.finalFocusReleased) {
@@ -1549,11 +1553,14 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // Get the reference for auto-update - use trigger element for resize/scroll tracking
     // even when using programmatic position (the virtual element is created dynamically in computePosition)
     // Setup auto-update for positioning
-    this.disposePositioning = autoUpdate(
-      this.referenceElement,
-      overlayElement,
-      () => this.computePosition(overlayElement),
-      { animationFrame: this.config.trackPosition ?? false },
+    // Outside the zone, so a scroll or an animation frame does not enter it
+    this.disposePositioning = this.ngZone.runOutsideAngular(() =>
+      autoUpdate(
+        this.referenceElement,
+        overlayElement,
+        () => this.computePosition(overlayElement),
+        { animationFrame: this.config.trackPosition ?? false },
+      ),
     );
   }
 
