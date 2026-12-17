@@ -428,9 +428,18 @@ export const [
         }),
       );
 
-    // Re-enabling fires neither `mouseenter` nor `focus` for a pointer or focus that is
-    // already on the trigger, so check for them instead.
     onChange(disabled, (isDisabled, wasDisabled) => {
+      // Interactions are ignored while disabled, so nothing else would close the tooltip, or
+      // forget the pointer once it leaves.
+      if (isDisabled && wasDisabled === false) {
+        triggerHovered.set(false);
+        contentHovered.set(false);
+        hide(true);
+        return;
+      }
+
+      // Re-enabling fires neither `mouseenter` nor `focus` for a pointer or focus that is
+      // already on the trigger, so check for them instead.
       if (
         wasDisabled &&
         !isDisabled &&
