@@ -692,7 +692,8 @@ export const [
       const context = computed(() => resolved().context);
 
       if (!content()) {
-        if (ngDevMode) {
+        // Null is a tooltip left out on purpose; anything else is likely a mistake.
+        if (ngDevMode && tooltip() !== null) {
           if (tooltipTriggerState().useTextContent()) {
             console.warn(
               '[ngpTooltipTrigger]: useTextContent is enabled but trigger element has no text content',
