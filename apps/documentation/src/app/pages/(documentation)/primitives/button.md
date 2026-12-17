@@ -71,7 +71,7 @@ The following directives are available to import from the `ng-primitives/button`
 
 Apply the primitive to native `&lt;button&gt;` elements to inherit built-in browser accessibility. With `disabled="'soft'"`, `aria-disabled` is used in place of the native `disabled` attribute so the element remains focusable.
 
-On a host that is not a `<button>`, such as a link, a fully disabled button cancels clicks and middle clicks, so a disabled `<a href>` does not navigate. A soft-disabled button still fires events, so guard your handlers.
+On a host that is not a `<button>`, such as a link, a fully disabled button cancels clicks and middle clicks, so a disabled `<a href>` does not navigate. A soft-disabled button still fires events, so guard your handlers. A soft-disabled link still navigates, so prevent its default action if it should not.
 
 ### Pending State
 
