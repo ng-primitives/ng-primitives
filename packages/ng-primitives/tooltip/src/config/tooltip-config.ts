@@ -16,7 +16,8 @@ export interface NgpTooltipConfig {
   placement: NgpPlacement;
 
   /**
-   * Define the delay before the tooltip is shown on hover or by `show()`. Focus skips it.
+   * Define the delay before the tooltip is shown on hover or by `show()`. Keyboard,
+   * screen-reader and programmatic focus skip it.
    * @default 0
    */
   showDelay: number;

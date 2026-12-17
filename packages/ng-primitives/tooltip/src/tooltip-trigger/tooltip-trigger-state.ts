@@ -60,7 +60,8 @@ export interface NgpTooltipTriggerState<T> {
    */
   readonly offset: WritableSignal<NgpOffset>;
   /**
-   * Define the delay before the tooltip is displayed on hover or by `show()`. Focus skips it.
+   * Define the delay before the tooltip is displayed on hover or by `show()`. Keyboard,
+   * screen-reader and programmatic focus skip it.
    * @default 500
    */
   readonly showDelay: WritableSignal<number>;
@@ -244,7 +245,8 @@ export interface NgpTooltipTriggerProps<T> {
    */
   readonly offset?: Signal<NgpOffset>;
   /**
-   * Define the delay before the tooltip is displayed on hover or by `show()`. Focus skips it.
+   * Define the delay before the tooltip is displayed on hover or by `show()`. Keyboard,
+   * screen-reader and programmatic focus skip it.
    * @default 500
    */
   readonly showDelay?: Signal<number>;
