@@ -261,6 +261,44 @@ describe('NgpCheckbox', () => {
       expect(checkbox).toHaveAttribute('aria-checked', 'true');
       expect(checkbox).not.toHaveAttribute('aria-readonly');
     });
+
+    it('should ignore toggle() but still apply setChecked()', async () => {
+      const spy = vi.fn();
+      const { fixture } = await render(
+        `<div ngpCheckbox ngpCheckboxReadonly (ngpCheckboxCheckedChange)="onChange($event)"></div>`,
+        { imports: [NgpCheckbox], componentProperties: { onChange: spy } },
+      );
+      const checkbox = screen.getByRole('checkbox');
+      const directive = fixture.debugElement
+        .query(By.directive(NgpCheckbox))
+        .injector.get(NgpCheckbox);
+
+      directive.toggle();
+      fixture.detectChanges();
+      expect(spy).not.toHaveBeenCalled();
+      expect(checkbox).toHaveAttribute('aria-checked', 'false');
+
+      directive.setChecked(true);
+      fixture.detectChanges();
+      expect(spy).toHaveBeenCalledWith(true);
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+    });
+
+    it('should stay disabled when readonly and disabled are both set', async () => {
+      const spy = vi.fn();
+      const { getByRole } = await render(
+        `<div ngpCheckbox ngpCheckboxReadonly ngpCheckboxDisabled (ngpCheckboxCheckedChange)="onChange($event)"></div>`,
+        { imports: [NgpCheckbox], componentProperties: { onChange: spy } },
+      );
+      const checkbox = getByRole('checkbox');
+      expect(checkbox).toHaveAttribute('aria-disabled', 'true');
+      expect(checkbox).toHaveAttribute('aria-readonly', 'true');
+      expect(checkbox).toHaveAttribute('tabindex', '-1');
+
+      fireEvent.click(checkbox);
+      expect(spy).not.toHaveBeenCalled();
+      expect(checkbox).toHaveAttribute('aria-checked', 'false');
+    });
   });
 
   describe('controlled mode', () => {
