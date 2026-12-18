@@ -210,18 +210,18 @@ A review is not finished until the behaviour has been checked in a browser, agai
 **What to check:**
 
 - **The change's own claims.** Check each behaviour in the PR title, body and new docs on the PR head and `next`, and verify it works as described on the PR head.
-- **Every behavioural finding.** Reproduce it on the PR head, then run the same steps on `next`. A finding that fails on both is pre-existing and out of scope. A finding that does not reproduce is dropped, or rewritten to match what the browser showed.
+- **Every behavioural finding.** Reproduce it on the PR head, then run the same steps on `next`. A finding that fails on both is pre-existing and out of scope, unless the PR claims to fix it: a claimed fix that still fails is a finding. When `next` has no equivalent (the PR adds the control or route under test), record the `next` result as N/A rather than calling the finding pre-existing. A finding the browser shows does not happen is dropped, or rewritten to match what the browser showed.
 - **Defaults around the change.** Behaviour the PR does not mean to change still matches `next`: open and close, Escape, outside click, focus return, keyboard navigation, hover and show delays, exit animations, disabled states.
 - **Console errors** on every page you touch.
 
 **How:**
 
-- Check the code out into its own worktree, not the one you are reviewing in, so nothing leaks into the change. Fetch a remote PR with `git fetch origin pull/<n>/head:refs/review/<n>` and check it out detached.
-- Serve the docs with `nx serve documentation --port <port>`, using a port other than 4200, which other dev servers may hold. Restart the serve after every checkout: Vite caches globs and markdown. Pages are at `/primitives/<name>`.
+- Check the code out into its own worktree, not the one you are reviewing in, so nothing leaks into the change, and run `pnpm install --frozen-lockfile` there. Fetch the PR and a fresh baseline together, `git fetch origin next pull/<n>/head:refs/review/<n>`, then check out `refs/review/<n>` or `origin/next` detached, so the `next` results are never from a stale local branch.
+- Serve the docs with `pnpm exec nx serve documentation --port <port>`, using a port other than 4200, which other dev servers may hold. Restart the serve after every checkout: Vite caches globs and markdown. Pages are at `/primitives/<name>`.
 - Drive the browser with real input: Playwright from node (`chromium.launch({ channel: 'chrome' })` uses the installed Chrome), or the preview tools. For touch, use a context with `hasTouch` and `tap()`. Docs examples bind directives through inputs, so select by role, ARIA or `data-*` attributes, not by `[ngpX]`.
 - Record what proves the result: `document.activeElement`, the relevant `aria-*` / `data-*` attributes, and a screenshot of each checked state.
 - When the docs don't exercise a behaviour, add a minimal, uncommitted example page (for example `apps/documentation/src/app/pages/(documentation)/review-<n>.page.ts`) that uses only ng-primitives directives, and remove it before switching branches. A repro you give the author must be one you ran.
-- Keep scripts, screenshots and results outside the repo. Never commit or push from the review worktree.
+- Keep scripts, screenshots and results outside the repo. Never commit or push from the review worktree. A local screenshot path is evidence for the person running the review only: in anything posted to the PR, describe what the browser showed in words, or attach the screenshot.
 
 Downstream product verification (`ngp-pr-verify`) is separate and does not replace this: it checks that a consumer app keeps working, not that the change behaves as described.
 
@@ -275,7 +275,7 @@ Express as a percentage (e.g. `85%`) reflecting how sure you are the finding is 
 
 If a finding's confidence is below 70% **and** severity is LOW, drop it entirely — it's noise.
 
-A behavioural finding (what a user sees or does) needs a browser result for 90% or more. One you could not reproduce in the browser stays under 70% and is phrased as "verify", with the reason it could not be checked.
+A behavioural finding (what a user sees or does) needs a browser result for 90% or more. When the browser shows the finding does not happen, drop it (see §11). Only a finding that cannot be checked in a browser at all (for example a timing race no real input can trigger) stays, under 70%, phrased as "verify", with the reason it could not be checked.
 
 ### Inline fixes
 
