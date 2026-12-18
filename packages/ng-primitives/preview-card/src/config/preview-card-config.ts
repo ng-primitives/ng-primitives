@@ -62,6 +62,14 @@ export interface NgpPreviewCardConfig {
    * @default 300
    */
   cooldown: number;
+
+  /**
+   * Whether Tab from the trigger moves focus into the open card, and Tab from the card's last
+   * focusable element continues to the element after the trigger. Keyboard focus on the trigger
+   * then opens the card without the show delay, so Tab always finds it open.
+   * @default false
+   */
+  tabIntoCard: boolean;
 }
 
 export const defaultPreviewCardConfig: NgpPreviewCardConfig = {
@@ -74,6 +82,7 @@ export const defaultPreviewCardConfig: NgpPreviewCardConfig = {
   container: 'body',
   scrollBehavior: 'reposition',
   cooldown: 300,
+  tabIntoCard: false,
 };
 
 export const NgpPreviewCardConfigToken = new InjectionToken<NgpPreviewCardConfig>(
