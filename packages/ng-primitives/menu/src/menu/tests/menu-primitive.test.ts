@@ -1176,7 +1176,11 @@ describe('NgpMenuItem closeOnSelect in submenu', () => {
       return { view, link: document.querySelector<HTMLElement>('[data-testid="link"]')! };
     }
 
-    afterEach(() => (window.location.hash = ''));
+    afterEach(async () => {
+      window.location.hash = '';
+      await userEvent.click(document.body);
+      await waitFor(() => expect(document.querySelector('[data-testid="menu"]')).toBeNull());
+    });
 
     it('does not follow the link on click', async () => {
       const { link } = await openMenu();

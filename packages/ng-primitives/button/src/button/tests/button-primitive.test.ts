@@ -2,6 +2,7 @@ import { FocusMonitor } from '@angular/cdk/a11y';
 import { Component, Directive, ElementRef, inject, input, NgZone, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { provideRouter, Router, RouterLink } from '@angular/router';
 import { fireEvent, render } from '@testing-library/angular';
 import { NgpButton } from 'ng-primitives/button';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -92,6 +93,22 @@ describe('NgpButton', () => {
       await userEvent.keyboard('{Enter}');
 
       expect(window.location.hash).not.toBe('#ngp-disabled-link');
+    });
+
+    it('does not navigate a routerLink', async () => {
+      @Component({
+        imports: [NgpButton, RouterLink],
+        template: `
+          <a [disabled]="true" routerLink="/ngp-disabled-link" ngpButton>Open</a>
+        `,
+      })
+      class RouterLinkHost {}
+      const view = await render(RouterLinkHost, { providers: [provideRouter([])] });
+      const navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+
+      await userEvent.click(view.getByRole('link', { hidden: true }), { force: true });
+
+      expect(navigateByUrl).not.toHaveBeenCalled();
     });
 
     it('follows the link again when enabled', async () => {
