@@ -1,5 +1,6 @@
 import { FocusMonitor } from '@angular/cdk/a11y';
 import {
+  afterNextRender,
   signal,
   Signal,
   WritableSignal,
@@ -45,6 +46,7 @@ export interface NgpTooltipTriggerState<T> {
   readonly tooltip: WritableSignal<NgpOverlayContent<T> | string | null>;
   /**
    * Whether the tooltip is disabled. This allows the tooltip to be enabled or disabled dynamically.
+   * Disabling closes an open tooltip.
    * @default false
    */
   readonly disabled: WritableSignal<boolean>;
@@ -228,6 +230,7 @@ export interface NgpTooltipTriggerProps<T> {
   readonly tooltip?: Signal<NgpOverlayContent<T> | string | null>;
   /**
    * Whether the tooltip is disabled. This allows the tooltip to be enabled or disabled dynamically.
+   * Disabling closes an open tooltip.
    * @default false
    */
   readonly disabled?: Signal<boolean>;
@@ -428,9 +431,9 @@ export const [
         }),
       );
 
-    // Whether `show()` was called since the last change detection. A bound `disabled` only
-    // arrives then, so it would close a tooltip that a handler shows right after disabling.
-    const showRequested = signal(false);
+    // Whether `show()` was called since the last render. A bound `disabled` only arrives then,
+    // so it would close a tooltip that a handler shows right after disabling.
+    let showRequested = false;
 
     onChange(disabled, (isDisabled, wasDisabled) => {
       // Interactions are ignored while disabled, so nothing else would close the tooltip, or
@@ -438,7 +441,7 @@ export const [
       if (isDisabled && wasDisabled === false) {
         triggerHovered.set(false);
         contentHovered.set(false);
-        if (!showRequested()) {
+        if (!showRequested) {
           hide(true);
         }
         return;
@@ -455,9 +458,6 @@ export const [
       }
     });
 
-    // Has to come after the change above, which reads it in the same change detection.
-    onChange(showRequested, () => showRequested.set(false));
-
     onDestroy(() => {
       hoverBridge.clear();
       overlay()?.destroy();
@@ -467,7 +467,8 @@ export const [
     });
 
     function show(): void {
-      showRequested.set(true);
+      showRequested = true;
+      afterNextRender(() => (showRequested = false), { injector });
       performShow(true);
     }
 
@@ -533,7 +534,7 @@ export const [
     function setDisabled(isDisabled: boolean): void {
       // Unlike a bound `disabled`, this tells a `show()` before it from one after it.
       if (!disabled()) {
-        showRequested.set(false);
+        showRequested = false;
       }
       disabled.set(isDisabled);
     }

@@ -108,6 +108,9 @@ describe('NgpTooltipTrigger disabled while in use', () => {
     expect(tooltip()).toBeInTheDocument();
   });
 
+  // A bound `disabled` only arrives at the next change detection, so it cannot tell a `show()`
+  // before it in the same handler from one after it. `show()` and then disabling keeps the
+  // tooltip open; `setDisabled()` tells them apart.
   describe('together with show()', () => {
     it('opens when a handler disables the trigger and calls show()', async () => {
       const { trigger, directive, disabled, handler } = await renderTooltip();

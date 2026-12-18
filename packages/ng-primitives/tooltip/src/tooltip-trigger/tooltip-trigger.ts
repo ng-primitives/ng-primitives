@@ -44,6 +44,7 @@ export class NgpTooltipTrigger<T = null> {
 
   /**
    * Whether the tooltip is disabled. This allows the tooltip to be enabled or disabled dynamically.
+   * Disabling closes an open tooltip.
    * @default false
    */
   readonly disabled = input<boolean, BooleanInput>(false, {
