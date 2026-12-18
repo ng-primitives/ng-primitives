@@ -14,6 +14,7 @@ import {
   createHoverBridge,
   HoverBridgePoint,
   injectElementRef,
+  isTextEntryTarget,
   NgpFocusRestoration,
 } from 'ng-primitives/internal';
 import {
@@ -417,7 +418,7 @@ export const [
     listener(elementRef, 'blur', () => hideFromInteraction());
     listener(elementRef, 'pointerdown', hideFromPress);
     listener(elementRef, 'keydown', event => {
-      if ((event.key === 'Enter' || event.key === ' ') && !isTextEntry(event.target)) {
+      if ((event.key === 'Enter' || event.key === ' ') && !isTextEntryTarget(event.target)) {
         hideFromPress();
       }
     });
@@ -822,30 +823,6 @@ export const [
     return state;
   },
 );
-
-/** Input types that a key press activates instead of typing into, as in `ngpPress`. */
-const NON_TEXT_INPUT_TYPES = new Set([
-  'button',
-  'checkbox',
-  'color',
-  'file',
-  'image',
-  'radio',
-  'range',
-  'reset',
-  'submit',
-]);
-
-/** Enter and Space in a text field type or submit; they do not press the trigger. */
-function isTextEntry(target: EventTarget | null): boolean {
-  if (target instanceof HTMLInputElement) {
-    return !NON_TEXT_INPUT_TYPES.has(target.type);
-  }
-  return (
-    target instanceof HTMLTextAreaElement ||
-    (target instanceof HTMLElement && target.isContentEditable)
-  );
-}
 
 export function injectTooltipTriggerState<T>(
   options?: StateInjectionOptions,

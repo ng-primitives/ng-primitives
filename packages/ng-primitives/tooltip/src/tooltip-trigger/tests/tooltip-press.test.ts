@@ -43,6 +43,20 @@ class TooltipPressComponent {
 })
 class TooltipTextFieldComponent {}
 
+@Component({
+  template: `
+    <div [ngpTooltipTrigger]="content" ngpTooltipTriggerHideDelay="0" data-testid="trigger">
+      <textarea aria-label="Note"></textarea>
+    </div>
+
+    <ng-template #content>
+      <div ngpTooltip style="position: fixed">Tooltip content</div>
+    </ng-template>
+  `,
+  imports: [NgpTooltipTrigger, NgpTooltip],
+})
+class TooltipNestedTextFieldComponent {}
+
 const tooltip = () => document.querySelector('[ngpTooltip]');
 
 /** Long enough for a tooltip with no show delay to have opened. */
@@ -210,4 +224,19 @@ describe('NgpTooltipTrigger press', () => {
     await settle();
     expect(tooltip()).toBeInTheDocument();
   });
+
+  it.each(['{Enter}', ' '])(
+    'stays open on the key "%s" typed into a text field inside the trigger',
+    async key => {
+      const { getByRole, getByTestId } = await render(TooltipNestedTextFieldComponent);
+      await userEvent.hover(getByTestId('trigger'));
+      await waitFor(() => expect(tooltip()).toBeInTheDocument());
+      getByRole('textbox').focus();
+
+      await userEvent.keyboard(key);
+
+      await settle();
+      expect(tooltip()).toBeInTheDocument();
+    },
+  );
 });
