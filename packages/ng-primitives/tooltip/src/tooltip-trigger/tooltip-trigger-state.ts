@@ -407,6 +407,10 @@ export const [
     // `mouseenter`, and leaves the trigger matching `:hover`, but is not a hover.
     let touched = false;
 
+    // Whether a press closed the tooltip. The pointer or focus still on the trigger did not ask
+    // for it again, so re-enabling must not reopen it.
+    let dismissedByPress = false;
+
     // Listeners
     listener(elementRef, 'pointerenter', event => (touched = event.pointerType === 'touch'));
     listener(elementRef, 'mouseenter', () => {
@@ -414,9 +418,19 @@ export const [
         showFromInteraction();
       }
     });
-    listener(elementRef, 'mouseleave', hideFromInteraction);
-    listener(elementRef, 'blur', () => hideFromInteraction());
-    listener(elementRef, 'pointerdown', hideFromPress);
+    listener(elementRef, 'mouseleave', event => {
+      dismissedByPress = false;
+      hideFromInteraction(event);
+    });
+    listener(elementRef, 'blur', () => {
+      dismissedByPress = false;
+      hideFromInteraction();
+    });
+    listener(elementRef, 'pointerdown', event => {
+      if (!isTextEntryTarget(event.target)) {
+        hideFromPress();
+      }
+    });
     listener(elementRef, 'keydown', event => {
       if ((event.key === 'Enter' || event.key === ' ') && !isTextEntryTarget(event.target)) {
         hideFromPress();
@@ -450,6 +464,7 @@ export const [
       if (
         wasDisabled &&
         !isDisabled &&
+        !dismissedByPress &&
         ((!touched && trigger.nativeElement.matches(':hover')) || focusShowsTooltip)
       ) {
         showFromInteraction();
@@ -649,6 +664,7 @@ export const [
         return;
       }
 
+      dismissedByPress = true;
       contentHovered.set(false);
       hide(true);
     }

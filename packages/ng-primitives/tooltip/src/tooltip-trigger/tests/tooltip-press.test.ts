@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { fireEvent, render, waitFor } from '@testing-library/angular';
 import { NgpTooltip, NgpTooltipTrigger } from 'ng-primitives/tooltip';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cdp, userEvent } from 'vitest/browser';
 
 @Component({
@@ -79,12 +79,15 @@ async function renderTooltip() {
  */
 function recordOpen(): { opened: () => boolean } {
   let opened = false;
-  new MutationObserver(() => (opened ||= tooltip() !== null)).observe(document.body, {
-    childList: true,
-    subtree: true,
-  });
+  const observer = new MutationObserver(() => (opened ||= tooltip() !== null));
+  observer.observe(document.body, { childList: true, subtree: true });
+  observers.push(observer);
   return { opened: () => opened };
 }
+
+const observers: MutationObserver[] = [];
+
+afterEach(() => observers.splice(0).forEach(observer => observer.disconnect()));
 
 /** A real tap, with the mouse events the browser emulates after it. */
 async function tap(element: HTMLElement): Promise<void> {
@@ -143,6 +146,43 @@ describe('NgpTooltipTrigger press', () => {
     await userEvent.click(trigger);
 
     await new Promise(resolve => setTimeout(resolve, 400));
+    expect(tooltip()).not.toBeInTheDocument();
+  });
+
+  it('stays closed when a press disables the trigger and it is re-enabled under the pointer', async () => {
+    const { component, detectChanges, trigger } = await renderTooltip();
+    component.onClick = () => {
+      component.disabled.set(true);
+      detectChanges();
+    };
+    await userEvent.hover(trigger);
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
+    await userEvent.click(trigger);
+    await waitFor(() => expect(tooltip()).not.toBeInTheDocument());
+
+    component.disabled.set(false);
+    detectChanges();
+
+    await settle();
+    expect(tooltip()).not.toBeInTheDocument();
+  });
+
+  it('stays closed when a key press disables the trigger and it is re-enabled with focus', async () => {
+    const { component, detectChanges, trigger } = await renderTooltip();
+    component.onClick = () => {
+      component.disabled.set(true);
+      detectChanges();
+    };
+    await userEvent.keyboard('{Tab}');
+    expect(trigger).toHaveFocus();
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(tooltip()).not.toBeInTheDocument());
+
+    component.disabled.set(false);
+    detectChanges();
+
+    await settle();
     expect(tooltip()).not.toBeInTheDocument();
   });
 
@@ -221,6 +261,19 @@ describe('NgpTooltipTrigger press', () => {
 
     await userEvent.keyboard(key);
 
+    await settle();
+    expect(tooltip()).toBeInTheDocument();
+  });
+
+  it('stays open when the pointer presses into a text field', async () => {
+    const { getByRole } = await render(TooltipTextFieldComponent);
+    const field = getByRole('textbox');
+    await userEvent.hover(field);
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
+
+    await userEvent.click(field);
+
+    expect(field).toHaveFocus();
     await settle();
     expect(tooltip()).toBeInTheDocument();
   });
