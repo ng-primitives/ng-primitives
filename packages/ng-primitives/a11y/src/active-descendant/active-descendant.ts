@@ -181,10 +181,11 @@ export function activeDescendantManager({
     }
 
     // an activation with no origin of the same item (selecting it, or re-indexing it after the
-    // list changed) keeps how it became active
+    // list changed) keeps how it became active; a reset is never the same item, even when a
+    // reindex left the active item without a known id
     const itemId = getActiveItemId(index);
 
-    if (activationOrigin || itemId !== lastActivation()?.id) {
+    if (activationOrigin || index < 0 || itemId !== lastActivation()?.id) {
       lastActivation.set({ origin: activationOrigin ?? 'program', id: itemId });
     }
 

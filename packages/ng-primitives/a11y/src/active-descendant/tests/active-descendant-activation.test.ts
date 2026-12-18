@@ -134,6 +134,17 @@ describe('activeDescendantManager activation', () => {
       expect(manager.index()).toBe(0);
     });
 
+    it('should record a reset after a reindex as programmatic', () => {
+      const { manager, ids } = createListManager(['a', 'b', 'c']);
+      manager.activateByIndex(1, { origin: 'keyboard' });
+
+      ids.set(['x', 'a', 'b', 'c']);
+      manager.reindex(2);
+      manager.reset();
+
+      expect(manager.origin()).toBe('program');
+    });
+
     it('should scroll to the new index unless scroll is false', () => {
       const { manager, ids, scrollIntoView } = createListManager(['a', 'b']);
       manager.activateByIndex(1, { scroll: false });
