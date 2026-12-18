@@ -209,7 +209,7 @@ A review is not finished until the behaviour has been checked in a browser, agai
 
 **What to check:**
 
-- **The change's own claims.** Each behaviour in the PR title, body and new docs works as described.
+- **The change's own claims.** Check each behaviour in the PR title, body and new docs on the PR head and `next`, and verify it works as described on the PR head.
 - **Every behavioural finding.** Reproduce it on the PR head, then run the same steps on `next`. A finding that fails on both is pre-existing and out of scope. A finding that does not reproduce is dropped, or rewritten to match what the browser showed.
 - **Defaults around the change.** Behaviour the PR does not mean to change still matches `next`: open and close, Escape, outside click, focus return, keyboard navigation, hover and show delays, exit animations, disabled states.
 - **Console errors** on every page you touch.
