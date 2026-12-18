@@ -1,4 +1,5 @@
-import { signal } from '@angular/core';
+import { afterNextRender, EnvironmentInjector, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { NgpTooltip, NgpTooltipTrigger, NgpTooltipTriggerStateToken } from 'ng-primitives/tooltip';
 import { describe, expect, it } from 'vitest';
@@ -185,6 +186,34 @@ describe('NgpTooltipTrigger disabled while in use', () => {
       setDisabled(true);
 
       await waitFor(() => expect(tooltip()).not.toBeInTheDocument());
+    });
+
+    it('closes on a later disable after show() on an open tooltip outside change detection', async () => {
+      const { directive, setDisabled } = await renderTooltip();
+      directive.show();
+      await waitFor(() => expect(tooltip()).toBeInTheDocument());
+
+      directive.show();
+      await wait(100);
+      setDisabled(true);
+
+      await waitFor(() => expect(tooltip()).not.toBeInTheDocument());
+    });
+
+    it('keeps a show() that follows setDisabled() in a render hook that runs before an earlier show() is reset', async () => {
+      const { state } = await renderTooltip();
+      afterNextRender(
+        () => {
+          state.setDisabled(true);
+          state.show();
+        },
+        { injector: TestBed.inject(EnvironmentInjector) },
+      );
+      state.show();
+
+      await waitFor(() => expect(tooltip()).toBeInTheDocument());
+      await wait(250);
+      expect(tooltip()).toBeInTheDocument();
     });
   });
 });

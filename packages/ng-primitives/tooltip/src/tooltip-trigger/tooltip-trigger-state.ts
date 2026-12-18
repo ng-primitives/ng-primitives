@@ -431,9 +431,10 @@ export const [
         }),
       );
 
-    // Whether `show()` was called since the last render. A bound `disabled` only arrives then,
-    // so it would close a tooltip that a handler shows right after disabling.
-    let showRequested = false;
+    // The `show()` call since the last render, if any. A bound `disabled` only arrives then, so
+    // it would close a tooltip that a handler shows right after disabling. Each call has its own
+    // token, so the reset of an earlier call cannot clear a later one.
+    let showRequest: object | null = null;
 
     onChange(disabled, (isDisabled, wasDisabled) => {
       // Interactions are ignored while disabled, so nothing else would close the tooltip, or
@@ -441,7 +442,7 @@ export const [
       if (isDisabled && wasDisabled === false) {
         triggerHovered.set(false);
         contentHovered.set(false);
-        if (!showRequested) {
+        if (!showRequest) {
           hide(true);
         }
         return;
@@ -467,8 +468,16 @@ export const [
     });
 
     function show(): void {
-      showRequested = true;
-      afterNextRender(() => (showRequested = false), { injector });
+      const request = {};
+      showRequest = request;
+      afterNextRender(
+        () => {
+          if (showRequest === request) {
+            showRequest = null;
+          }
+        },
+        { injector },
+      );
       performShow(true);
     }
 
@@ -534,7 +543,7 @@ export const [
     function setDisabled(isDisabled: boolean): void {
       // Unlike a bound `disabled`, this tells a `show()` before it from one after it.
       if (!disabled()) {
-        showRequested = false;
+        showRequest = null;
       }
       disabled.set(isDisabled);
     }
