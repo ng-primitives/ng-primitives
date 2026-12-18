@@ -214,9 +214,11 @@ describe('NgpCheckbox', () => {
         </div>`,
         { imports: [NgpCheckbox, NgpFormField, NgpLabel], componentProperties: { checkedChange } },
       );
+      const checkbox = getByRole('checkbox');
+      expect(getByText('Accept')).toHaveAttribute('for', checkbox.id);
       fireEvent.click(getByText('Accept'));
       expect(checkedChange).not.toHaveBeenCalled();
-      expect(getByRole('checkbox')).toHaveAttribute('aria-checked', 'false');
+      expect(checkbox).toHaveAttribute('aria-checked', 'false');
     });
 
     it('should keep its checked value when clicked in uncontrolled mode', async () => {

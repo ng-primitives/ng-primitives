@@ -63,10 +63,15 @@ The checkbox automatically integrates with the form field primitives.
 
 ### Read-only
 
-Set `ngpCheckboxReadonly` to show a value that the user cannot change. Unlike `ngpCheckboxDisabled`, a read-only checkbox stays focusable and is not announced as unavailable. It ignores clicks, <kbd>Space</kbd> and its label, and keeps its value in a form.
+Set `ngpCheckboxReadonly` to show a value that the user cannot change. Unlike `ngpCheckboxDisabled`, a read-only checkbox stays focusable and is not announced as unavailable. It ignores clicks, <kbd>Space</kbd> and its label. Used with a form control, it keeps its value in the form, which a disabled control does not.
 
 ```html
-<span ngpCheckbox ngpCheckboxReadonly [ngpCheckboxChecked]="true"></span>
+<span
+  ngpCheckbox
+  ngpCheckboxReadonly
+  aria-label="Notifications enabled"
+  [ngpCheckboxChecked]="true"
+></span>
 ```
 
 ## API Reference
