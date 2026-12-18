@@ -211,7 +211,10 @@ describe('NgpTooltipTrigger disabled while in use', () => {
       );
       state.show();
 
-      await waitFor(() => expect(tooltip()).toBeInTheDocument());
+      await waitFor(() => {
+        expect(state.disabled()).toBe(true);
+        expect(tooltip()).toBeInTheDocument();
+      });
       await wait(250);
       expect(tooltip()).toBeInTheDocument();
     });
