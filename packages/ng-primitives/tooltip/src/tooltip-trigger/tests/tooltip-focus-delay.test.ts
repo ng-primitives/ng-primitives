@@ -8,15 +8,15 @@ const tooltip = () => document.querySelector('[ngpTooltip]');
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-/** Renders a trigger whose show delay is longer than `waitFor` waits. */
-async function renderTooltip({ isDisabled = false } = {}) {
+/** Renders a trigger whose show delay is, by default, longer than `waitFor` waits. */
+async function renderTooltip({ isDisabled = false, showDelay = 5000 } = {}) {
   const disabled = signal(isDisabled);
   const { fixture, getByRole } = await render(
     `
       <button
         [ngpTooltipTrigger]="content"
         [ngpTooltipTriggerDisabled]="disabled()"
-        ngpTooltipTriggerShowDelay="5000"
+        [ngpTooltipTriggerShowDelay]="showDelay"
       >
         Trigger
       </button>
@@ -25,7 +25,7 @@ async function renderTooltip({ isDisabled = false } = {}) {
         <div ngpTooltip>Tooltip content</div>
       </ng-template>
     `,
-    { imports: [NgpTooltipTrigger, NgpTooltip], componentProperties: { disabled } },
+    { imports: [NgpTooltipTrigger, NgpTooltip], componentProperties: { disabled, showDelay } },
   );
 
   return {
@@ -75,21 +75,23 @@ describe('NgpTooltipTrigger show delay', () => {
   });
 
   it('waits for the delay on hover', async () => {
-    const { trigger } = await renderTooltip();
+    const { trigger } = await renderTooltip({ showDelay: 300 });
 
     fireEvent.mouseEnter(trigger);
 
-    await wait(250);
+    await wait(150);
     expect(tooltip()).not.toBeInTheDocument();
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
   });
 
   it('waits for the delay in show()', async () => {
-    const { directive } = await renderTooltip();
+    const { directive } = await renderTooltip({ showDelay: 300 });
 
     directive.show();
 
-    await wait(250);
+    await wait(150);
     expect(tooltip()).not.toBeInTheDocument();
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
   });
 
   it('skips the delay in show(true), also while a hover is waiting for it', async () => {
