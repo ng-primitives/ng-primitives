@@ -3,6 +3,7 @@ import { Directionality } from '@angular/cdk/bidi';
 import { computed, ElementRef, inject, Signal, signal } from '@angular/core';
 import { ngpFocusTrap } from 'ng-primitives/focus-trap';
 import {
+  claimEscapeKey,
   createHoverTransitTracker,
   HoverTransitTracker,
   injectElementRef,
@@ -26,8 +27,9 @@ export interface NgpMenuState extends HoverTransitTracker {
   /**
    * Close the menu and any parent menus.
    * @param origin - The focus origin
+   * @param options.immediate - Whether a bound root skips its hide delay
    */
-  closeAllMenus(origin: FocusOrigin): void;
+  closeAllMenus(origin: FocusOrigin, options?: { immediate?: boolean }): void;
   /**
    * Subject that emits when submenus should be closed.
    * @internal
@@ -39,6 +41,11 @@ export interface NgpMenuState extends HoverTransitTracker {
    * @internal
    */
   readonly element: ElementRef<HTMLElement>;
+  /**
+   * Whether the root menu's open state is bound, so its binding decides for the whole chain.
+   * @internal
+   */
+  isOpenControlled(): boolean;
 }
 
 export interface NgpMenuProps {
@@ -98,6 +105,12 @@ export const [NgpMenuStateToken, ngpMenu, injectMenuState, provideMenuState] = c
     listener(element, 'pointerleave', onPointerLeave);
     listener(element, 'keydown', onKeydown);
 
+    // While the root is bound, Escape inside the menu is handled by onKeydown only: the overlay
+    // registry dismissing it as well would report the same Escape to the binding twice.
+    claimEscapeKey(
+      event => isOpenControlled() && event.composedPath().includes(element.nativeElement),
+    );
+
     // Subject to notify children to close submenus
     const closeSubmenus = new Subject<HTMLElement>();
 
@@ -117,7 +130,7 @@ export const [NgpMenuStateToken, ngpMenu, injectMenuState, provideMenuState] = c
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        closeAllMenus('keyboard');
+        closeAllMenus('keyboard', { immediate: true });
         return;
       }
 
@@ -154,15 +167,34 @@ export const [NgpMenuStateToken, ngpMenu, injectMenuState, provideMenuState] = c
       }
     }
 
-    function closeAllMenus(origin: FocusOrigin): void {
-      menuTrigger().hide(origin);
-      parentMenu()?.closeAllMenus(origin);
+    function closeAllMenus(origin: FocusOrigin, options?: { immediate?: boolean }): void {
+      if (!isOpenControlled()) {
+        menuTrigger().hide(origin);
+        parentMenu()?.closeAllMenus(origin);
+        return;
+      }
+
+      // A bound root decides for the chain: its overlay closes the nested menus once the close
+      // commits, so a close the binding declines leaves them open.
+      const parent = parentMenu();
+
+      if (parent) {
+        parent.closeAllMenus(origin, options);
+      } else if (!overlay.isClosing()) {
+        overlay.hide({ origin, immediate: options?.immediate });
+      }
+    }
+
+    function isOpenControlled(): boolean {
+      const parent = parentMenu();
+      return parent ? parent.isOpenControlled() : (menuTrigger()?.isOpenControlled?.() ?? false);
     }
 
     return {
       closeAllMenus,
       closeSubmenus,
       element,
+      isOpenControlled,
       ...transit,
     } satisfies NgpMenuState;
   },
