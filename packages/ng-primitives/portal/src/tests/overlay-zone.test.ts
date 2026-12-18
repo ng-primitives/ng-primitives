@@ -10,7 +10,7 @@ import {
   Type,
   viewChild,
 } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
   NgpDialog,
   NgpDialogManager,
@@ -20,7 +20,7 @@ import {
 } from 'ng-primitives/dialog';
 import { injectPopoverTriggerState, NgpPopover, NgpPopoverTrigger } from 'ng-primitives/popover';
 import { NgpTooltip, NgpTooltipTrigger } from 'ng-primitives/tooltip';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 let insideZone = false;
 let createdInZone: boolean[] = [];
@@ -86,6 +86,25 @@ class Content {}
   `,
 })
 class TemplatePopover {}
+
+@Component({
+  imports: [NgpPopover, NgpPopoverTrigger],
+  template: `
+    <div data-testid="scroller" style="overflow: auto">
+      <button
+        [ngpPopoverTrigger]="popover"
+        ngpPopoverTriggerScrollBehavior="close"
+        data-testid="trigger"
+      >
+        Open
+      </button>
+    </div>
+    <ng-template #popover>
+      <div ngpPopover data-testid="panel">Content</div>
+    </ng-template>
+  `,
+})
+class CloseOnScrollPopover {}
 
 @Component({
   imports: [NgpPopoverTrigger],
@@ -178,12 +197,24 @@ function query(testId: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 }
 
+let fixture: ComponentFixture<unknown> | null = null;
+
 function setup<T>(host: Type<T>): T {
-  const fixture = TestBed.createComponent(host);
-  fixture.autoDetectChanges();
+  const hostFixture = TestBed.createComponent(host);
+  fixture = hostFixture;
+  hostFixture.autoDetectChanges();
   trackZone();
-  return fixture.componentInstance;
+  return hostFixture.componentInstance;
 }
+
+const overlaySelector = '[ngpPopover], [ngpDialogOverlay], [ngpTooltip]';
+
+afterEach(async () => {
+  TestBed.inject(NgpDialogManager).closeAll();
+  fixture?.destroy();
+  fixture = null;
+  await vi.waitFor(() => expect(document.querySelector(overlaySelector)).toBeNull());
+});
 
 describe('overlay content and the Angular zone', () => {
   it.each([
@@ -242,5 +273,38 @@ describe('overlay content and the Angular zone', () => {
 
     await vi.waitFor(() => expect(addedInZone).not.toHaveLength(0));
     expect(addedInZone).not.toContain(true);
+  });
+
+  it('should listen for scroll outside the zone when scrolling closes the overlay', async () => {
+    setup(CloseOnScrollPopover);
+    const scroller = query('scroller')!;
+    const addedInZone: boolean[] = [];
+    const addEventListener = scroller.addEventListener.bind(scroller);
+    vi.spyOn(scroller, 'addEventListener').mockImplementation((...args) => {
+      addedInZone.push(insideZone);
+      addEventListener(...args);
+    });
+    query('trigger')!.click();
+
+    await vi.waitFor(() => expect(addedInZone).not.toHaveLength(0));
+    expect(addedInZone).not.toContain(true);
+
+    scroller.dispatchEvent(new Event('scroll'));
+    await vi.waitFor(() => expect(query('panel')).not.toBeInTheDocument());
+  });
+
+  it("should observe the focus trap's mutations outside the zone", async () => {
+    setup(TemplateDialog);
+    const observedInZone: boolean[] = [];
+    const NativeMutationObserver = window.MutationObserver;
+    vi.spyOn(window, 'MutationObserver').mockImplementation(function (callback) {
+      observedInZone.push(insideZone);
+      return new NativeMutationObserver(callback);
+    });
+    query('trigger')!.click();
+
+    await vi.waitFor(() => expect(query('content')).toBeInTheDocument());
+    await vi.waitFor(() => expect(observedInZone).not.toHaveLength(0));
+    expect(observedInZone).not.toContain(true);
   });
 });

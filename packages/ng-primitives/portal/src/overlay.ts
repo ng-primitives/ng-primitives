@@ -638,8 +638,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // CloseScrollStrategy resolves the reference's overflow ancestors in enable().
     if (this.config.scrollBehaviour === 'close') {
       this.scrollStrategy.disable();
-      this.scrollStrategy = this.createScrollStrategy();
-      this.scrollStrategy.enable();
+      this.enableScrollStrategy();
     }
 
     const outletElement = this.findOutletElement(portal);
@@ -829,8 +828,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     }
 
     // Re-enable scroll strategy
-    this.scrollStrategy = this.createScrollStrategy();
-    this.scrollStrategy.enable();
+    this.enableScrollStrategy();
 
     // destroyOverlay() deregistered before the exit animation started. An immediate detach
     // leaves nothing on screen to route dismissals to. The stack mirrors the DOM: a view that
@@ -1438,8 +1436,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       this.cooldownManager.registerActive(this.config.overlayType, this, this.config.cooldown ?? 0);
     }
 
-    this.scrollStrategy = this.createScrollStrategy();
-    this.scrollStrategy.enable();
+    this.enableScrollStrategy();
   }
 
   /**
@@ -1529,6 +1526,14 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   }
 
   /**
+   * Replace the scroll strategy and enable it outside the zone, so scrolling does not enter it.
+   */
+  private enableScrollStrategy(): void {
+    this.scrollStrategy = this.createScrollStrategy();
+    this.ngZone.runOutsideAngular(() => this.scrollStrategy.enable());
+  }
+
+  /**
    * Create the appropriate scroll strategy based on the configuration.
    */
   private createScrollStrategy(): ScrollStrategy {
@@ -1538,7 +1543,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       case 'close':
         return new CloseScrollStrategy(
           this.referenceElement,
-          () => this.hide({ immediate: true }),
+          () => this.ngZone.run(() => this.hide({ immediate: true })),
           () => this.getElements(),
         );
       default:
