@@ -162,17 +162,11 @@ export const [NgpSwitchStateToken, ngpSwitch, injectSwitchState, provideSwitchSt
       });
 
       function toggle(event?: Event): void {
-        if (disabled()) {
+        if (disabled() || readonly()) {
           return;
         }
 
         event?.preventDefault?.();
-
-        // read-only stays focusable, so the event is still prevented above (no page scroll on Space)
-        if (readonly()) {
-          return;
-        }
-
         setChecked(!checked());
       }
 

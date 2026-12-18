@@ -63,13 +63,9 @@ The switch automatically integrates with the form field primitives.
 
 ### Read-only
 
-Set `ngpSwitchReadonly` to show a value that the user cannot change. Unlike `ngpSwitchDisabled`, a read-only switch stays focusable and is not announced as unavailable. It ignores clicks, <kbd>Space</kbd>, <kbd>Enter</kbd> and its label, and keeps its value in a form.
+Set `ngpSwitchReadonly` to show a value that the user cannot change. Unlike `ngpSwitchDisabled`, a read-only switch stays focusable and is not announced as unavailable. It ignores clicks, <kbd>Space</kbd>, <kbd>Enter</kbd>, its label and `toggle()`, while `setChecked` can still update its value programmatically. Used with a form control, it keeps its value in the form, which a disabled control does not.
 
-```html
-<button ngpSwitch ngpSwitchReadonly [ngpSwitchChecked]="true">
-  <span ngpSwitchThumb></span>
-</button>
-```
+<docs-example name="switch-readonly"></docs-example>
 
 ## API Reference
 
@@ -99,6 +95,7 @@ The following directives are available to import from the `ng-primitives/switch`
 <api-reference-attributes>
   <api-attribute name="data-checked" description="Applied when the switch is checked." />
   <api-attribute name="data-disabled" description="Applied when the switch is disabled." />
+  <api-attribute name="data-readonly" description="Applied when the switch is read-only." />
   <api-attribute name="data-hover" description="Applied when the switch thumb is hovered." />
   <api-attribute name="data-focus-visible" description="Applied when the switch thumb is focused." />
   <api-attribute name="data-press" description="Applied when the switch thumb is pressed." />
