@@ -519,8 +519,8 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
       focusTrap?: boolean;
       /** Wraps the page in a native modal `<dialog>`, which leaves the card out of reach. */
       modalDialog?: boolean;
-      /** Sets `ngpPreviewCardTriggerTabIntoCard`. */
-      tabIntoCard?: boolean;
+      /** Sets `ngpPreviewCardTriggerTabIntoCard`; `null` leaves it unbound, so the default applies. */
+      tabIntoCard?: boolean | null;
     }
 
     /**
@@ -544,7 +544,7 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
           [ngpPreviewCardTrigger]="card"
           ngpPreviewCardTriggerShowDelay="${showDelay}"
           ngpPreviewCardTriggerHideDelay="${hideDelay}"
-          [ngpPreviewCardTriggerTabIntoCard]="${tabIntoCard}"
+          ${tabIntoCard === null ? '' : `[ngpPreviewCardTriggerTabIntoCard]="${tabIntoCard}"`}
           (ngpPreviewCardTriggerOpenChange)="openChange($event)"
           >Angular Primitives</a
         >
@@ -624,10 +624,10 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
       return element;
     }
 
-    describe('without tabIntoCard', () => {
+    describe('without tabIntoCard (the default)', () => {
       it('should wait for the show delay on keyboard focus', async () => {
         const { getByTestId } = await renderTab('off-keyboard-delay', {
-          tabIntoCard: false,
+          tabIntoCard: null,
           showDelay: 600,
         });
 
@@ -641,7 +641,7 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
 
       it('should move focus from the trigger to the element after it while the card is open', async () => {
         const { getByTestId } = await openWithKeyboard('off-tab-from-trigger', {
-          tabIntoCard: false,
+          tabIntoCard: null,
         });
 
         await userEvent.tab();
@@ -654,18 +654,24 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
 
       it('should leave Tab from the last element in the card to the browser', async () => {
         const { getByTestId } = await openWithKeyboard('off-tab-from-card', {
-          tabIntoCard: false,
+          tabIntoCard: null,
         });
+
+        const keydown = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
+        window.addEventListener('keydown', keydown);
 
         inCard('off-tab-from-card', 'last').focus();
         await userEvent.tab();
+        window.removeEventListener('keydown', keydown);
 
+        expect(keydown).toHaveReturnedWith(false);
         expect(getByTestId('after')).not.toHaveFocus();
+        expect(getByTestId('trigger')).not.toHaveFocus();
       });
 
       it('should not move focus to the trigger when Escape closes the card from inside', async () => {
         const { getByTestId } = await openWithKeyboard('off-escape-from-card', {
-          tabIntoCard: false,
+          tabIntoCard: null,
         });
 
         inCard('off-escape-from-card', 'first').focus();
@@ -678,7 +684,7 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
       });
 
       it('should close the card when the pointer leaves it while it holds keyboard focus', async () => {
-        await openWithKeyboard('off-pointer-leaves-focused-card', { tabIntoCard: false });
+        await openWithKeyboard('off-pointer-leaves-focused-card', { tabIntoCard: null });
 
         const first = inCard('off-pointer-leaves-focused-card', 'first');
         first.focus();
