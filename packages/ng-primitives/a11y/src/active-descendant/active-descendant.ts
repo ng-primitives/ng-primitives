@@ -90,6 +90,15 @@ export interface NgpActiveDescendantManagerState {
    */
   validate: () => void;
   /**
+   * Follow the active item to its new index after the items changed, keeping how it became active.
+   * @internal
+   */
+  reindex: (
+    index: number,
+    /** `id` is the id the followed item had before the items changed, when it was rendered. */
+    options?: Pick<ActivationOptions, 'scroll'> & { id?: string },
+  ) => void;
+  /**
    * Reset the active descendant group, clearing the active index.
    */
   reset: (options?: ActivationOptions) => void;
@@ -176,10 +185,11 @@ export function activeDescendantManager({
     }
 
     // an activation with no origin of the same item (selecting it, or re-indexing it after the
-    // list changed) keeps how it became active
+    // list changed) keeps how it became active; a reset is never the same item, even when a
+    // reindex left the active item without a known id
     const itemId = getActiveItemId(index);
 
-    if (activationOrigin || itemId !== lastActivation()?.id) {
+    if (activationOrigin || index < 0 || itemId !== lastActivation()?.id) {
       lastActivation.set({ origin: activationOrigin ?? 'program', id: itemId });
     }
 
@@ -281,6 +291,47 @@ export function activeDescendantManager({
     }
   }
 
+  function reindex(
+    index: number,
+    { scroll = true, id: followedId }: Pick<ActivationOptions, 'scroll'> & { id?: string } = {},
+  ): void {
+    if (disabled() || (index >= 0 && isItemDisabled(index))) {
+      return;
+    }
+
+    // the origin follows the item only if it was recorded for it, and not for an item that was
+    // removed before; a virtual list may not render the item at its new index yet, so its id is kept
+    // only once that index reports it, and otherwise the origin stays with no id until the next
+    // activation
+    const activation = lastActivation();
+    let followedOrigin: NgpActivationOrigin | undefined;
+
+    if (activation) {
+      const recordedForItem =
+        followedId === undefined || activation.id === undefined || activation.id === followedId;
+
+      followedOrigin = recordedForItem ? activation.origin : 'program';
+      lastActivation.set({
+        origin: followedOrigin,
+        id:
+          followedId !== undefined && getActiveItemId(index) === followedId
+            ? followedId
+            : undefined,
+      });
+    }
+
+    // the move can put another item under a resting pointer, as a keyboard move can
+    if (followedOrigin === 'keyboard') {
+      startIgnoringPointer();
+    }
+
+    activeIndex.set(index);
+
+    if (scroll && index >= 0 && index < count()) {
+      scrollIntoView(index);
+    }
+  }
+
   /**
    * Reset the active descendant group, clearing the active index.
    */
@@ -313,6 +364,7 @@ export function activeDescendantManager({
     previous,
     reset,
     validate,
+    reindex,
     typeahead,
   } satisfies NgpActiveDescendantManagerState;
 }
