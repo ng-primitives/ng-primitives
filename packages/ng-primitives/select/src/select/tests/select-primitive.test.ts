@@ -2970,7 +2970,12 @@ describe('NgpSelect active option when options change', () => {
 
   @Component({
     template: `
-      <div [ngpSelectDisabled]="disabled()" ngpSelect data-testid="select">
+      <div
+        [ngpSelectDisabled]="disabled()"
+        (ngpSelectValueChange)="selected = $event"
+        ngpSelect
+        data-testid="select"
+      >
         <div *ngpSelectPortal ngpSelectDropdown>
           @for (option of options(); track option) {
             <div [ngpSelectOptionValue]="option" ngpSelectOption>{{ option }}</div>
@@ -2983,6 +2988,7 @@ describe('NgpSelect active option when options change', () => {
   class RenderedOptionsComponent {
     readonly options = signal(['Apple', 'Banana', 'Cherry', 'Date']);
     readonly disabled = signal(false);
+    selected?: string;
   }
 
   @Component({
@@ -3112,6 +3118,9 @@ describe('NgpSelect active option when options change', () => {
     expect(document.querySelector('[ngpSelectOption][data-active]')).not.toHaveAttribute(
       'data-focus-visible',
     );
+
+    fireEvent.keyDown(screen.getByTestId('select'), { key: 'Enter' });
+    expect(fixture.componentInstance.selected).toBe('Date');
   });
 
   it('should keep the active option when an option is inserted before it', async () => {

@@ -3238,7 +3238,11 @@ describe('NgpCombobox active option when options change', () => {
       NgpComboboxPortal,
     ],
     template: `
-      <div [ngpComboboxDisabled]="disabled()" ngpCombobox>
+      <div
+        [ngpComboboxDisabled]="disabled()"
+        (ngpComboboxValueChange)="selected = $event"
+        ngpCombobox
+      >
         <input ngpComboboxInput />
         <div *ngpComboboxPortal ngpComboboxDropdown>
           @for (option of options(); track option) {
@@ -3251,6 +3255,7 @@ describe('NgpCombobox active option when options change', () => {
   class RenderedOptionsComponent {
     readonly options = signal(['Apple', 'Banana', 'Cherry', 'Date']);
     readonly disabled = signal(false);
+    selected?: string;
   }
 
   @Component({
@@ -3390,6 +3395,9 @@ describe('NgpCombobox active option when options change', () => {
     expect(document.querySelector('[ngpComboboxOption][data-active]')).not.toHaveAttribute(
       'data-focus-visible',
     );
+
+    await userEvent.keyboard('{enter}');
+    expect(fixture.componentInstance.selected).toBe('Date');
   });
 
   it('should keep the active option when an option is inserted before it', async () => {
