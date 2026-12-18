@@ -186,6 +186,85 @@ describe('NgpTooltipTrigger press', () => {
     expect(tooltip()).not.toBeInTheDocument();
   });
 
+  it('stays closed on re-enable with focus after a key press, once the pointer has left', async () => {
+    const { component, detectChanges, trigger } = await renderTooltip();
+    component.onClick = () => {
+      component.disabled.set(true);
+      detectChanges();
+    };
+    await userEvent.keyboard('{Tab}');
+    expect(trigger).toHaveFocus();
+    await userEvent.hover(trigger);
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(tooltip()).not.toBeInTheDocument());
+    await userEvent.unhover(trigger);
+
+    component.disabled.set(false);
+    detectChanges();
+
+    await settle();
+    expect(tooltip()).not.toBeInTheDocument();
+  });
+
+  it('stays closed on re-enable under the pointer after a press, once focus has left', async () => {
+    const { component, detectChanges, trigger } = await renderTooltip();
+    component.onClick = () => {
+      component.disabled.set(true);
+      detectChanges();
+    };
+    await userEvent.keyboard('{Tab}');
+    expect(trigger).toHaveFocus();
+    await userEvent.hover(trigger);
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
+    await userEvent.click(trigger);
+    await waitFor(() => expect(tooltip()).not.toBeInTheDocument());
+    trigger.blur();
+
+    component.disabled.set(false);
+    detectChanges();
+
+    await settle();
+    expect(tooltip()).not.toBeInTheDocument();
+  });
+
+  it('opens on re-enable for a hover that starts after the press', async () => {
+    const { component, detectChanges, trigger } = await renderTooltip();
+    component.onClick = () => {
+      component.disabled.set(true);
+      detectChanges();
+    };
+    await userEvent.hover(trigger);
+    await userEvent.click(trigger);
+    await waitFor(() => expect(tooltip()).not.toBeInTheDocument());
+    await userEvent.unhover(trigger);
+    await userEvent.hover(trigger);
+
+    component.disabled.set(false);
+    detectChanges();
+
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
+  });
+
+  it('opens on re-enable for a keyboard focus that starts after the press', async () => {
+    const { component, detectChanges, trigger } = await renderTooltip();
+    component.onClick = () => {
+      component.disabled.set(true);
+      detectChanges();
+    };
+    await userEvent.keyboard('{Tab}');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(tooltip()).not.toBeInTheDocument());
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    await userEvent.keyboard('{Tab}');
+    expect(trigger).toHaveFocus();
+
+    component.disabled.set(false);
+    detectChanges();
+
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
+  });
+
   it('opens again once the pointer comes back', async () => {
     const { trigger } = await renderTooltip();
     await userEvent.click(trigger);

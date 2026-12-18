@@ -407,23 +407,25 @@ export const [
     // `mouseenter`, and leaves the trigger matching `:hover`, but is not a hover.
     let touched = false;
 
-    // Whether a press closed the tooltip. The pointer or focus still on the trigger did not ask
-    // for it again, so re-enabling must not reopen it.
-    let dismissedByPress = false;
+    // Whether a press closed the tooltip for the current hover or focus. That hover or focus did
+    // not ask for it again, so re-enabling must not reopen it; a new one may.
+    let hoverDismissed = false;
+    let focusDismissed = false;
 
     // Listeners
     listener(elementRef, 'pointerenter', event => (touched = event.pointerType === 'touch'));
     listener(elementRef, 'mouseenter', () => {
+      hoverDismissed = false;
       if (!touched) {
         showFromInteraction();
       }
     });
     listener(elementRef, 'mouseleave', event => {
-      dismissedByPress = false;
+      hoverDismissed = false;
       hideFromInteraction(event);
     });
     listener(elementRef, 'blur', () => {
-      dismissedByPress = false;
+      focusDismissed = false;
       hideFromInteraction();
     });
     listener(elementRef, 'pointerdown', event => {
@@ -446,6 +448,10 @@ export const [
       .pipe(safeTakeUntilDestroyed())
       .subscribe(origin =>
         untracked(() => {
+          if (origin !== null) {
+            focusDismissed = false;
+          }
+
           focusShowsTooltip =
             origin !== null &&
             origin !== 'mouse' &&
@@ -464,8 +470,8 @@ export const [
       if (
         wasDisabled &&
         !isDisabled &&
-        !dismissedByPress &&
-        ((!touched && trigger.nativeElement.matches(':hover')) || focusShowsTooltip)
+        ((!touched && !hoverDismissed && trigger.nativeElement.matches(':hover')) ||
+          (focusShowsTooltip && !focusDismissed))
       ) {
         showFromInteraction();
       }
@@ -664,7 +670,8 @@ export const [
         return;
       }
 
-      dismissedByPress = true;
+      hoverDismissed = true;
+      focusDismissed = true;
       contentHovered.set(false);
       hide(true);
     }
