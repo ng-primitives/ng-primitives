@@ -93,7 +93,11 @@ export interface NgpActiveDescendantManagerState {
    * Follow the active item to its new index after the items changed, keeping how it became active.
    * @internal
    */
-  reindex: (index: number, options?: Pick<ActivationOptions, 'scroll'>) => void;
+  reindex: (
+    index: number,
+    /** `id` is the id the followed item had before the items changed, when it was rendered. */
+    options?: Pick<ActivationOptions, 'scroll'> & { id?: string },
+  ) => void;
   /**
    * Reset the active descendant group, clearing the active index.
    */
@@ -287,22 +291,37 @@ export function activeDescendantManager({
     }
   }
 
-  function reindex(index: number, { scroll = true }: Pick<ActivationOptions, 'scroll'> = {}): void {
+  function reindex(
+    index: number,
+    { scroll = true, id: followedId }: Pick<ActivationOptions, 'scroll'> & { id?: string } = {},
+  ): void {
     if (disabled() || (index >= 0 && isItemDisabled(index))) {
       return;
     }
 
-    // while a virtual list catches up with the change, neither the old nor the new index gives the
-    // item's id, so the origin is recorded with no id and stays with the active item until the
-    // next activation
+    // the origin follows the item only if it was recorded for it, and not for an item that was
+    // removed before; a virtual list may not render the item at its new index yet, so its id is kept
+    // only once that index reports it, and otherwise the origin stays with no id until the next
+    // activation
     const activation = lastActivation();
+    let followedOrigin: NgpActivationOrigin | undefined;
 
     if (activation) {
-      lastActivation.set({ origin: activation.origin, id: undefined });
+      const recordedForItem =
+        followedId === undefined || activation.id === undefined || activation.id === followedId;
+
+      followedOrigin = recordedForItem ? activation.origin : 'program';
+      lastActivation.set({
+        origin: followedOrigin,
+        id:
+          followedId !== undefined && getActiveItemId(index) === followedId
+            ? followedId
+            : undefined,
+      });
     }
 
     // the move can put another item under a resting pointer, as a keyboard move can
-    if (activation?.origin === 'keyboard') {
+    if (followedOrigin === 'keyboard') {
       startIgnoringPointer();
     }
 

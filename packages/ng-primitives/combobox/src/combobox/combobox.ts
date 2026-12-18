@@ -931,6 +931,9 @@ export class NgpCombobox {
     // virtual options are only known by value; rendered options keep their identity
     const values = this.state.allOptions();
     let nextIndex = -1;
+    // the option the active one was rendered as, which tells the manager whether its origin was
+    // recorded for it
+    let previousOption: NgpComboboxOption | undefined;
 
     if (values && this.previousValues && index < this.previousValues.length) {
       const activeValue = this.previousValues[index];
@@ -939,8 +942,12 @@ export class NgpCombobox {
       nextIndex = compareWith(values[index], activeValue)
         ? index
         : values.findIndex(value => compareWith(value, activeValue));
+      previousOption = this.previousOptions.find(option =>
+        compareWith(option.value(), activeValue),
+      );
     } else if (!values && index < this.previousOptions.length) {
-      nextIndex = this.sortedOptions().indexOf(this.previousOptions[index]);
+      previousOption = this.previousOptions[index];
+      nextIndex = this.sortedOptions().indexOf(previousOption);
     }
 
     if (nextIndex !== -1 && nextIndex !== index) {
@@ -949,7 +956,10 @@ export class NgpCombobox {
       const rendered = indexed
         ? this.options().some(option => option.index() === nextIndex)
         : nextIndex < this.sortedOptions().length;
-      this.activeDescendantManager.reindex(nextIndex, { scroll: !rendered });
+      this.activeDescendantManager.reindex(nextIndex, {
+        scroll: !rendered,
+        id: previousOption?.id(),
+      });
     }
   }
 

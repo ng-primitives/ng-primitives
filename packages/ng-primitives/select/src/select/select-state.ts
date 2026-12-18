@@ -488,6 +488,9 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         // virtual options are only known by value; rendered options keep their identity
         const values = allOptions();
         let nextIndex = -1;
+        // the option the active one was rendered as, which tells the manager whether its origin
+        // was recorded for it
+        let previousOption: NgpSelectOptionState | undefined;
 
         if (values && previousValues && index < previousValues.length) {
           const activeValue = previousValues[index];
@@ -495,8 +498,12 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           nextIndex = compareWith()(values[index], activeValue)
             ? index
             : values.findIndex(value => compareWith()(value, activeValue));
+          previousOption = previousOptions.find(option =>
+            compareWith()(option.value(), activeValue),
+          );
         } else if (!values && index < previousOptions.length) {
-          nextIndex = sortedOptions().indexOf(previousOptions[index]);
+          previousOption = previousOptions[index];
+          nextIndex = sortedOptions().indexOf(previousOption);
         }
 
         if (nextIndex !== -1 && nextIndex !== index) {
@@ -505,7 +512,10 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           const rendered = indexed
             ? options().some(option => option.index?.() === nextIndex)
             : nextIndex < sortedOptions().length;
-          activeDescendantManagerInstance.reindex(nextIndex, { scroll: !rendered });
+          activeDescendantManagerInstance.reindex(nextIndex, {
+            scroll: !rendered,
+            id: previousOption?.id(),
+          });
         }
       }
 

@@ -3351,6 +3351,47 @@ describe('NgpCombobox active option when options change', () => {
     expect(input.getAttribute('aria-activedescendant')).toBe(screen.getByText('Cherry').id);
   });
 
+  it('should not keep a keyboard focus ring on the option that replaces a followed option', async () => {
+    const { fixture } = await render(RenderedOptionsComponent);
+    await openOnCherry();
+
+    fixture.componentInstance.options.set(['Banana', 'Cherry', 'Date']);
+    fixture.detectChanges();
+    await waitFor(() => expect(screen.queryByText('Apple')).toBeNull());
+    expect(document.querySelector('[ngpComboboxOption][data-active]')).toHaveAttribute(
+      'data-focus-visible',
+    );
+
+    fixture.componentInstance.options.set(['Banana', 'Date']);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+    expect(document.querySelector('[ngpComboboxOption][data-active]')).not.toHaveAttribute(
+      'data-focus-visible',
+    );
+  });
+
+  it('should not move the keyboard focus ring of a removed option to the option followed after it', async () => {
+    const { fixture } = await render(RenderedOptionsComponent);
+    await openOnCherry();
+
+    fixture.componentInstance.options.set(['Apple', 'Banana', 'Date']);
+    fixture.detectChanges();
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+    expect(document.querySelector('[ngpComboboxOption][data-active]')).not.toHaveAttribute(
+      'data-focus-visible',
+    );
+
+    fixture.componentInstance.options.set(['Avocado', 'Apple', 'Banana', 'Date']);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(screen.queryByText('Avocado')).not.toBeNull());
+    await waitFor(() => expect(activeOption()).toBe('Date'));
+    expect(document.querySelector('[ngpComboboxOption][data-active]')).not.toHaveAttribute(
+      'data-focus-visible',
+    );
+  });
+
   it('should keep the active option when an option is inserted before it', async () => {
     const { fixture } = await render(RenderedOptionsComponent);
     await openOnCherry();
