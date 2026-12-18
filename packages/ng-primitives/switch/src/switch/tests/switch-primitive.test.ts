@@ -418,6 +418,13 @@ describe('NgpSwitch', () => {
       expect(button).not.toHaveAttribute('aria-readonly');
     });
 
+    it('should cancel the default action of a click', async () => {
+      const { getByRole } = await render(`<a ngpSwitch ngpSwitchReadonly href="#"></a>`, {
+        imports: [NgpSwitch],
+      });
+      expect(fireEvent.click(getByRole('switch'))).toBe(false);
+    });
+
     it('should ignore toggle() but still apply setChecked()', async () => {
       const checkedChange = vi.fn();
       const { getByRole, fixture } = await render(

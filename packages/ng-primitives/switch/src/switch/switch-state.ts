@@ -162,11 +162,16 @@ export const [NgpSwitchStateToken, ngpSwitch, injectSwitchState, provideSwitchSt
       });
 
       function toggle(event?: Event): void {
-        if (disabled() || readonly()) {
+        if (disabled()) {
           return;
         }
 
         event?.preventDefault?.();
+
+        if (readonly()) {
+          return;
+        }
+
         setChecked(!checked());
       }
 
