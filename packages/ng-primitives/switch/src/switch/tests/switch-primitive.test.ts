@@ -381,9 +381,12 @@ describe('NgpSwitch', () => {
         </div>`,
         { imports: [NgpSwitch, NgpFormField, NgpLabel], componentProperties: { checkedChange } },
       );
-      fireEvent.click(getByText('Notifications'));
+      const label = getByText('Notifications');
+      const button = getByRole('switch');
+      expect(label).toHaveAttribute('for', button.id);
+      fireEvent.click(label);
       expect(checkedChange).not.toHaveBeenCalled();
-      expect(getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+      expect(button).toHaveAttribute('aria-checked', 'false');
     });
 
     it('should keep its checked value when clicked in uncontrolled mode', async () => {
