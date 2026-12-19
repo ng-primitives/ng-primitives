@@ -20,7 +20,7 @@ We don't want you to spend time developing a feature that we may not be able to 
 
 Before submitting a pull request, please make sure the following steps are completed:
 
-1. Fork the repository and create a new branch from `main`.
+1. Fork the repository, branch from `next`, and open the pull request against `next`.
 2. Make your changes and ensure the tests pass.
 3. Update the documentation if necessary.
 4. Submit a pull request with a detailed description of the changes.

@@ -120,7 +120,7 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
         background-color: var(--ngp-background-hover);
       }
 
-      &[data-focus-visible]:not([data-disabled]) {
+      &[data-focus-visible] {
         outline: 2px solid var(--ngp-focus-ring);
       }
 

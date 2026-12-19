@@ -16,6 +16,11 @@ export interface NgpAccordionContentProps {
    * The id of the content region
    */
   readonly id?: Signal<string>;
+  /**
+   * Whether the content is a region labelled by its trigger.
+   * @default true
+   */
+  readonly region?: Signal<boolean>;
 }
 
 export const [
@@ -25,7 +30,10 @@ export const [
   provideAccordionContentState,
 ] = createPrimitive(
   'NgpAccordionContent',
-  ({ id = signal(uniqueId('ngp-accordion-content')) }: NgpAccordionContentProps) => {
+  ({
+    id = signal(uniqueId('ngp-accordion-content')),
+    region = signal(true),
+  }: NgpAccordionContentProps) => {
     const element = injectElementRef();
     const collapsible = injectCollapsibleState();
 
@@ -34,9 +42,11 @@ export const [
     // accordion-namespaced CSS variables so existing consumer styles keep working.
     const content = ngpCollapsibleContent({ id, cssVarPrefix: 'ngp-accordion-content' });
 
-    // Unlike a standalone collapsible, an accordion panel is a labelled region.
-    attrBinding(element, 'role', 'region');
-    attrBinding(element, 'aria-labelledby', collapsible().triggerId);
+    // Unlike a standalone collapsible, an accordion panel is a labelled region by default.
+    // Without the role the name goes too: a generic element must not be named, and a named
+    // <section> would be a region again.
+    attrBinding(element, 'role', () => (region() ? 'region' : null));
+    attrBinding(element, 'aria-labelledby', () => (region() ? collapsible().triggerId() : null));
 
     return { id: content.id } satisfies NgpAccordionContentState;
   },

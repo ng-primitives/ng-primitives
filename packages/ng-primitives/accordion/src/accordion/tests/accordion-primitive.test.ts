@@ -624,6 +624,48 @@ describe('NgpAccordion', () => {
         expect(c).toHaveAttribute('role', 'region');
       }
     });
+
+    function renderWithRegion(region: boolean) {
+      return render(
+        `<div ngpAccordion ngpAccordionType="multiple">
+          <div ngpAccordionItem ngpAccordionItemValue="item-1">
+            <button data-testid="accordion-trigger" ngpAccordionTrigger>Header 1</button>
+            <div data-testid="accordion-content" ngpAccordionContent [ngpAccordionContentRegion]="region">Content 1</div>
+          </div>
+        </div>`,
+        { imports, componentProperties: { region } },
+      );
+    }
+
+    it('should set neither role nor aria-labelledby when ngpAccordionContentRegion is false', async () => {
+      const fixture = await renderWithRegion(false);
+      const content = fixture.getByTestId('accordion-content');
+
+      expect(content).not.toHaveAttribute('role');
+      expect(content).not.toHaveAttribute('aria-labelledby');
+    });
+
+    it('should keep aria-controls on the trigger when ngpAccordionContentRegion is false', async () => {
+      const fixture = await renderWithRegion(false);
+      const trigger = fixture.getByTestId('accordion-trigger');
+      const content = fixture.getByTestId('accordion-content');
+
+      expect(content.id).toBeTruthy();
+      expect(trigger).toHaveAttribute('aria-controls', content.id);
+    });
+
+    it('should restore role and aria-labelledby when ngpAccordionContentRegion becomes true', async () => {
+      const fixture = await renderWithRegion(false);
+      const trigger = fixture.getByTestId('accordion-trigger');
+      const content = fixture.getByTestId('accordion-content');
+
+      await fixture.rerender({ componentProperties: { region: true }, partialUpdate: true });
+
+      await waitFor(() => {
+        expect(content).toHaveAttribute('role', 'region');
+        expect(content).toHaveAttribute('aria-labelledby', trigger.id);
+      });
+    });
   });
 
   describe('controlled and uncontrolled value', () => {
