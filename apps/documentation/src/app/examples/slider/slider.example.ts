@@ -50,7 +50,8 @@ import { NgpSlider, NgpSliderRange, NgpSliderThumb, NgpSliderTrack } from 'ng-pr
       background-color: white;
       box-shadow: var(--ngp-button-shadow);
       outline: none;
-      transform: translateX(-50%);
+      /* must be half the thumb width to center the thumb on its value */
+      margin-inline-start: -10px;
     }
 
     [ngpSliderThumb][data-focus-visible] {
