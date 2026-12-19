@@ -1,7 +1,7 @@
 import { Signal, WritableSignal } from '@angular/core';
 import { NgpOrientation } from 'ng-primitives/common';
 import { injectElementRef } from 'ng-primitives/internal';
-import { ngpRovingFocusGroup } from 'ng-primitives/roving-focus';
+import { injectRovingFocusGroupState, ngpRovingFocusGroup } from 'ng-primitives/roving-focus';
 import {
   attrBinding,
   controlled,
@@ -82,6 +82,12 @@ export interface NgpToggleGroupState<T = string> {
    * Set the orientation of the toggle group.
    */
   setOrientation(newOrientation: NgpOrientation): void;
+
+  /**
+   * Whether the selected item should claim the roving tab stop.
+   * @internal
+   */
+  selectedItemClaimsTabStop(): boolean;
 }
 
 /**
@@ -161,6 +167,12 @@ export const [
       onChange: onValueChange,
     });
 
+    // A group nested in another roving focus group (a toolbar's) joins it rather than owning one,
+    // so the tab stop belongs to that outer group. Read before the group is created: a hoisted
+    // provider shares its signal with this group, and creating the group fills it.
+    const ownsRovingFocusGroup =
+      injectRovingFocusGroupState({ optional: true, skipSelf: true })() === null;
+
     // Own the roving focus group so it shares the group's `disabled` and
     // `orientation` signals directly. This keeps keyboard navigation in sync
     // with programmatic/form-driven changes (e.g. `setDisabled`, `setOrientation`)
@@ -239,6 +251,25 @@ export const [
       orientation.set(newOrientation);
     }
 
+    /**
+     * In a single-select group the items are radios, so the selected one holds the tab stop and
+     * Tab enters the group on it. A multiple-select group is a set of toggle buttons, which the
+     * toolbar pattern enters on the first control instead. While focus is inside the group the
+     * focused item keeps the tab stop, so a value set from outside does not pull it away.
+     * @internal
+     */
+    function selectedItemClaimsTabStop(): boolean {
+      if (type() !== 'single' || !ownsRovingFocusGroup) {
+        return false;
+      }
+
+      // the root node's active element, since the document's is retargeted to a shadow host;
+      // a detached host's root is an element with none
+      const host = element.nativeElement;
+      const root = host.getRootNode() as Node & Partial<DocumentOrShadowRoot>;
+      return !host.contains(root.activeElement ?? null);
+    }
+
     return {
       select,
       deselect,
@@ -252,6 +283,7 @@ export const [
       setDefaultValue: defaultValue.set,
       setDisabled,
       setOrientation,
+      selectedItemClaimsTabStop,
       valueChange,
     } satisfies NgpToggleGroupState<T>;
   },

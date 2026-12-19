@@ -117,7 +117,7 @@ The toggle group uses `role="group"` on the container. In a single-select group 
 
 ### Keyboard Interactions
 
-- <kbd>Tab</kbd>: Move focus into the toggle group to the active or first item.
+- <kbd>Tab</kbd>: Move focus into the toggle group, to the item that last had focus or the first enabled item. In a single-select group the selected item takes the tab stop when it becomes selected or enabled while focus is outside the group (the initial value, an input, a form control or `setValue`). A toggle group inside a toolbar shares the toolbar's tab stop.
 - <kbd>ArrowDown</kbd>: Move focus to the next item (vertical orientation).
 - <kbd>ArrowUp</kbd>: Move focus to the previous item (vertical orientation).
 - <kbd>ArrowRight</kbd>: Move focus to the next item (horizontal orientation).

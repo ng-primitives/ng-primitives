@@ -76,9 +76,16 @@ export interface NgpSliderState {
    */
   setTrack(track: ElementRef<HTMLElement> | undefined): void;
   /**
-   * Register the thumb element.
+   * Register the thumb element, and the function that starts a drag on it.
    */
-  setThumb(thumb: ElementRef<HTMLElement> | undefined): void;
+  setThumb(
+    thumb: ElementRef<HTMLElement> | undefined,
+    startDrag?: (event: PointerEvent) => void,
+  ): void;
+  /**
+   * @internal Hand a pointer drag that began elsewhere (e.g. the track) to the thumb.
+   */
+  startThumbDrag(event: PointerEvent): void;
   /**
    * Focus the thumb element.
    */
@@ -184,8 +191,18 @@ export const [NgpSliderStateToken, ngpSlider, injectSliderState, provideSliderSt
         track.set(newTrack);
       }
 
-      function setThumb(newThumb: ElementRef<HTMLElement> | undefined): void {
+      let startDragOnThumb: ((event: PointerEvent) => void) | undefined;
+
+      function setThumb(
+        newThumb: ElementRef<HTMLElement> | undefined,
+        startDrag?: (event: PointerEvent) => void,
+      ): void {
         thumb.set(newThumb);
+        startDragOnThumb = startDrag;
+      }
+
+      function startThumbDrag(event: PointerEvent): void {
+        startDragOnThumb?.(event);
       }
 
       function focusThumb(origin: FocusOrigin): void {
@@ -226,6 +243,7 @@ export const [NgpSliderStateToken, ngpSlider, injectSliderState, provideSliderSt
         setDefaultValue: defaultValue.set,
         setTrack,
         setThumb,
+        startThumbDrag,
         focusThumb,
         setDisabled,
         setOrientation,

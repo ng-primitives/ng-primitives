@@ -71,6 +71,8 @@ The following directives are available to import from the `ng-primitives/button`
 
 Apply the primitive to native `&lt;button&gt;` elements to inherit built-in browser accessibility. With `disabled="'soft'"`, `aria-disabled` is used in place of the native `disabled` attribute so the element remains focusable.
 
+On a host that is not a `<button>`, such as a link, a fully disabled button cancels clicks and middle clicks, so a disabled `<a href>` does not navigate. A soft-disabled button still fires events, so guard your handlers. A soft-disabled link still navigates, so prevent its default action if it should not.
+
 ### Pending State
 
 Set `ngpButtonPending` while the request a button started is running. A pending button sets `aria-disabled="true"` and stays focusable, so focus does not fall back to the page. Its clicks are cancelled before your `(click)` handlers run, so a `type="submit"` button does not submit its form, including on <kbd>Enter</kbd> in a form field. Listeners that run before the button's own, such as a capture listener on an ancestor, and keyboard handlers you add to a non-native host still run, so check the pending state in those. A fully disabled button keeps its native `disabled` attribute while pending, so it is not focusable and has no `aria-disabled`. When pending starts or ends while the button has focus, its accessible name is announced through a live region, so a screen reader user hears that something is happening. Give the button a name that describes the pending state, for example a visually hidden "Saving" label next to a spinner.

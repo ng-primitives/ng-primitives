@@ -132,6 +132,11 @@ function resolveOverflowOptions<T extends NgpFlipOptions | NgpShiftOptions>(
   return config === true || config === undefined ? ({} as T) : config;
 }
 
+/** Read an option that is given either as a plain value or as a signal. */
+function readOption<T>(option: T | Signal<T>): T {
+  return isSignal(option) ? option() : option;
+}
+
 /**
  * Configuration options for creating an overlay
  * @internal
@@ -176,8 +181,11 @@ export interface NgpOverlayConfig<T = unknown> {
   /** Preferred placement of the overlay relative to the trigger. */
   placement?: Signal<NgpPlacement>;
 
-  /** Offset distance between the overlay and trigger. Can be a number or an object with axis-specific offsets */
-  offset?: NgpOffset;
+  /**
+   * Offset distance between the overlay and trigger. Can be a number or an object with
+   * axis-specific offsets. Pass a signal to move an open overlay when it changes.
+   */
+  offset?: NgpOffset | Signal<NgpOffset>;
 
   /** Shift configuration to keep the overlay in view. Can be a boolean, an object with options, or undefined */
   shift?: NgpShift;
@@ -185,11 +193,11 @@ export interface NgpOverlayConfig<T = unknown> {
   /** Whether to enable flip behavior when space is limited, or an object with flip options */
   flip?: NgpFlip;
 
-  /** Delay before showing the overlay in milliseconds */
-  showDelay?: number;
+  /** Delay before showing the overlay in milliseconds. A signal is read on each show. */
+  showDelay?: number | Signal<number>;
 
-  /** Delay before hiding the overlay in milliseconds */
-  hideDelay?: number;
+  /** Delay before hiding the overlay in milliseconds. A signal is read on each hide. */
+  hideDelay?: number | Signal<number>;
 
   /** Whether the overlay should be positioned with fixed or absolute strategy */
   strategy?: NgpPositioningStrategy;
@@ -383,6 +391,9 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
   /** Portal currently being destroyed (for cancel support during exit animations) */
   private destroyingPortal: NgpPortal | null = null;
+  // Bumped by every close and cancelled close: a reopened overlay closes again on the same
+  // portal, so the portal alone cannot tell a stale close from the current one.
+  private closeRun = 0;
 
   /**
    * Portal kept alive (detached from the DOM but not destroyed) after a keepMounted hide,
@@ -525,6 +536,11 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // eslint-disable-next-line @angular-eslint/no-uncalled-signals -- checking whether the optional signal was provided, not its value
     if (config.placement !== undefined) {
       explicitEffect([config.placement], () => this.updatePosition());
+    }
+
+    // Listen for offset signal changes to update position
+    if (isSignal(config.offset)) {
+      explicitEffect([config.offset], () => this.updatePosition());
     }
 
     // Listen for position signal changes to update position
@@ -702,7 +718,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       }
 
       // Use the provided delay or fall back to config
-      let delay = this.config.showDelay ?? 0;
+      let delay = readOption(this.config.showDelay) ?? 0;
       let isInstantDueToCooldown = false;
 
       // Check cooldown regardless of delay value - we need to detect instant transitions
@@ -801,6 +817,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     }
 
     this.destroyingPortal = null;
+    this.closeRun++;
+    this.registry.releaseClosing(this.id());
     portal.cancelDetach();
 
     // An immediate keepMounted detach has already pulled the live view out of the DOM.
@@ -863,7 +881,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     this.closing.next();
 
     // Check cooldown BEFORE recording, then record for the next overlay
-    let delay = this.config.hideDelay ?? 0;
+    let delay = readOption(this.config.hideDelay) ?? 0;
     if (this.config.overlayType) {
       // Skip delay if within cooldown period for this overlay type
       if (delay > 0) {
@@ -1077,9 +1095,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       return true;
     }
 
-    const containingId =
-      element instanceof HTMLElement ? this.registry.findContainingOverlay(element) : null;
-    return containingId !== null && this.registry.closesWith(containingId, this.id());
+    return this.registry.isInDescendant(element, this.id());
   }
 
   /** Where the press that opens the overlay landed, if a press opens it. */
@@ -1368,8 +1384,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   }
 
   /** Remove the overlay from the registry, and lift its `inert` layer. */
-  private deregisterFromRegistry(): void {
-    this.registry.deregister(this.id());
+  private deregisterFromRegistry(closingElements?: () => HTMLElement[]): void {
+    this.registry.deregister(this.id(), closingElements);
 
     if (this.hidingLayer) {
       this.outsideHiding.remove(this.hidingLayer);
@@ -1576,7 +1592,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
     // Create middleware array
     // Order matters: offset → flip → shift → size → arrow (per Floating UI docs)
-    const middleware: NgpMiddleware[] = [offset(this.config.offset ?? 0)];
+    const middleware: NgpMiddleware[] = [offset(readOption(this.config.offset) ?? 0)];
 
     // Resolved before the middleware are added so `size` can reuse the overflow boundary.
     const flipOptions = resolveOverflowOptions(this.config.flip);
@@ -1732,8 +1748,9 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // Close any descendant overlays before destroying this one
     this.registry.closeDescendants(this.id());
 
-    // Deregister from the overlay registry, so the page is usable during the exit animation
-    this.deregisterFromRegistry();
+    // Deregister from the overlay registry, so the page is usable during the exit animation,
+    // still counting as nested while it animates out
+    this.deregisterFromRegistry(() => portal.getElements());
 
     // Clear portal reference to prevent double destruction
     this.portal.set(null);
@@ -1746,6 +1763,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // Track the destroying portal so cancelDestruction() can restore it
     // if show() is called during the exit animation.
     this.destroyingPortal = portal;
+    const run = ++this.closeRun;
 
     // disable scroll strategy
     this.scrollStrategy.disable();
@@ -1774,12 +1792,14 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // view/component instance alive so attachPortal() can reuse it later.
     await portal.detach({ immediate, keepMounted: reusableContent !== null });
 
-    // Only complete destruction if it was not cancelled during exit animation.
+    // Only complete destruction if it was not cancelled, or superseded by a later close,
+    // during the exit animation.
     // finalPlacement and instantTransition are intentionally cleared here
     // (not before the await) so they remain valid if destruction is cancelled.
-    if (this.destroyingPortal === portal) {
+    if (run === this.closeRun) {
       const outletElement = this.registeredOutletElement;
       this.destroyingPortal = null;
+      this.registry.releaseClosing(this.id());
       this.registeredOutletElement = null;
       this.openContainer = null;
 

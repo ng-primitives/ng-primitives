@@ -35,15 +35,19 @@ export class NgpTooltipTrigger<T = null> {
   private readonly config = injectTooltipConfig();
 
   /**
-   * Access the tooltip template ref.
+   * Access the tooltip template ref, or `null` for a trigger that has none at the moment.
    */
   readonly tooltip = input<NgpOverlayContent<T> | string | null, TooltipInput<T>>(null, {
     alias: 'ngpTooltipTrigger',
-    transform: (value: TooltipInput<T>) => (value && !isString(value) ? value : null),
+    // `null` says there is no tooltip on purpose, so it stays apart from a missing value, which
+    // the state reports in development.
+    transform: (value: TooltipInput<T>) =>
+      value === null || (value && !isString(value)) ? value : '',
   });
 
   /**
    * Whether the tooltip is disabled. This allows the tooltip to be enabled or disabled dynamically.
+   * Disabling closes an open tooltip.
    * @default false
    */
   readonly disabled = input<boolean, BooleanInput>(false, {
