@@ -340,7 +340,7 @@ bootstrapApplication(AppComponent, {
 
 ## Accessibility
 
-The tooltip primitive follows the [WAI-ARIA Tooltip pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/). The tooltip element is assigned `role="tooltip"` and the trigger element is linked to the tooltip via `aria-describedby`. Focus opens the tooltip, including focus a screen reader moves, except focus from a pointer (hover covers it) and focus an overlay or dialog hands back to the trigger when it closes.
+The tooltip primitive follows the [WAI-ARIA Tooltip pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/). The tooltip element is assigned `role="tooltip"` and the trigger element is linked to the tooltip via `aria-describedby`, next to any `aria-describedby` of its own. Set that one as a static attribute, or bind it to a value that stays the same while the tooltip is open: a binding that changes its value then writes the whole attribute, and the tooltip's id is only added back the next time it opens. Focus opens the tooltip, including focus a screen reader moves, except focus from a pointer (hover covers it) and focus an overlay or dialog hands back to the trigger when it closes.
 
 ### Keyboard Interactions
 
