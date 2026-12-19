@@ -1,7 +1,8 @@
 import { By } from '@angular/platform-browser';
 import { fireEvent, render } from '@testing-library/angular';
 import { userEvent } from '@testing-library/user-event';
-import { NgpSwitch, provideSwitchConfig } from 'ng-primitives/switch';
+import { NgpFormField, NgpLabel } from 'ng-primitives/form-field';
+import { NgpSwitch, NgpSwitchThumb, provideSwitchConfig } from 'ng-primitives/switch';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent as browserUserEvent } from 'vitest/browser';
 
@@ -299,6 +300,177 @@ describe('NgpSwitch', () => {
       fireEvent.keyDown(getByRole('switch'), { key: 'Enter' });
 
       expect(checkedChange).toHaveBeenCalledWith(true);
+    });
+  });
+
+  describe('readonly', () => {
+    it('should expose aria-readonly and data-readonly when readonly', async () => {
+      const { getByRole } = await render(`<button ngpSwitch ngpSwitchReadonly></button>`, {
+        imports: [NgpSwitch],
+      });
+      const button = getByRole('switch');
+      expect(button).toHaveAttribute('aria-readonly', 'true');
+      expect(button).toHaveAttribute('data-readonly', '');
+    });
+
+    it('should not expose aria-readonly or data-readonly by default', async () => {
+      const { getByRole } = await render(`<button ngpSwitch></button>`, { imports: [NgpSwitch] });
+      const button = getByRole('switch');
+      expect(button).not.toHaveAttribute('aria-readonly');
+      expect(button).not.toHaveAttribute('data-readonly');
+    });
+
+    it('should stay focusable and not be announced as disabled', async () => {
+      const { getByRole } = await render(`<button ngpSwitch ngpSwitchReadonly></button>`, {
+        imports: [NgpSwitch],
+      });
+      const button = getByRole('switch');
+      button.focus();
+      expect(button).toHaveFocus();
+      expect(button).toHaveAttribute('tabindex', '0');
+      expect(button).not.toHaveAttribute('disabled');
+      expect(button).not.toHaveAttribute('aria-disabled', 'true');
+      expect(button).not.toHaveAttribute('data-disabled');
+    });
+
+    it('should not toggle on click', async () => {
+      const checkedChange = vi.fn();
+      const { getByRole } = await render(
+        `<button ngpSwitch ngpSwitchReadonly (ngpSwitchCheckedChange)="checkedChange($event)"></button>`,
+        { imports: [NgpSwitch], componentProperties: { checkedChange } },
+      );
+      const button = getByRole('switch');
+      fireEvent.click(button);
+      expect(checkedChange).not.toHaveBeenCalled();
+      expect(button).toHaveAttribute('aria-checked', 'false');
+    });
+
+    it('should not toggle on Space or Enter when the element is a button', async () => {
+      const checkedChange = vi.fn();
+      const { getByRole } = await render(
+        `<button ngpSwitch ngpSwitchReadonly (ngpSwitchCheckedChange)="checkedChange($event)"></button>`,
+        { imports: [NgpSwitch], componentProperties: { checkedChange } },
+      );
+      const button = getByRole('switch');
+      button.focus();
+      await userEvent.keyboard(' ');
+      await userEvent.keyboard('{Enter}');
+      expect(checkedChange).not.toHaveBeenCalled();
+      expect(button).toHaveAttribute('aria-checked', 'false');
+    });
+
+    it('should not toggle on Space or Enter, nor scroll the page, when the element is not a button', async () => {
+      const checkedChange = vi.fn();
+      const { getByRole } = await render(
+        `<div ngpSwitch ngpSwitchReadonly tabindex="0" (ngpSwitchCheckedChange)="checkedChange($event)"></div>`,
+        { imports: [NgpSwitch], componentProperties: { checkedChange } },
+      );
+      const el = getByRole('switch');
+      expect(fireEvent.keyDown(el, { key: ' ' })).toBe(false);
+      expect(fireEvent.keyDown(el, { key: 'Enter' })).toBe(false);
+      expect(checkedChange).not.toHaveBeenCalled();
+      expect(el).toHaveAttribute('aria-checked', 'false');
+    });
+
+    it('should not toggle when a label is clicked', async () => {
+      const checkedChange = vi.fn();
+      const { getByText, getByRole } = await render(
+        `<div ngpFormField>
+          <label ngpLabel>Notifications</label>
+          <button ngpSwitch ngpSwitchReadonly (ngpSwitchCheckedChange)="checkedChange($event)"></button>
+        </div>`,
+        { imports: [NgpSwitch, NgpFormField, NgpLabel], componentProperties: { checkedChange } },
+      );
+      const label = getByText('Notifications');
+      const button = getByRole('switch');
+      expect(label).toHaveAttribute('for', button.id);
+      fireEvent.click(label);
+      expect(checkedChange).not.toHaveBeenCalled();
+      expect(button).toHaveAttribute('aria-checked', 'false');
+    });
+
+    it('should keep its checked value when clicked in uncontrolled mode', async () => {
+      const checkedChange = vi.fn();
+      const { getByRole } = await render(
+        `<button ngpSwitch ngpSwitchReadonly ngpSwitchDefaultChecked (ngpSwitchCheckedChange)="checkedChange($event)"></button>`,
+        { imports: [NgpSwitch], componentProperties: { checkedChange } },
+      );
+      const button = getByRole('switch');
+      fireEvent.click(button);
+      expect(checkedChange).not.toHaveBeenCalled();
+      expect(button).toHaveAttribute('aria-checked', 'true');
+      expect(button).toHaveAttribute('data-checked', '');
+    });
+
+    it('should toggle again once readonly is turned off', async () => {
+      const { getByRole, rerender, fixture } = await render(
+        `<button ngpSwitch [ngpSwitchReadonly]="readonly"></button>`,
+        { imports: [NgpSwitch], componentProperties: { readonly: true } },
+      );
+      const button = getByRole('switch');
+      fireEvent.click(button);
+      expect(button).toHaveAttribute('aria-checked', 'false');
+
+      await rerender({ componentProperties: { readonly: false } });
+      await fixture.whenStable();
+      fireEvent.click(button);
+      expect(button).toHaveAttribute('aria-checked', 'true');
+      expect(button).not.toHaveAttribute('aria-readonly');
+    });
+
+    it('should cancel the default action of a click', async () => {
+      const { getByRole } = await render(`<a ngpSwitch ngpSwitchReadonly href="#"></a>`, {
+        imports: [NgpSwitch],
+      });
+      expect(fireEvent.click(getByRole('switch'))).toBe(false);
+    });
+
+    it('should ignore toggle() but still apply setChecked()', async () => {
+      const checkedChange = vi.fn();
+      const { getByRole, fixture } = await render(
+        `<button ngpSwitch ngpSwitchReadonly (ngpSwitchCheckedChange)="checkedChange($event)"></button>`,
+        { imports: [NgpSwitch], componentProperties: { checkedChange } },
+      );
+      const directive = fixture.debugElement.query(By.directive(NgpSwitch)).injector.get(NgpSwitch);
+
+      directive.toggle();
+      fixture.detectChanges();
+      expect(checkedChange).not.toHaveBeenCalled();
+      expect(getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+
+      directive.setChecked(true);
+      fixture.detectChanges();
+      expect(checkedChange).toHaveBeenCalledWith(true);
+      expect(getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+    });
+
+    it('should stay disabled when readonly and disabled are both set', async () => {
+      const checkedChange = vi.fn();
+      const { getByRole } = await render(
+        `<button ngpSwitch ngpSwitchReadonly ngpSwitchDisabled (ngpSwitchCheckedChange)="checkedChange($event)"></button>`,
+        { imports: [NgpSwitch], componentProperties: { checkedChange } },
+      );
+      const button = getByRole('switch');
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).toHaveAttribute('aria-readonly', 'true');
+      expect(button).toBeDisabled();
+
+      fireEvent.click(button);
+      expect(checkedChange).not.toHaveBeenCalled();
+      expect(button).toHaveAttribute('aria-checked', 'false');
+    });
+
+    it('should expose data-readonly on the thumb only while readonly', async () => {
+      const { getByRole, rerender, fixture } = await render(
+        `<button ngpSwitch [ngpSwitchReadonly]="readonly"><span ngpSwitchThumb></span></button>`,
+        { imports: [NgpSwitch, NgpSwitchThumb], componentProperties: { readonly: true } },
+      );
+      const thumb = getByRole('switch').querySelector('[ngpSwitchThumb]')!;
+      expect(thumb).toHaveAttribute('data-readonly', '');
+
+      await rerender({ componentProperties: { readonly: false } });
+      await fixture.whenStable();
+      expect(thumb).not.toHaveAttribute('data-readonly');
     });
   });
 

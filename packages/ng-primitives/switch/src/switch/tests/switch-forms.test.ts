@@ -1,4 +1,4 @@
-import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { fireEvent, render } from '@testing-library/angular';
 import { describe, expect, it, vi } from 'vitest';
 import { Switch } from './switch-forms.fixture';
@@ -158,5 +158,32 @@ describe('Switch (reusable component) — reactive forms', () => {
 
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith(true);
+  });
+
+  it('keeps a readonly control in the form with its value', async () => {
+    const formControl = new FormControl(true);
+    const form = new FormGroup({ enabled: formControl });
+    const { getByRole, fixture } = await render(
+      `<app-switch [formControl]="formControl" readonly="true"></app-switch>`,
+      {
+        imports: [Switch, ReactiveFormsModule],
+        componentProperties: { formControl },
+      },
+    );
+
+    await fixture.whenStable();
+    const el = getByRole('switch');
+
+    fireEvent.click(el);
+    expect(formControl.value).toBe(true);
+    expect(el).toHaveAttribute('aria-checked', 'true');
+    expect(formControl.disabled).toBe(false);
+    // a disabled control would be left out of the group's value
+    expect(form.value).toEqual({ enabled: true });
+
+    // a value written by the model still shows
+    formControl.setValue(false);
+    fixture.detectChanges();
+    expect(el).toHaveAttribute('aria-checked', 'false');
   });
 });
