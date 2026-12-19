@@ -25,44 +25,56 @@ export const [
   dataBinding(element, 'data-orientation', () => rangeSlider().orientation());
   dataBinding(element, 'data-disabled', () => rangeSlider().disabled());
 
-  /**
-   * Convert a pointer down on the track into a slider value and move the nearest thumb to that value.
-   *
-   * If the slider is disabled the function returns without action. For vertical orientation the pointer-to-value mapping is inverted so the bottom of the track corresponds to the minimum value. The nearest thumb ("low" or "high") is updated to the computed value.
-   *
-   * @param event - The pointer event originating from the user interaction
-   */
-  function handlePointerDown(event: PointerEvent): void {
-    if (rangeSlider().disabled()) {
-      return;
-    }
-
-    // get the position the click occurred within the slider track
+  /** The pointer position as a percentage (0-1) of the track, with vertical inverted so bottom = min. */
+  function getPointerPercentage(event: PointerEvent): number {
     const isHorizontal = rangeSlider().orientation() === 'horizontal';
-    const max = rangeSlider().max();
-    const min = rangeSlider().min();
     const position = isHorizontal ? event.clientX : event.clientY;
     const rect = element.nativeElement.getBoundingClientRect();
-
     const start = isHorizontal ? rect.left : rect.top;
     const size = isHorizontal ? rect.width : rect.height;
-    const rawPercentage = (position - start) / size;
-    // Invert percentage for vertical sliders so bottom = min, top = max
-    const percentage = isHorizontal ? rawPercentage : 1 - rawPercentage;
+    const rawPercentage = size === 0 ? 0 : (position - start) / size;
+    return isHorizontal ? rawPercentage : 1 - rawPercentage;
+  }
 
-    // calculate the value based on the position
-    const value = min + (max - min) * percentage;
+  function setThumbValue(thumb: 'low' | 'high', percentage: number): void {
+    const min = rangeSlider().min();
+    const max = rangeSlider().max();
+    const value = min + (max - min) * Math.max(0, Math.min(1, percentage));
 
-    // determine which thumb to move based on proximity
-    const closestThumb = rangeSlider().getClosestThumb(percentage * 100);
-
-    if (closestThumb === 'low') {
+    if (thumb === 'low') {
       rangeSlider().setLowValue(value);
     } else {
       rangeSlider().setHighValue(value);
     }
+  }
 
-    rangeSlider().focusThumb(closestThumb, event.pointerType === 'touch' ? 'touch' : 'mouse');
+  // Pressing the track jumps the nearest thumb to the pointer, then that thumb takes over the drag
+  function handlePointerDown(event: PointerEvent): void {
+    // only the primary button drags, so a right-click doesn't move the value
+    if (rangeSlider().disabled() || event.button !== 0) {
+      return;
+    }
+
+    // prevent text selection
+    event.preventDefault();
+
+    // a press on a thumb is dragged by the thumb itself; moving the nearest thumb
+    // here as well would drag both when they overlap
+    const target = event.target as Node;
+    if (
+      rangeSlider()
+        .thumbs()
+        .some(thumb => thumb.nativeElement.contains(target))
+    ) {
+      return;
+    }
+
+    const percentage = getPointerPercentage(event);
+    const thumb = rangeSlider().getClosestThumb(percentage * 100);
+    // start the drag first, so the jump to the pointer is part of it
+    rangeSlider().focusThumb(thumb, event.pointerType === 'touch' ? 'touch' : 'mouse');
+    rangeSlider().startThumbDrag(thumb, event);
+    setThumbValue(thumb, percentage);
   }
 
   // Event listener

@@ -1,6 +1,6 @@
 import { ngpVisuallyHidden } from 'ng-primitives/a11y';
 import { injectElementRef } from 'ng-primitives/internal';
-import { createPrimitive, listener } from 'ng-primitives/state';
+import { createPrimitive, listener, onDestroy } from 'ng-primitives/state';
 import { injectAvatarState, NgpAvatarStatus } from '../avatar/avatar-state';
 
 export interface NgpAvatarImageState {}
@@ -16,6 +16,8 @@ export const [
   const avatar = injectAvatarState();
   const element = injectElementRef<HTMLImageElement>();
   const visuallyHidden = ngpVisuallyHidden({});
+
+  avatar().registerImage(element.nativeElement);
 
   // initially mark the avatar as loading
   setStatus(NgpAvatarStatus.Loading);
@@ -35,6 +37,10 @@ export const [
   // host listeners
   listener(element, 'load', () => setStatus(NgpAvatarStatus.Loaded));
   listener(element, 'error', () => setStatus(NgpAvatarStatus.Error));
+
+  // without an image the avatar is idle again, so a removed image does not leave it `loaded`
+  // and keep the fallback hidden
+  onDestroy(() => avatar().unregisterImage(element.nativeElement));
 
   function setStatus(state: NgpAvatarStatus) {
     avatar().setStatus(state);

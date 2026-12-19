@@ -1,5 +1,6 @@
 import { By } from '@angular/platform-browser';
 import { fireEvent, render } from '@testing-library/angular';
+import userEvent from '@testing-library/user-event';
 import {
   NgpPagination,
   NgpPaginationButton,
@@ -335,10 +336,10 @@ describe('NgpPagination', () => {
       await fixture.whenStable();
 
       expect(getByTestId('first-page-button')).toHaveAttribute('data-disabled');
-      expect(getByTestId('first-page-button')).toHaveAttribute('disabled');
+      expect(getByTestId('first-page-button')).toHaveAttribute('aria-disabled', 'true');
       expect(getByTestId('first-page-button')).toHaveAttribute('tabindex', '-1');
       expect(getByTestId('previous-page-button')).toHaveAttribute('data-disabled');
-      expect(getByTestId('previous-page-button')).toHaveAttribute('disabled');
+      expect(getByTestId('previous-page-button')).toHaveAttribute('aria-disabled', 'true');
       expect(getByTestId('previous-page-button')).toHaveAttribute('tabindex', '-1');
     });
 
@@ -356,9 +357,9 @@ describe('NgpPagination', () => {
       await fixture.whenStable();
 
       expect(getByTestId('last-page-button')).toHaveAttribute('data-disabled');
-      expect(getByTestId('last-page-button')).toHaveAttribute('disabled');
+      expect(getByTestId('last-page-button')).toHaveAttribute('aria-disabled', 'true');
       expect(getByTestId('next-page-button')).toHaveAttribute('data-disabled');
-      expect(getByTestId('next-page-button')).toHaveAttribute('disabled');
+      expect(getByTestId('next-page-button')).toHaveAttribute('aria-disabled', 'true');
     });
 
     it('should enable the first and previous buttons once off the first page', async () => {
@@ -375,15 +376,73 @@ describe('NgpPagination', () => {
       );
       await fixture.whenStable();
 
-      expect(getByTestId('previous-page-button')).toHaveAttribute('disabled');
+      expect(getByTestId('previous-page-button')).toHaveAttribute('aria-disabled', 'true');
 
       fireEvent.click(getByTestId('next-page-button'));
       await fixture.whenStable();
 
       expect(getByTestId('previous-page-button')).not.toHaveAttribute('data-disabled');
-      expect(getByTestId('previous-page-button')).not.toHaveAttribute('disabled');
+      expect(getByTestId('previous-page-button')).not.toHaveAttribute('aria-disabled');
       expect(getByTestId('first-page-button')).not.toHaveAttribute('data-disabled');
-      expect(getByTestId('first-page-button')).not.toHaveAttribute('disabled');
+      expect(getByTestId('first-page-button')).not.toHaveAttribute('aria-disabled');
+    });
+
+    it('should keep focus on the next button that reaching the last page disables', async () => {
+      const { getByTestId, fixture } = await render(
+        `<div ngpPagination [(ngpPaginationPage)]="page" [ngpPaginationPageCount]="5">
+          <button data-testid="next-page-button" ngpPaginationNext>Next</button>
+        </div>`,
+        {
+          imports: [NgpPagination, NgpPaginationNext],
+          componentProperties: { page: 4 },
+        },
+      );
+      await fixture.whenStable();
+      const next = getByTestId('next-page-button');
+
+      next.focus();
+      fireEvent.keyDown(next, { key: 'Enter' });
+      await fixture.whenStable();
+
+      expect(next).toHaveFocus();
+      expect(next).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('should leave disabled buttons out of the Tab order', async () => {
+      const { getByTestId, fixture } = await render(
+        `<button data-testid="before">Before</button>
+        <div ngpPagination [ngpPaginationPage]="1" [ngpPaginationPageCount]="5">
+          <button ngpPaginationFirst>First</button>
+          <button ngpPaginationPrevious>Previous</button>
+          <button data-testid="next-page-button" ngpPaginationNext>Next</button>
+        </div>`,
+        { imports: [NgpPagination, NgpPaginationFirst, NgpPaginationPrevious, NgpPaginationNext] },
+      );
+      await fixture.whenStable();
+
+      getByTestId('before').focus();
+      await userEvent.tab();
+
+      expect(getByTestId('next-page-button')).toHaveFocus();
+    });
+
+    it('should not submit an enclosing form from a disabled button', async () => {
+      const onSubmit = vi.fn((event: Event) => event.preventDefault());
+      const { getByTestId, fixture } = await render(
+        `<form (submit)="onSubmit($event)">
+          <div ngpPagination [ngpPaginationPage]="5" [ngpPaginationPageCount]="5">
+            <button data-testid="next-page-button" ngpPaginationNext>Next</button>
+          </div>
+        </form>`,
+        { imports: [NgpPagination, NgpPaginationNext], componentProperties: { onSubmit } },
+      );
+      await fixture.whenStable();
+      const next = getByTestId('next-page-button');
+
+      fireEvent.click(next);
+
+      expect(next).toHaveAttribute('type', 'button');
+      expect(onSubmit).not.toHaveBeenCalled();
     });
 
     it('should not navigate past the last page with next', async () => {
@@ -448,7 +507,7 @@ describe('NgpPagination', () => {
         'next-page-button',
         'last-page-button',
       ]) {
-        expect(getByTestId(id)).toHaveAttribute('disabled');
+        expect(getByTestId(id)).toHaveAttribute('aria-disabled', 'true');
         expect(getByTestId(id)).toHaveAttribute('data-disabled');
         expect(getByTestId(id)).toHaveAttribute('tabindex', '-1');
       }
@@ -508,7 +567,7 @@ describe('NgpPagination', () => {
       expect(getByTestId('next-page-button')).toHaveAttribute('aria-disabled', 'true');
     });
 
-    it('should re-evaluate button tabindex when pagination disabled changes', async () => {
+    it('should keep focus on a button when the pagination becomes disabled', async () => {
       const { getByTestId, rerender, fixture } = await render(
         `<div ngpPagination [ngpPaginationPage]="page" [ngpPaginationPageCount]="5" [ngpPaginationDisabled]="disabled">
           <button data-testid="next-page-button" ngpPaginationNext>Next</button>
@@ -520,11 +579,13 @@ describe('NgpPagination', () => {
       );
       const next = getByTestId('next-page-button');
       await fixture.whenStable();
-      expect(next).toHaveAttribute('tabindex', '0');
+      next.focus();
 
       await rerender({ componentProperties: { page: 2, disabled: true } });
       await fixture.whenStable();
-      expect(next).toHaveAttribute('tabindex', '-1');
+
+      expect(next).toHaveFocus();
+      expect(next).toHaveAttribute('aria-disabled', 'true');
     });
 
     it('should honour a per-button disabled input', async () => {
@@ -623,7 +684,7 @@ describe('NgpPagination', () => {
         'next-page-button',
         'last-page-button',
       ]) {
-        expect(getByTestId(id)).toHaveAttribute('disabled');
+        expect(getByTestId(id)).toHaveAttribute('aria-disabled', 'true');
         expect(getByTestId(id)).toHaveAttribute('data-disabled');
       }
 
