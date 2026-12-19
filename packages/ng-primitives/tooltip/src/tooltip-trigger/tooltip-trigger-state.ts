@@ -15,6 +15,7 @@ import {
   createHoverBridge,
   HoverBridgePoint,
   injectElementRef,
+  isTextEntryTarget,
   NgpFocusRestoration,
 } from 'ng-primitives/internal';
 import {
@@ -405,10 +406,41 @@ export const [
     // runs after the focus event is over.
     let focusShowsTooltip = false;
 
+    // Whether the last pointer on the trigger was a finger. A tap is followed by an emulated
+    // `mouseenter`, and leaves the trigger matching `:hover`, but is not a hover.
+    let touched = false;
+
+    // Whether a press closed the tooltip for the current hover or focus. That hover or focus did
+    // not ask for it again, so re-enabling must not reopen it; a new one may.
+    let hoverDismissed = false;
+    let focusDismissed = false;
+
     // Listeners
-    listener(elementRef, 'mouseenter', showFromInteraction);
-    listener(elementRef, 'mouseleave', hideFromInteraction);
-    listener(elementRef, 'blur', () => hideFromInteraction());
+    listener(elementRef, 'pointerenter', event => (touched = event.pointerType === 'touch'));
+    listener(elementRef, 'mouseenter', () => {
+      hoverDismissed = false;
+      if (!touched) {
+        showFromInteraction();
+      }
+    });
+    listener(elementRef, 'mouseleave', event => {
+      hoverDismissed = false;
+      hideFromInteraction(event);
+    });
+    listener(elementRef, 'blur', () => {
+      focusDismissed = false;
+      hideFromInteraction();
+    });
+    listener(elementRef, 'pointerdown', event => {
+      if (!isTextEntryTarget(event.target)) {
+        hideFromPress();
+      }
+    });
+    listener(elementRef, 'keydown', event => {
+      if ((event.key === 'Enter' || event.key === ' ') && !isTextEntryTarget(event.target)) {
+        hideFromPress();
+      }
+    });
 
     // Pointer focus is left to hover, and focus an overlay hands back on close (which reports a
     // keyboard origin after an Escape) is not the user arriving. 'program' still opens it: a
@@ -419,6 +451,10 @@ export const [
       .pipe(safeTakeUntilDestroyed())
       .subscribe(origin =>
         untracked(() => {
+          if (origin !== null) {
+            focusDismissed = false;
+          }
+
           focusShowsTooltip =
             origin !== null &&
             origin !== 'mouse' &&
@@ -453,7 +489,8 @@ export const [
       if (
         wasDisabled &&
         !isDisabled &&
-        (trigger.nativeElement.matches(':hover') || focusShowsTooltip)
+        ((!touched && !hoverDismissed && trigger.nativeElement.matches(':hover')) ||
+          (focusShowsTooltip && !focusDismissed))
       ) {
         showFromInteraction();
       }
@@ -654,6 +691,22 @@ export const [
       }
 
       overlay()?.cancelPendingClose();
+    }
+
+    /**
+     * Hide the tooltip as the trigger is pressed: the user is done reading what it does. This
+     * runs before the click, so a click handler can still show the tooltip.
+     * @internal
+     */
+    function hideFromPress(): void {
+      if (tooltipTriggerState().disabled()) {
+        return;
+      }
+
+      hoverDismissed = true;
+      focusDismissed = true;
+      contentHovered.set(false);
+      hide(true);
     }
 
     /**
