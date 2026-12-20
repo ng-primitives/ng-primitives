@@ -3006,3 +3006,109 @@ describe('NgpSelect container', () => {
     });
   });
 });
+
+@Component({
+  template: `
+    <div [(ngpSelectValue)]="value" ngpSelect data-testid="async-disabled-select">
+      <span>{{ value() ?? 'Select' }}</span>
+      <div *ngpSelectPortal ngpSelectDropdown data-testid="async-disabled-dropdown">
+        @for (option of options(); track option.value) {
+          <div
+            [ngpSelectOptionValue]="option.value"
+            [ngpSelectOptionDisabled]="option.disabled"
+            [attr.data-testid]="'async-opt-' + option.value"
+            ngpSelectOption
+          >
+            {{ option.value }}
+          </div>
+        }
+      </div>
+    </div>
+  `,
+  imports: [NgpSelect, NgpSelectDropdown, NgpSelectOption, NgpSelectPortal],
+})
+class AsyncAndDisabledBoundarySelectComponent {
+  readonly options = signal<Array<{ value: string; disabled: boolean }>>([
+    { value: 'DisabledFirst', disabled: true },
+    { value: 'EnabledMiddle', disabled: false },
+    { value: 'DisabledLast', disabled: true },
+  ]);
+  readonly value = signal<string | undefined>(undefined);
+}
+
+describe('NgpSelect active descendant recovery and disabled boundaries', () => {
+  it('should activate the first enabled option when reopened empty and options arrive later', async () => {
+    const user = userEvent.setup();
+    const { fixture } = await render(AsyncAndDisabledBoundarySelectComponent);
+    const component = fixture.componentInstance;
+    const select = screen.getByTestId('async-disabled-select');
+
+    // Open and close once so onOverlayClose resets activeIndex to -1
+    await user.click(select);
+    await waitFor(() => {
+      expect(screen.getByTestId('async-disabled-dropdown')).toBeInTheDocument();
+    });
+    fireEvent.keyDown(select, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('async-disabled-dropdown')).not.toBeInTheDocument();
+    });
+
+    // Reopen while empty, then deliver options asynchronously
+    component.options.set([]);
+    fixture.detectChanges();
+    await user.click(select);
+    await waitFor(() => {
+      expect(screen.getByTestId('async-disabled-dropdown')).toBeInTheDocument();
+    });
+
+    component.options.set([
+      { value: 'DisabledFirst', disabled: true },
+      { value: 'EnabledMiddle', disabled: false },
+    ]);
+    fixture.detectChanges();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('async-opt-EnabledMiddle')).toHaveAttribute('data-active', '');
+    });
+
+    fireEvent.keyDown(select, { key: 'Enter' });
+    await waitFor(() => {
+      expect(component.value()).toBe('EnabledMiddle');
+    });
+  });
+
+  it('should skip disabled boundary options on ArrowDown and ArrowUp after pointerleave clears active index', async () => {
+    const user = userEvent.setup();
+    await render(AsyncAndDisabledBoundarySelectComponent);
+    const select = screen.getByTestId('async-disabled-select');
+
+    await user.click(select);
+    const middleOption = await screen.findByTestId('async-opt-EnabledMiddle');
+    await waitFor(() => {
+      expect(middleOption).toHaveAttribute('data-active', '');
+    });
+
+    // Clear active index via pointerleave, then navigate with ArrowDown
+    fireEvent.pointerLeave(middleOption);
+    await waitFor(() => {
+      expect(middleOption).not.toHaveAttribute('data-active');
+    });
+
+    fireEvent.keyDown(select, { key: 'ArrowDown' });
+    await waitFor(() => {
+      expect(middleOption).toHaveAttribute('data-active', '');
+    });
+
+    // Clear again via pointerleave after pointer ignore lapses, then navigate with ArrowUp
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.pointerLeave(middleOption);
+    await waitFor(() => {
+      expect(middleOption).not.toHaveAttribute('data-active');
+    });
+
+    fireEvent.keyDown(select, { key: 'ArrowUp' });
+    await waitFor(() => {
+      expect(middleOption).toHaveAttribute('data-active', '');
+    });
+  });
+});

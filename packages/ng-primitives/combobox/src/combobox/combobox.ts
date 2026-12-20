@@ -625,14 +625,17 @@ export class NgpCombobox {
       return;
     }
 
-    // if there is no active option, activate the first option
+    // if there is no active option, activate the selected option or the first enabled option
     if (this.activeDescendantManager.index() === -1) {
-      const selectedOption = options.findIndex(option => this.isOptionSelected(option.value()));
+      const selectedOption = options.findIndex(
+        option => this.isOptionSelected(option.value()) && !option.disabled(),
+      );
 
-      // if there is a selected option(s), set the active descendant to the first selected option
-      const targetOption = selectedOption !== -1 ? selectedOption : 0;
-
-      this.activeDescendantManager.activateByIndex(targetOption, { origin: 'keyboard' });
+      if (selectedOption !== -1) {
+        this.activeDescendantManager.activateByIndex(selectedOption, { origin: 'keyboard' });
+      } else {
+        this.activeDescendantManager.first({ origin: 'keyboard' });
+      }
       return;
     }
 
@@ -653,12 +656,17 @@ export class NgpCombobox {
     if (options.length === 0) {
       return;
     }
-    // if there is no active option, activate the last option
+    // if there is no active option, activate the selected option or the last enabled option
     if (this.activeDescendantManager.index() === -1) {
-      const selectedOption = options.findIndex(option => this.isOptionSelected(option.value()));
-      // if there is a selected option(s), set the active descendant to the first selected option
-      const targetOption = selectedOption !== -1 ? selectedOption : options.length - 1;
-      this.activeDescendantManager.activateByIndex(targetOption, { origin: 'keyboard' });
+      const selectedOption = options.findIndex(
+        option => this.isOptionSelected(option.value()) && !option.disabled(),
+      );
+
+      if (selectedOption !== -1) {
+        this.activeDescendantManager.activateByIndex(selectedOption, { origin: 'keyboard' });
+      } else {
+        this.activeDescendantManager.last({ origin: 'keyboard' });
+      }
       return;
     }
     // otherwise activate the previous option

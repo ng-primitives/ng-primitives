@@ -194,6 +194,86 @@ describe('activeDescendantManager', () => {
     expect(manager.index()).toBe(1);
   });
 
+  it('validate() recovers without scrolling after all items become disabled and one is re-enabled', () => {
+    const scrollIntoView = vi.fn();
+    const items = signal(['A', 'B', 'C']);
+    const disabledIndices = new Set<number>();
+    const manager = TestBed.runInInjectionContext(() =>
+      activeDescendantManager({
+        count: computed(() => items().length),
+        getItemId: index => `opt-${index}`,
+        isItemDisabled: index => disabledIndices.has(index),
+        scrollIntoView,
+        disabled: signal(false),
+        wrap: signal(false),
+      }),
+    );
+
+    manager.activateByIndex(1, { scroll: false });
+    disabledIndices.add(0);
+    disabledIndices.add(1);
+    disabledIndices.add(2);
+    scrollIntoView.mockClear();
+
+    manager.validate();
+    expect(manager.index()).toBe(-1);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    disabledIndices.delete(2);
+    manager.validate();
+    expect(manager.index()).toBe(2);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('validate() fulfills pending first() or last() activation when options arrive after an empty open', () => {
+    const scrollIntoView = vi.fn();
+    const items = signal<string[]>([]);
+    const disabledIndices = new Set<number>([0]);
+    const manager = TestBed.runInInjectionContext(() =>
+      activeDescendantManager({
+        count: computed(() => items().length),
+        getItemId: index => `opt-${index}`,
+        isItemDisabled: index => disabledIndices.has(index),
+        scrollIntoView,
+        disabled: signal(false),
+        wrap: signal(false),
+      }),
+    );
+
+    // Simulate closing a dropdown (reset to -1) then reopening while empty with first()
+    manager.reset();
+    manager.first();
+    expect(manager.index()).toBe(-1);
+
+    items.set(['A', 'B', 'C']);
+    scrollIntoView.mockClear();
+    manager.validate();
+    expect(manager.index()).toBe(1);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    // Simulate closing then reopening while empty with last(), including an intermediate empty validate()
+    items.set([]);
+    manager.reset();
+    manager.last();
+    manager.validate();
+    expect(manager.index()).toBe(-1);
+
+    items.set(['A', 'B', 'C']);
+    scrollIntoView.mockClear();
+    manager.validate();
+    expect(manager.index()).toBe(2);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    // A deliberate reset() while pending cancels recovery
+    items.set([]);
+    manager.reset();
+    manager.first();
+    manager.reset();
+    items.set(['A', 'B', 'C']);
+    manager.validate();
+    expect(manager.index()).toBe(-1);
+  });
+
   describe('typeahead', () => {
     it('jumps to the next item whose label matches (case-insensitive)', () => {
       const manager = createManager(['Apple', 'Banana', 'Cherry']);

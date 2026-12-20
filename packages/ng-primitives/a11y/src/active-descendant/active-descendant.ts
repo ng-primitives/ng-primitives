@@ -114,9 +114,11 @@ export function activeDescendantManager({
   const disposables = injectDisposables();
 
   const activeIndex = signal<number>(0);
-  // Distinguishes a deliberate clear (e.g. pointerleave -> reset()) from a fallback -1
-  // set by validate() when all items were removed or disabled.
-  let clearedByValidation = false;
+  // Tracks whether -1 should recover automatically when enabled items arrive in validate():
+  // - 'first' when validate() deactivated due to no enabled items, or first() found none
+  // - 'last' when last() found no enabled items (e.g. opening with activate: 'last' while empty)
+  // - null when cleared deliberately via reset() / activateByIndex(-1)
+  let pendingRecovery: 'first' | 'last' | null = null;
   // the origin belongs to the item it was recorded for, so it follows that item across re-indexing
   const lastActivation = signal<{ origin: NgpActivationOrigin; id: string | undefined } | null>(
     null,
@@ -188,7 +190,7 @@ export function activeDescendantManager({
       lastActivation.set({ origin: activationOrigin ?? 'program', id: itemId });
     }
 
-    clearedByValidation = false;
+    pendingRecovery = null;
     activeIndex.set(index);
 
     if (index < 0 || index >= count()) {
@@ -210,20 +212,36 @@ export function activeDescendantManager({
   }
 
   function first(options: ActivationOptions = {}): void {
+    if (disabled() || (options.origin === 'pointer' && isIgnoringPointer)) {
+      return;
+    }
+
     for (let i = 0; i < count(); i++) {
       if (!isItemDisabled(i)) {
         activateByIndex(i, options);
         return;
       }
     }
+
+    if (activeIndex() === -1) {
+      pendingRecovery = 'first';
+    }
   }
 
   function last(options: ActivationOptions = {}): void {
+    if (disabled() || (options.origin === 'pointer' && isIgnoringPointer)) {
+      return;
+    }
+
     for (let i = count() - 1; i >= 0; i--) {
       if (!isItemDisabled(i)) {
         activateByIndex(i, options);
         return;
       }
+    }
+
+    if (activeIndex() === -1) {
+      pendingRecovery = 'last';
     }
   }
 
@@ -275,23 +293,34 @@ export function activeDescendantManager({
 
     // A deliberately cleared active index (-1, for example after pointerleave) is preserved so
     // changing rendered options during virtual scrolling does not jump to index 0. If validate()
-    // itself deactivated the index because no enabled items existed, allow recovery once items return.
-    if (index === -1 && !clearedByValidation) {
+    // itself deactivated the index (or first()/last() found no enabled items), recover once
+    // enabled items return.
+    if (index === -1 && pendingRecovery === null) {
       return;
     }
 
-    // if the index is out of bounds or now disabled, move to the first enabled item without scrolling
+    // if the index is out of bounds or now disabled, move to an enabled item without scrolling
     if (index < 0 || index >= count() || isItemDisabled(index)) {
-      // find the first enabled item
-      for (let i = 0; i < count(); i++) {
-        if (!isItemDisabled(i)) {
-          activateByIndex(i, { scroll: false });
-          return;
+      const recoveryTarget = pendingRecovery ?? 'first';
+
+      if (recoveryTarget === 'last') {
+        for (let i = count() - 1; i >= 0; i--) {
+          if (!isItemDisabled(i)) {
+            activateByIndex(i, { scroll: false });
+            return;
+          }
+        }
+      } else {
+        for (let i = 0; i < count(); i++) {
+          if (!isItemDisabled(i)) {
+            activateByIndex(i, { scroll: false });
+            return;
+          }
         }
       }
       // if no enabled items, deactivate and allow recovery when enabled items return
       activateByIndex(-1, { scroll: false });
-      clearedByValidation = true;
+      pendingRecovery = recoveryTarget;
     }
   }
 

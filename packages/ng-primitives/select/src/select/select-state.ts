@@ -760,16 +760,17 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           return;
         }
 
-        // if there is no active option, activate the first option
+        // if there is no active option, activate the selected option or the first enabled option
         if (activeDescendantManagerInstance.index() === -1) {
-          const selectedOption = currentOptions.findIndex(option =>
-            isOptionSelected(option.value()),
+          const selectedOption = currentOptions.findIndex(
+            option => isOptionSelected(option.value()) && !option.disabled(),
           );
 
-          // if there is a selected option(s), set the active descendant to the first selected option
-          const targetOption = selectedOption !== -1 ? selectedOption : 0;
-
-          activeDescendantManagerInstance.activateByIndex(targetOption, { origin: 'keyboard' });
+          if (selectedOption !== -1) {
+            activeDescendantManagerInstance.activateByIndex(selectedOption, { origin: 'keyboard' });
+          } else {
+            activeDescendantManagerInstance.first({ origin: 'keyboard' });
+          }
           return;
         }
 
@@ -790,14 +791,17 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         if (currentOptions.length === 0) {
           return;
         }
-        // if there is no active option, activate the last option
+        // if there is no active option, activate the selected option or the last enabled option
         if (activeDescendantManagerInstance.index() === -1) {
-          const selectedOption = currentOptions.findIndex(option =>
-            isOptionSelected(option.value()),
+          const selectedOption = currentOptions.findIndex(
+            option => isOptionSelected(option.value()) && !option.disabled(),
           );
-          // if there is a selected option(s), set the active descendant to the first selected option
-          const targetOption = selectedOption !== -1 ? selectedOption : currentOptions.length - 1;
-          activeDescendantManagerInstance.activateByIndex(targetOption, { origin: 'keyboard' });
+
+          if (selectedOption !== -1) {
+            activeDescendantManagerInstance.activateByIndex(selectedOption, { origin: 'keyboard' });
+          } else {
+            activeDescendantManagerInstance.last({ origin: 'keyboard' });
+          }
           return;
         }
         // otherwise activate the previous option

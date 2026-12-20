@@ -3220,4 +3220,135 @@ describe('NgpCombobox ArrowUp open options and scrolling', () => {
       expect(lastOption).toHaveAttribute('data-active');
     });
   });
+
+  it('activates the first enabled option when reopened empty and options arrive later', async () => {
+    @Component({
+      imports: [
+        NgpCombobox,
+        NgpComboboxInput,
+        NgpComboboxDropdown,
+        NgpComboboxOption,
+        NgpComboboxPortal,
+      ],
+      template: `
+        <div [(ngpComboboxValue)]="value" ngpCombobox>
+          <input ngpComboboxInput />
+          <div *ngpComboboxPortal ngpComboboxDropdown>
+            @for (option of options(); track option.value) {
+              <div
+                [ngpComboboxOptionValue]="option.value"
+                [ngpComboboxOptionDisabled]="option.disabled"
+                [attr.data-testid]="'async-cb-opt-' + option.value"
+                ngpComboboxOption
+              >
+                {{ option.value }}
+              </div>
+            }
+          </div>
+        </div>
+      `,
+    })
+    class AsyncComboboxComponent {
+      readonly options = signal<Array<{ value: string; disabled: boolean }>>([
+        { value: 'DisabledFirst', disabled: true },
+        { value: 'EnabledMiddle', disabled: false },
+        { value: 'DisabledLast', disabled: true },
+      ]);
+      readonly value = signal<string | undefined>(undefined);
+    }
+
+    const { fixture, detectChanges } = await render(AsyncComboboxComponent);
+    const component = fixture.componentInstance;
+    const input = screen.getByRole('combobox');
+    input.focus();
+
+    // Open and close once so onOverlayClosed resets active index to -1
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => {
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+    });
+    await userEvent.keyboard('{escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    });
+
+    // Reopen while empty, then deliver options asynchronously
+    component.options.set([]);
+    detectChanges();
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => {
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+    });
+
+    component.options.set([
+      { value: 'DisabledFirst', disabled: true },
+      { value: 'EnabledMiddle', disabled: false },
+    ]);
+    detectChanges();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('async-cb-opt-EnabledMiddle')).toHaveAttribute('data-active');
+    });
+  });
+
+  it('skips disabled boundary options on ArrowDown and ArrowUp after pointerleave clears active index', async () => {
+    @Component({
+      imports: [
+        NgpCombobox,
+        NgpComboboxInput,
+        NgpComboboxDropdown,
+        NgpComboboxOption,
+        NgpComboboxPortal,
+      ],
+      template: `
+        <div ngpCombobox>
+          <input ngpComboboxInput />
+          <div *ngpComboboxPortal ngpComboboxDropdown>
+            <div [ngpComboboxOptionDisabled]="true" ngpComboboxOption ngpComboboxOptionValue="A">
+              A
+            </div>
+            <div data-testid="cb-enabled-middle" ngpComboboxOption ngpComboboxOptionValue="B">
+              B
+            </div>
+            <div [ngpComboboxOptionDisabled]="true" ngpComboboxOption ngpComboboxOptionValue="C">
+              C
+            </div>
+          </div>
+        </div>
+      `,
+    })
+    class DisabledBoundaryComboboxComponent {}
+
+    await render(DisabledBoundaryComboboxComponent);
+    const input = screen.getByRole('combobox');
+    input.focus();
+
+    await userEvent.keyboard('{arrowdown}');
+    const middleOption = await screen.findByTestId('cb-enabled-middle');
+    await waitFor(() => {
+      expect(middleOption).toHaveAttribute('data-active');
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.pointerLeave(middleOption);
+    await waitFor(() => {
+      expect(middleOption).not.toHaveAttribute('data-active');
+    });
+
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => {
+      expect(middleOption).toHaveAttribute('data-active');
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.pointerLeave(middleOption);
+    await waitFor(() => {
+      expect(middleOption).not.toHaveAttribute('data-active');
+    });
+
+    await userEvent.keyboard('{arrowup}');
+    await waitFor(() => {
+      expect(middleOption).toHaveAttribute('data-active');
+    });
+  });
 });
