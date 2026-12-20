@@ -2,6 +2,7 @@ import { FocusMonitor } from '@angular/cdk/a11y';
 import { Component, Directive, ElementRef, inject, input, NgZone, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { provideRouter, Router, RouterLink } from '@angular/router';
 import { fireEvent, render } from '@testing-library/angular';
 import { NgpButton } from 'ng-primitives/button';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -42,6 +43,93 @@ describe('NgpButton', () => {
     const anchor = container.getByTestId('button');
 
     expect(anchor).not.toHaveAttribute('disabled');
+  });
+
+  describe('disabled anchor', () => {
+    const link = `<a href="#ngp-disabled-link" ngpButton [disabled]="true" (click)="clicks = clicks + 1">Open</a>`;
+
+    async function setup(template = link) {
+      @Component({ imports: [NgpButton], template })
+      class AnchorHost {
+        clicks = 0;
+      }
+      const view = await render(AnchorHost);
+      return { view, anchor: view.getByRole('link', { hidden: true }) };
+    }
+
+    afterEach(() => (window.location.hash = ''));
+
+    it('does not follow the link on click', async () => {
+      const { anchor } = await setup();
+
+      await userEvent.click(anchor, { force: true });
+
+      expect(window.location.hash).not.toBe('#ngp-disabled-link');
+    });
+
+    it('does not run click handlers', async () => {
+      const { view, anchor } = await setup();
+
+      await userEvent.click(anchor, { force: true });
+
+      expect(view.fixture.componentInstance.clicks).toBe(0);
+    });
+
+    it('cancels a middle click', async () => {
+      const { anchor } = await setup();
+      const event = new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 });
+
+      anchor.dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('does not follow the link on Enter', async () => {
+      const { anchor } = await setup(
+        `<a href="#ngp-disabled-link" ngpButton [disabled]="true" tabindex="0">Open</a>`,
+      );
+
+      anchor.focus();
+      await userEvent.keyboard('{Enter}');
+
+      expect(window.location.hash).not.toBe('#ngp-disabled-link');
+    });
+
+    it('does not navigate a routerLink', async () => {
+      @Component({
+        imports: [NgpButton, RouterLink],
+        template: `
+          <a [disabled]="true" routerLink="/ngp-disabled-link" ngpButton>Open</a>
+        `,
+      })
+      class RouterLinkHost {}
+      const view = await render(RouterLinkHost, { providers: [provideRouter([])] });
+      const navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+
+      await userEvent.click(view.getByRole('link', { hidden: true }), { force: true });
+
+      expect(navigateByUrl).not.toHaveBeenCalled();
+    });
+
+    it('follows the link again when enabled', async () => {
+      const { anchor } = await setup(
+        `<a href="#ngp-disabled-link" ngpButton [disabled]="false">Open</a>`,
+      );
+
+      await userEvent.click(anchor);
+
+      expect(window.location.hash).toBe('#ngp-disabled-link');
+    });
+
+    it('keeps a soft-disabled link actionable', async () => {
+      const { anchor } = await setup(
+        `<a href="#ngp-disabled-link" ngpButton disabled="soft">Open</a>`,
+      );
+
+      await userEvent.click(anchor, { force: true });
+
+      expect(window.location.hash).toBe('#ngp-disabled-link');
+    });
   });
 
   it('should set aria-disabled but not the native disabled attribute when soft disabled', async () => {
