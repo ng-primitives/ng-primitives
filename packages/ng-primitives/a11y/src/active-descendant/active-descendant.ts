@@ -114,6 +114,9 @@ export function activeDescendantManager({
   const disposables = injectDisposables();
 
   const activeIndex = signal<number>(0);
+  // Distinguishes a deliberate clear (e.g. pointerleave -> reset()) from a fallback -1
+  // set by validate() when all items were removed or disabled.
+  let clearedByValidation = false;
   // the origin belongs to the item it was recorded for, so it follows that item across re-indexing
   const lastActivation = signal<{ origin: NgpActivationOrigin; id: string | undefined } | null>(
     null,
@@ -185,6 +188,7 @@ export function activeDescendantManager({
       lastActivation.set({ origin: activationOrigin ?? 'program', id: itemId });
     }
 
+    clearedByValidation = false;
     activeIndex.set(index);
 
     if (index < 0 || index >= count()) {
@@ -269,14 +273,15 @@ export function activeDescendantManager({
   function validate(): void {
     const index = activeIndex();
 
-    // A cleared active index (-1) is deliberate (for example after pointerleave); leave it
-    // alone so changing rendered options during virtual scrolling does not jump to index 0.
-    if (index < 0) {
+    // A deliberately cleared active index (-1, for example after pointerleave) is preserved so
+    // changing rendered options during virtual scrolling does not jump to index 0. If validate()
+    // itself deactivated the index because no enabled items existed, allow recovery once items return.
+    if (index === -1 && !clearedByValidation) {
       return;
     }
 
     // if the index is out of bounds or now disabled, move to the first enabled item without scrolling
-    if (index >= count() || isItemDisabled(index)) {
+    if (index < 0 || index >= count() || isItemDisabled(index)) {
       // find the first enabled item
       for (let i = 0; i < count(); i++) {
         if (!isItemDisabled(i)) {
@@ -284,8 +289,9 @@ export function activeDescendantManager({
           return;
         }
       }
-      // if no enabled items, deactivate
+      // if no enabled items, deactivate and allow recovery when enabled items return
       activateByIndex(-1, { scroll: false });
+      clearedByValidation = true;
     }
   }
 

@@ -176,6 +176,22 @@ describe('activeDescendantManager', () => {
     manager.validate();
     expect(manager.index()).toBe(1);
     expect(scrollIntoView).not.toHaveBeenCalled();
+
+    // When all items disappear, validate() clears to -1, then recovers when items return
+    items.set([]);
+    manager.validate();
+    expect(manager.index()).toBe(-1);
+
+    items.set(['A', 'B']);
+    scrollIntoView.mockClear();
+    manager.validate();
+    expect(manager.index()).toBe(1);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    // Out-of-range negative indices other than -1 are still repaired
+    manager.activateByIndex(-2, { scroll: false });
+    manager.validate();
+    expect(manager.index()).toBe(1);
   });
 
   describe('typeahead', () => {
