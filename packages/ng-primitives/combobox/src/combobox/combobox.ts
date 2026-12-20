@@ -632,7 +632,8 @@ export class NgpCombobox {
       );
 
       if (selectedOption !== -1) {
-        this.activeDescendantManager.activateByIndex(selectedOption, { origin: 'keyboard' });
+        const targetIndex = options[selectedOption].index() ?? selectedOption;
+        this.activeDescendantManager.activateByIndex(targetIndex, { origin: 'keyboard' });
       } else {
         this.activeDescendantManager.first({ origin: 'keyboard' });
       }
@@ -663,7 +664,8 @@ export class NgpCombobox {
       );
 
       if (selectedOption !== -1) {
-        this.activeDescendantManager.activateByIndex(selectedOption, { origin: 'keyboard' });
+        const targetIndex = options[selectedOption].index() ?? selectedOption;
+        this.activeDescendantManager.activateByIndex(targetIndex, { origin: 'keyboard' });
       } else {
         this.activeDescendantManager.last({ origin: 'keyboard' });
       }

@@ -115,10 +115,10 @@ export function activeDescendantManager({
 
   const activeIndex = signal<number>(0);
   // Tracks whether -1 should recover automatically when enabled items arrive in validate():
-  // - 'first' when validate() deactivated due to no enabled items, or first() found none
-  // - 'last' when last() found no enabled items (e.g. opening with activate: 'last' while empty)
+  // - target 'first' when validate() deactivated due to no enabled items, or first() found none
+  // - target 'last' when last() found no enabled items (e.g. opening with activate: 'last' while empty)
   // - null when cleared deliberately via reset() / activateByIndex(-1)
-  let pendingRecovery: 'first' | 'last' | null = null;
+  let pendingRecovery: { target: 'first' | 'last'; origin?: NgpActivationOrigin } | null = null;
   // the origin belongs to the item it was recorded for, so it follows that item across re-indexing
   const lastActivation = signal<{ origin: NgpActivationOrigin; id: string | undefined } | null>(
     null,
@@ -224,7 +224,7 @@ export function activeDescendantManager({
     }
 
     if (activeIndex() === -1) {
-      pendingRecovery = 'first';
+      pendingRecovery = { target: 'first', origin: options.origin };
     }
   }
 
@@ -241,7 +241,7 @@ export function activeDescendantManager({
     }
 
     if (activeIndex() === -1) {
-      pendingRecovery = 'last';
+      pendingRecovery = { target: 'last', origin: options.origin };
     }
   }
 
@@ -301,26 +301,26 @@ export function activeDescendantManager({
 
     // if the index is out of bounds or now disabled, move to an enabled item without scrolling
     if (index < 0 || index >= count() || isItemDisabled(index)) {
-      const recoveryTarget = pendingRecovery ?? 'first';
+      const recovery = pendingRecovery ?? { target: 'first' };
 
-      if (recoveryTarget === 'last') {
+      if (recovery.target === 'last') {
         for (let i = count() - 1; i >= 0; i--) {
           if (!isItemDisabled(i)) {
-            activateByIndex(i, { scroll: false });
+            activateByIndex(i, { scroll: false, origin: recovery.origin });
             return;
           }
         }
       } else {
         for (let i = 0; i < count(); i++) {
           if (!isItemDisabled(i)) {
-            activateByIndex(i, { scroll: false });
+            activateByIndex(i, { scroll: false, origin: recovery.origin });
             return;
           }
         }
       }
       // if no enabled items, deactivate and allow recovery when enabled items return
       activateByIndex(-1, { scroll: false });
-      pendingRecovery = recoveryTarget;
+      pendingRecovery = recovery;
     }
   }
 

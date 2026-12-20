@@ -242,19 +242,20 @@ describe('activeDescendantManager', () => {
 
     // Simulate closing a dropdown (reset to -1) then reopening while empty with first()
     manager.reset();
-    manager.first();
+    manager.first({ origin: 'keyboard' });
     expect(manager.index()).toBe(-1);
 
     items.set(['A', 'B', 'C']);
     scrollIntoView.mockClear();
     manager.validate();
     expect(manager.index()).toBe(1);
+    expect(manager.origin()).toBe('keyboard');
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     // Simulate closing then reopening while empty with last(), including an intermediate empty validate()
     items.set([]);
     manager.reset();
-    manager.last();
+    manager.last({ origin: 'keyboard' });
     manager.validate();
     expect(manager.index()).toBe(-1);
 
@@ -262,6 +263,7 @@ describe('activeDescendantManager', () => {
     scrollIntoView.mockClear();
     manager.validate();
     expect(manager.index()).toBe(2);
+    expect(manager.origin()).toBe('keyboard');
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     // A deliberate reset() while pending cancels recovery

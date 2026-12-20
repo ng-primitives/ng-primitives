@@ -767,7 +767,8 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           );
 
           if (selectedOption !== -1) {
-            activeDescendantManagerInstance.activateByIndex(selectedOption, { origin: 'keyboard' });
+            const targetIndex = currentOptions[selectedOption].index() ?? selectedOption;
+            activeDescendantManagerInstance.activateByIndex(targetIndex, { origin: 'keyboard' });
           } else {
             activeDescendantManagerInstance.first({ origin: 'keyboard' });
           }
@@ -798,7 +799,8 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           );
 
           if (selectedOption !== -1) {
-            activeDescendantManagerInstance.activateByIndex(selectedOption, { origin: 'keyboard' });
+            const targetIndex = currentOptions[selectedOption].index() ?? selectedOption;
+            activeDescendantManagerInstance.activateByIndex(targetIndex, { origin: 'keyboard' });
           } else {
             activeDescendantManagerInstance.last({ origin: 'keyboard' });
           }
