@@ -86,7 +86,9 @@ export interface NgpActiveDescendantManagerState {
    */
   previous: (options?: ActivationOptions) => void;
   /**
-   * Ensure there is an active descendant, this is useful when the items in the group change.
+   * Ensure the current active descendant is still valid when the items in the group change.
+   * Leaves an intentionally cleared (`-1`) index alone, and repairs out-of-range or disabled
+   * indices without scrolling.
    */
   validate: () => void;
   /**
@@ -267,17 +269,23 @@ export function activeDescendantManager({
   function validate(): void {
     const index = activeIndex();
 
-    // if the index is out of bounds, reset it
-    if (index >= count() || index < 0 || isItemDisabled(index)) {
+    // A cleared active index (-1) is deliberate (for example after pointerleave); leave it
+    // alone so changing rendered options during virtual scrolling does not jump to index 0.
+    if (index < 0) {
+      return;
+    }
+
+    // if the index is out of bounds or now disabled, move to the first enabled item without scrolling
+    if (index >= count() || isItemDisabled(index)) {
       // find the first enabled item
       for (let i = 0; i < count(); i++) {
         if (!isItemDisabled(i)) {
-          activateByIndex(i);
+          activateByIndex(i, { scroll: false });
           return;
         }
       }
       // if no enabled items, deactivate
-      activateByIndex(-1);
+      activateByIndex(-1, { scroll: false });
     }
   }
 

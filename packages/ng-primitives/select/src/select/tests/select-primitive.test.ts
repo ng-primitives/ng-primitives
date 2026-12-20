@@ -1825,6 +1825,49 @@ describe('NgpSelect', () => {
         scrollIntoViewSpy.mockRestore();
       });
 
+      it('should not jump back to the first option when rendered rows change after pointerleave', async () => {
+        const { fixture } = await render(VirtualScrollingTestComponent);
+        const component = fixture.componentInstance;
+
+        const user = userEvent.setup();
+        const select = screen.getByTestId('virtual-select');
+        await user.click(select);
+
+        await waitFor(() => {
+          expect(component.open).toBeTruthy();
+        });
+
+        // Simulate scrolling to the middle of the virtual list
+        component.startIndex = 8;
+        component.endIndex = 13;
+        fixture.detectChanges();
+
+        const option10 = screen.getByTestId('virtual-option-10');
+        fireEvent.pointerEnter(option10);
+        await waitFor(() => {
+          expect(option10).toHaveAttribute('data-active');
+        });
+
+        // Pointer leaves the option (clears active descendant to -1)
+        fireEvent.pointerLeave(option10);
+        await waitFor(() => {
+          expect(option10).not.toHaveAttribute('data-active');
+        });
+
+        // Reset scroll spy and simulate further scrolling that updates rendered rows
+        component.scrollToOptionCalled = false;
+        component.lastScrollIndex = -1;
+        component.startIndex = 10;
+        component.endIndex = 15;
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        // Must stay cleared and must not scroll back to index 0
+        expect(component.scrollToOptionCalled).toBe(false);
+        expect(component.lastScrollIndex).toBe(-1);
+        expect(select).not.toHaveAttribute('aria-activedescendant');
+      });
+
       it('should handle Home and End keys with virtual scrolling', async () => {
         const { fixture } = await render(VirtualScrollingTestComponent);
         const component = fixture.componentInstance;

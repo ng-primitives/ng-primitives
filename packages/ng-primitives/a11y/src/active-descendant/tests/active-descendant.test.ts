@@ -1,7 +1,7 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { activeDescendantManager, NgpActiveDescendantManagerState } from 'ng-primitives/a11y';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 interface ManagerOptions {
   /** Indices that should report as disabled. */
@@ -124,11 +124,58 @@ describe('activeDescendantManager', () => {
     expect(manager.index()).toBe(1);
   });
 
-  it('validate() moves to the first enabled item when the active index is invalid', () => {
-    const manager = createManager(['A', 'B', 'C'], { disabledIndices: [0] });
-    manager.reset(); // index -1 is invalid
+  it('validate() leaves a cleared (-1) index alone without scrolling', () => {
+    const scrollIntoView = vi.fn();
+    const items = signal(['A', 'B', 'C']);
+    const manager = TestBed.runInInjectionContext(() =>
+      activeDescendantManager({
+        count: computed(() => items().length),
+        getItemId: index => `opt-${index}`,
+        isItemDisabled: () => false,
+        scrollIntoView,
+        disabled: signal(false),
+        wrap: signal(false),
+      }),
+    );
+
+    manager.reset({ origin: 'pointer' });
+    scrollIntoView.mockClear();
+
+    manager.validate();
+
+    expect(manager.index()).toBe(-1);
+    expect(manager.id()).toBeUndefined();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('validate() moves to the first enabled item without scrolling when the active index is out of range or disabled', () => {
+    const scrollIntoView = vi.fn();
+    const items = signal(['A', 'B', 'C']);
+    const disabledIndices = new Set<number>([0]);
+    const manager = TestBed.runInInjectionContext(() =>
+      activeDescendantManager({
+        count: computed(() => items().length),
+        getItemId: index => `opt-${index}`,
+        isItemDisabled: index => disabledIndices.has(index),
+        scrollIntoView,
+        disabled: signal(false),
+        wrap: signal(false),
+      }),
+    );
+
+    // Initial index 0 is disabled
     manager.validate();
     expect(manager.index()).toBe(1);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    // Activate last item, then shrink the list so the index is out of range
+    manager.activateByIndex(2, { scroll: false });
+    items.set(['A', 'B']);
+    scrollIntoView.mockClear();
+
+    manager.validate();
+    expect(manager.index()).toBe(1);
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
   describe('typeahead', () => {
