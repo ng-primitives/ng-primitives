@@ -168,8 +168,8 @@ describe('host element bindings', () => {
       // the handler's own failure is rethrown, which is expected here
     }
 
-    expect(reported).toContain(first);
-    expect(reported).toContain(second);
+    expect(reported.filter(error => error === first)).toHaveLength(1);
+    expect(reported.filter(error => error === second)).toHaveLength(1);
   });
 
   it('should report a binding that throws undefined', async () => {
