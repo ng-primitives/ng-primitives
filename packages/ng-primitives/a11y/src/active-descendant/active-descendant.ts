@@ -178,7 +178,8 @@ export function activeDescendantManager({
     }
 
     // ensure any pointer interactions triggered via scrolling due to keyboard navigation are ignored
-    if (activationOrigin === 'keyboard') {
+    // (nothing scrolls when scroll is false, so there is nothing to ignore)
+    if (activationOrigin === 'keyboard' && scroll) {
       startIgnoringPointer();
     }
 
