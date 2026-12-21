@@ -746,17 +746,15 @@ export function emitter<T>({
   });
 }
 
-interface HostBinding {
-  /** A new object each time the binding's signals change, so an unchanged binding reads the same one. */
-  readonly change: Signal<{ readonly value: unknown }>;
-  readonly write: (value: unknown) => void;
-  last: { readonly value: unknown } | null;
-  /** The error last reported, which the computed rethrows until the binding's signals change. */
-  failure: unknown;
-}
+/** One evaluation of a binding: the value it read, or what reading it threw. */
+type BindingOutcome = { readonly value: unknown } | { readonly error: unknown };
 
-/** Marks a binding with no reported failure; any thrown value, `undefined` included, differs. */
-const NO_FAILURE = Symbol('no failure');
+interface HostBinding {
+  /** A new outcome each time the binding's signals change, so an unchanged binding reads the same one. */
+  readonly outcome: Signal<BindingOutcome>;
+  readonly write: (value: unknown) => void;
+  last: BindingOutcome | null;
+}
 
 interface HostBindingGroup {
   readonly bindings: HostBinding[];
@@ -792,10 +790,18 @@ function bindingEffect<T>(
   }
 
   const binding: HostBinding = {
-    change: computed(() => ({ value: read() }), { equal: () => false }),
+    outcome: computed(
+      (): BindingOutcome => {
+        try {
+          return { value: read() };
+        } catch (error) {
+          return { error };
+        }
+      },
+      { equal: () => false },
+    ),
     write: write as (value: unknown) => void,
     last: null,
-    failure: NO_FAILURE,
   };
   const existing = hostBindingGroups.get(host);
 
@@ -814,46 +820,45 @@ function bindingEffect<T>(
   afterRenderEffect(() => {
     group.size();
 
-    // A failing binding is reported once and skipped, so it cannot stop the element's other
-    // bindings, and a sibling's change does not report it again. Reporting waits until every
-    // binding has run, so an ErrorHandler that throws cannot stop them either.
+    // Each outcome is handled once: a sibling's change does not rewrite a binding or report its
+    // failure again, while a change to its own signals does, even if it throws the same value.
+    // A failing binding cannot stop the others, and neither can an ErrorHandler that throws, as
+    // reporting waits until every binding has run.
     const failures: unknown[] = [];
 
     for (const item of group.bindings) {
+      const outcome = item.outcome();
+
+      if (outcome === item.last) {
+        continue;
+      }
+
+      item.last = outcome;
+
+      if ('error' in outcome) {
+        failures.push(outcome.error);
+        continue;
+      }
+
       try {
-        const change = item.change();
-
-        if (change === item.last) {
-          continue;
-        }
-
-        item.last = change;
-        item.failure = NO_FAILURE;
-        item.write(change.value);
+        item.write(outcome.value);
       } catch (error) {
-        if (!Object.is(error, item.failure)) {
-          item.failure = error;
-          failures.push(error);
-        }
+        failures.push(error);
       }
     }
 
-    // Every failure reaches the handler even if it throws for one of them; the first handler
-    // error is rethrown afterwards rather than swallowed.
-    let handlerFailure: unknown = NO_FAILURE;
+    const handlerFailures: unknown[] = [];
 
     for (const error of failures) {
       try {
         errorHandler.handleError(error);
       } catch (caught) {
-        if (handlerFailure === NO_FAILURE) {
-          handlerFailure = caught;
-        }
+        handlerFailures.push(caught);
       }
     }
 
-    if (handlerFailure !== NO_FAILURE) {
-      throw handlerFailure;
+    if (handlerFailures.length > 0) {
+      throw handlerFailures[0];
     }
   });
 }

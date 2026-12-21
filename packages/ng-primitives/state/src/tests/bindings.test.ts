@@ -227,6 +227,32 @@ describe('host element bindings', () => {
     expect(host.getAttribute('aria-label')).toBe('written');
   });
 
+  it('should report a failure again when its own signals change, even with the same error', async () => {
+    const handleError = vi.fn();
+    const failure = new Error('broken binding');
+
+    @Component({ selector: 'app-same-failure', template: '' })
+    class SameFailure {
+      readonly revision = signal(0);
+
+      constructor() {
+        attrBinding(inject<ElementRef<HTMLElement>>(ElementRef), 'aria-busy', () => {
+          this.revision();
+          throw failure;
+        });
+      }
+    }
+
+    const { fixture } = await render(SameFailure, {
+      providers: [{ provide: ErrorHandler, useValue: { handleError } }],
+    });
+
+    fixture.componentInstance.revision.set(1);
+    await fixture.whenStable();
+
+    expect(handleError).toHaveBeenCalledTimes(2);
+  });
+
   it('should report a binding again when it fails after recovering', async () => {
     const handleError = vi.fn();
     const failure = new Error('broken binding');
