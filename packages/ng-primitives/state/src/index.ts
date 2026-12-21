@@ -755,6 +755,9 @@ interface HostBinding {
   failure: unknown;
 }
 
+/** Marks a binding with no reported failure; any thrown value, `undefined` included, differs. */
+const NO_FAILURE = Symbol('no failure');
+
 interface HostBindingGroup {
   readonly bindings: HostBinding[];
   /** Bumped when a binding joins, so a group whose effect already ran picks it up. */
@@ -792,7 +795,7 @@ function bindingEffect<T>(
     change: computed(() => ({ value: read() }), { equal: () => false }),
     write: write as (value: unknown) => void,
     last: null,
-    failure: undefined,
+    failure: NO_FAILURE,
   };
   const existing = hostBindingGroups.get(host);
 
@@ -811,9 +814,12 @@ function bindingEffect<T>(
   afterRenderEffect(() => {
     group.size();
 
+    // A failing binding is reported once and skipped, so it cannot stop the element's other
+    // bindings, and a sibling's change does not report it again. Reporting waits until every
+    // binding has run, so an ErrorHandler that throws cannot stop them either.
+    const failures: unknown[] = [];
+
     for (const item of group.bindings) {
-      // A failing binding is reported once and skipped, so it cannot stop the element's other
-      // bindings, and a sibling's change does not report it again.
       try {
         const change = item.change();
 
@@ -822,14 +828,18 @@ function bindingEffect<T>(
         }
 
         item.last = change;
-        item.failure = undefined;
+        item.failure = NO_FAILURE;
         item.write(change.value);
       } catch (error) {
-        if (error !== item.failure) {
+        if (!Object.is(error, item.failure)) {
           item.failure = error;
-          errorHandler.handleError(error);
+          failures.push(error);
         }
       }
+    }
+
+    for (const error of failures) {
+      errorHandler.handleError(error);
     }
   });
 }

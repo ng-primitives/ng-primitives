@@ -127,6 +127,61 @@ describe('host element bindings', () => {
     expect(host.getAttribute('aria-label')).toBe('still updates');
   });
 
+  it('should report a binding that throws undefined', async () => {
+    const handleError = vi.fn();
+
+    @Component({ selector: 'app-throws-undefined', template: '' })
+    class ThrowsUndefined {
+      constructor() {
+        attrBinding(inject<ElementRef<HTMLElement>>(ElementRef), 'aria-busy', () => {
+          throw undefined;
+        });
+      }
+    }
+
+    await render(ThrowsUndefined, {
+      providers: [{ provide: ErrorHandler, useValue: { handleError } }],
+    });
+
+    expect(handleError).toHaveBeenCalledWith(undefined);
+  });
+
+  it('should write every binding even when the error handler throws', async () => {
+    @Component({ selector: 'app-handler-throws', template: '' })
+    class HandlerThrows {
+      constructor() {
+        const element = inject<ElementRef<HTMLElement>>(ElementRef);
+        attrBinding(element, 'aria-busy', () => {
+          throw new Error('broken binding');
+        });
+        attrBinding(element, 'aria-label', () => 'written');
+      }
+    }
+
+    const fixture = TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: ErrorHandler,
+          useValue: {
+            handleError: () => {
+              throw new Error('handler failed');
+            },
+          },
+        },
+      ],
+    }).createComponent(HandlerThrows);
+    const host = fixture.nativeElement as HTMLElement;
+
+    try {
+      fixture.detectChanges();
+      TestBed.inject(ApplicationRef).tick();
+    } catch {
+      // the handler's own failure is not what this test is about
+    }
+
+    expect(host.getAttribute('aria-label')).toBe('written');
+  });
+
   it('should report a binding again when it fails after recovering', async () => {
     const handleError = vi.fn();
     const failure = new Error('broken binding');
