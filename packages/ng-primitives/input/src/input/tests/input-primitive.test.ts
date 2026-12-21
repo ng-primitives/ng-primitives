@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { afterEveryRender, Component, ElementRef, inject, input } from '@angular/core';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { fireEvent, render } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
@@ -99,6 +99,36 @@ describe('NgpInput', () => {
       const input = getByRole('textbox');
       expect(input).toHaveAttribute('disabled');
       expect(input).toBeDisabled();
+    });
+
+    it('should already be disabled on the first render pass when the form control is disabled', async () => {
+      const disabledOnEachPass: boolean[] = [];
+
+      @Component({
+        imports: [NgpInput, ReactiveFormsModule],
+        template: `
+          <input [formControl]="control" ngpInput />
+        `,
+      })
+      class DisabledControlHost {
+        readonly control = new FormControl({ value: '', disabled: true });
+
+        constructor() {
+          const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+          // A hook that focuses the first enabled field on mount must not find this one.
+          afterEveryRender({
+            read: () => {
+              disabledOnEachPass.push(host.querySelector('input')!.matches(':disabled'));
+            },
+          });
+        }
+      }
+
+      await render(DisabledControlHost);
+
+      expect(disabledOnEachPass.length).toBeGreaterThan(0);
+      expect(disabledOnEachPass).not.toContain(false);
     });
 
     it('should not allow text entry when disabled', async () => {
