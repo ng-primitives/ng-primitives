@@ -1,3 +1,14 @@
+## 0.130.8 (2026-12-21)
+
+### 🔥 Performance
+
+- **state:** share one after-render effect per host element for its bindings ([#1205](https://github.com/ng-primitives/ng-primitives/pull/1205))
+
+### ❤️ Thank You
+
+- Ashley Hunter
+- Pavel Pazderník @pazdernik-coralogix
+
 ## 0.130.7 (2026-12-03)
 
 ### 🩹 Fixes
