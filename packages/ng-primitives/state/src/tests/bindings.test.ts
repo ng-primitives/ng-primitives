@@ -127,6 +127,51 @@ describe('host element bindings', () => {
     expect(host.getAttribute('aria-label')).toBe('still updates');
   });
 
+  it('should report every failure even when the error handler throws for one', async () => {
+    const first = new Error('first');
+    const second = new Error('second');
+    const reported: unknown[] = [];
+
+    @Component({ selector: 'app-two-failures', template: '' })
+    class TwoFailures {
+      constructor() {
+        const element = inject<ElementRef<HTMLElement>>(ElementRef);
+        attrBinding(element, 'aria-busy', () => {
+          throw first;
+        });
+        attrBinding(element, 'aria-label', () => {
+          throw second;
+        });
+      }
+    }
+
+    const fixture = TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: ErrorHandler,
+          useValue: {
+            handleError: (error: unknown) => {
+              reported.push(error);
+              if (error === first) {
+                throw new Error('handler failed');
+              }
+            },
+          },
+        },
+      ],
+    }).createComponent(TwoFailures);
+
+    try {
+      fixture.detectChanges();
+      TestBed.inject(ApplicationRef).tick();
+    } catch {
+      // the handler's own failure is rethrown, which is expected here
+    }
+
+    expect(reported).toContain(first);
+    expect(reported).toContain(second);
+  });
+
   it('should report a binding that throws undefined', async () => {
     const handleError = vi.fn();
 

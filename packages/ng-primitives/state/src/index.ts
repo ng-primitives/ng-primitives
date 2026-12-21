@@ -838,8 +838,22 @@ function bindingEffect<T>(
       }
     }
 
+    // Every failure reaches the handler even if it throws for one of them; the first handler
+    // error is rethrown afterwards rather than swallowed.
+    let handlerFailure: unknown = NO_FAILURE;
+
     for (const error of failures) {
-      errorHandler.handleError(error);
+      try {
+        errorHandler.handleError(error);
+      } catch (caught) {
+        if (handlerFailure === NO_FAILURE) {
+          handlerFailure = caught;
+        }
+      }
+    }
+
+    if (handlerFailure !== NO_FAILURE) {
+      throw handlerFailure;
     }
   });
 }
