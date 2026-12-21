@@ -822,6 +822,7 @@ function bindingEffect<T>(
         }
 
         item.last = change;
+        item.failure = undefined;
         item.write(change.value);
       } catch (error) {
         if (error !== item.failure) {

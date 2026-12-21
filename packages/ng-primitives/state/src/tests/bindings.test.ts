@@ -84,8 +84,13 @@ describe('host element bindings', () => {
       }
     }
 
-    const { fixture } = await render(Host);
+    const before = afterRenderSequenceCount();
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    await fixture.whenStable();
     const host = fixture.nativeElement as HTMLElement;
+
+    expect(afterRenderSequenceCount() - before).toBe(1);
 
     fixture.componentInstance.extra.state.set('two');
     await fixture.whenStable();
@@ -120,6 +125,36 @@ describe('host element bindings', () => {
 
     expect(handleError).toHaveBeenCalledTimes(1);
     expect(host.getAttribute('aria-label')).toBe('still updates');
+  });
+
+  it('should report a binding again when it fails after recovering', async () => {
+    const handleError = vi.fn();
+    const failure = new Error('broken binding');
+
+    @Component({ selector: 'app-recovering', template: '' })
+    class Recovering {
+      readonly broken = signal(true);
+
+      constructor() {
+        attrBinding(inject<ElementRef<HTMLElement>>(ElementRef), 'aria-busy', () => {
+          if (this.broken()) {
+            throw failure;
+          }
+          return 'false';
+        });
+      }
+    }
+
+    const { fixture } = await render(Recovering, {
+      providers: [{ provide: ErrorHandler, useValue: { handleError } }],
+    });
+
+    fixture.componentInstance.broken.set(false);
+    await fixture.whenStable();
+    fixture.componentInstance.broken.set(true);
+    await fixture.whenStable();
+
+    expect(handleError).toHaveBeenCalledTimes(2);
   });
 
   it('should bind an element other than the host', async () => {
