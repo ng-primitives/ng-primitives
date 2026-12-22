@@ -4,14 +4,8 @@ import {
   removeAriaReferencedId,
 } from '@angular/cdk/a11y';
 import { isPlatformServer } from '@angular/common';
-import {
-  afterRenderEffect,
-  effect,
-  EffectCleanupRegisterFn,
-  ElementRef,
-  inject,
-  PLATFORM_ID,
-} from '@angular/core';
+import { ElementRef, inject, PLATFORM_ID } from '@angular/core';
+import { bindingEffect } from 'ng-primitives/state';
 
 type AriaReferenceAttribute = `aria-${string}`;
 
@@ -27,23 +21,24 @@ export function addAriaReferencedIds(
   ids: () => string[] | string | null | undefined,
 ): void {
   const host = element.nativeElement;
+  const isServer = isPlatformServer(inject(PLATFORM_ID));
+  let added: string[] = [];
 
-  function add(onCleanup: EffectCleanupRegisterFn): string[] {
+  if (!isServer) {
+    removeServerIds(host, attr);
+  }
+
+  bindingEffect(element, ids, value => {
+    added.forEach(id => removeAriaReferencedId(host, attr, id));
     // An id the attribute already holds is not the primitive's to remove.
     const present = getAriaReferenceIds(host, attr);
-    const added = [ids() ?? []].flat().filter(id => !present.includes(id));
+    added = [value ?? []].flat().filter(id => !present.includes(id));
     added.forEach(id => addAriaReferencedId(host, attr, id));
-    onCleanup(() => added.forEach(id => removeAriaReferencedId(host, attr, id)));
-    return added;
-  }
 
-  if (isPlatformServer(inject(PLATFORM_ID))) {
-    effect(onCleanup => recordServerIds(host, attr, add(onCleanup)));
-  } else {
-    removeServerIds(host, attr);
-    // After render, like `attrBinding`: the consumer's binding has written its value by then.
-    afterRenderEffect(add);
-  }
+    if (isServer) {
+      recordServerIds(host, attr, added);
+    }
+  });
 }
 
 /**
