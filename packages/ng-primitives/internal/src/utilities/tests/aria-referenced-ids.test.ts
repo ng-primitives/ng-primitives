@@ -54,7 +54,7 @@ describe('addAriaReferencedIds', () => {
     @Component({
       imports: [NgpPopoverTrigger],
       template: `
-        <button [ngpPopoverTrigger]="content"></button>
+        <button [ngpPopoverTrigger]="content">Open</button>
         <ng-template #content />
       `,
     })
@@ -67,7 +67,7 @@ describe('addAriaReferencedIds', () => {
     @Component({
       imports: [NgpTooltipTrigger],
       template: `
-        <button [ngpTooltipTrigger]="content"></button>
+        <button [ngpTooltipTrigger]="content">Open</button>
         <ng-template #content />
       `,
     })
