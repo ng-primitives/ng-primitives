@@ -126,6 +126,28 @@ describe('Toast (reusable component)', () => {
       });
     });
 
+    it('uses a configured ariaLabel and replaces {hotkey} with F6', async () => {
+      const { host } = await renderHost({ ariaLabel: 'Benachrichtigungen ({hotkey})' });
+      host.show({ header: 'A', description: 'B' });
+
+      await waitFor(() => {
+        const container = containers()[0];
+        expect(container).toBeTruthy();
+        expect(container).toHaveAttribute('aria-label', 'Benachrichtigungen (F6)');
+      });
+    });
+
+    it('leaves the container unnamed when ariaLabel is empty', async () => {
+      const { host } = await renderHost({ ariaLabel: '' });
+      host.show({ header: 'A', description: 'B' });
+
+      await waitFor(() => {
+        const container = containers()[0];
+        expect(container).toBeTruthy();
+        expect(container).not.toHaveAttribute('aria-label');
+      });
+    });
+
     it('pairs a polite live region with role="status"', async () => {
       const { host } = await renderHost();
       host.show({ header: 'A', description: 'B' });
