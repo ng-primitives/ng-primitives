@@ -16,7 +16,7 @@ import {
   ViewContainerRef,
 } from '@angular/core';
 import { createPortal, NGP_MODAL_EXEMPT_ATTRIBUTE, NgpPortal } from 'ng-primitives/portal';
-import { injectToastConfig } from '../config/toast-config';
+import { defaultToastConfig, injectToastConfig } from '../config/toast-config';
 import { NgpToast, NgpToastPlacement, NgpToastSwipeDirection } from './toast';
 import { provideToastContext } from './toast-context';
 import { provideToastOptions } from './toast-options';
@@ -292,7 +292,7 @@ export class NgpToastManager {
     this.listeningForKeys = true;
 
     const onF6 = (event: KeyboardEvent) => {
-      if (event.key !== 'F6' || event.defaultPrevented) {
+      if (event.key !== TOAST_HOTKEY || event.defaultPrevented) {
         return;
       }
 
@@ -429,6 +429,13 @@ export class NgpToastManager {
       this.config.ariaLive === 'assertive' ? 'alert' : 'status',
     );
     this.renderer.setAttribute(container, 'aria-atomic', 'false');
+    const label = (this.config.ariaLabel ?? defaultToastConfig.ariaLabel).replace(
+      /\{hotkey\}/g,
+      TOAST_HOTKEY,
+    );
+    if (label) {
+      this.renderer.setAttribute(container, 'aria-label', label);
+    }
     this.renderer.setAttribute(container, 'tabindex', '-1');
     this.renderer.setAttribute(container, 'data-ngp-toast-container', placement);
     this.renderer.setAttribute(container, NGP_MODAL_EXEMPT_ATTRIBUTE, '');
@@ -506,6 +513,9 @@ export class NgpToastManager {
     return container;
   }
 }
+
+/** The key that moves focus to the toasts and back. */
+const TOAST_HOTKEY = 'F6';
 
 const TOAST_PLACEMENTS = Object.keys({
   'top-start': true,
