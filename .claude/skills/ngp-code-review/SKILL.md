@@ -216,7 +216,7 @@ A review is not finished until the behaviour has been checked in a browser, agai
 
 **How:**
 
-- Check the code out into its own worktree, not the one you are reviewing in, so nothing leaks into the change, and run `pnpm install --frozen-lockfile` there. Fetch the PR and a fresh baseline together, `git fetch origin next pull/<n>/head:refs/review/<n>`, then check out `refs/review/<n>` or `origin/next` detached, so the `next` results are never from a stale local branch.
+- Check the code out into its own worktree, not the one you are reviewing in, so nothing leaks into the change. Fetch the PR and a fresh baseline together with `git fetch origin next +pull/<n>/head:refs/review/<n>` (the `+` lets a repeat review follow a force-pushed PR), then check out `refs/review/<n>` or `origin/next` detached, so the `next` results are never from a stale local branch. Run `pnpm install --frozen-lockfile` after each checkout, so the PR head and `next` each run with their own dependencies.
 - Serve the docs with `pnpm exec nx serve documentation --port <port>`, using a port other than 4200, which other dev servers may hold. Restart the serve after every checkout: Vite caches globs and markdown. Pages are at `/primitives/<name>`.
 - Drive the browser with real input: Playwright from node (`chromium.launch({ channel: 'chrome' })` uses the installed Chrome), or the preview tools. For touch, use a context with `hasTouch` and `tap()`. Docs examples bind directives through inputs, so select by role, ARIA or `data-*` attributes, not by `[ngpX]`.
 - Record what proves the result: `document.activeElement`, the relevant `aria-*` / `data-*` attributes, and a screenshot of each checked state.
