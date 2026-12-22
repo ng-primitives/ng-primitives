@@ -44,7 +44,13 @@ export const [
     // Host bindings
     // When a dedicated ngpSelectList owns the options, the dropdown becomes a dialog
     // wrapping the input + listbox; otherwise the dropdown is itself the listbox.
-    attrBinding(elementRef, 'role', () => (selectState().list() ? 'dialog' : 'listbox'));
+    attrBinding(elementRef, 'role', () => {
+      if (!selectState().list()) {
+        return 'listbox';
+      }
+
+      return selectState().input() ? 'dialog' : null;
+    });
     attrBinding(elementRef, 'id', _id);
     // aria-multiselectable is not allowed on a dialog, so ngpSelectList carries it instead
     attrBinding(elementRef, 'aria-multiselectable', () =>

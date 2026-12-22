@@ -2562,6 +2562,41 @@ describe('NgpSelect', () => {
         });
       });
 
+      it('should not give dropdown a role when ngpSelectList is present without an input', async () => {
+        @Component({
+          template: `
+            <div [(ngpSelectValue)]="value" ngpSelect data-testid="select-with-list">
+              <span data-testid="placeholder">Select an option</span>
+
+              <div *ngpSelectPortal ngpSelectDropdown data-testid="dropdown">
+                <div ngpSelectList data-testid="options-list">
+                  @for (option of options; track option) {
+                    <div [ngpSelectOptionValue]="option" ngpSelectOption>{{ option }}</div>
+                  }
+                </div>
+              </div>
+            </div>
+          `,
+          imports: [NgpSelect, NgpSelectDropdown, NgpSelectList, NgpSelectOption, NgpSelectPortal],
+        })
+        class TestSelectListOnlyComponent {
+          readonly options = ['Apple', 'Banana'];
+          readonly value = signal<string | undefined>(undefined);
+        }
+
+        await render(TestSelectListOnlyComponent);
+        const select = screen.getByTestId('select-with-list');
+
+        fireEvent.click(select);
+
+        const list = await screen.findByTestId('options-list');
+
+        await waitFor(() => {
+          expect(list).toHaveAttribute('role', 'listbox');
+          expect(screen.getByTestId('dropdown')).not.toHaveAttribute('role');
+        });
+      });
+
       it('should give ngpSelectList element role=listbox', async () => {
         await render(TestSelectInputComponent);
         const select = screen.getByTestId('select-with-input');
