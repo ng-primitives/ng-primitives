@@ -124,31 +124,7 @@ describe('activeDescendantManager', () => {
     expect(manager.index()).toBe(1);
   });
 
-  it('validate() leaves a cleared (-1) index alone without scrolling', () => {
-    const scrollIntoView = vi.fn();
-    const items = signal(['A', 'B', 'C']);
-    const manager = TestBed.runInInjectionContext(() =>
-      activeDescendantManager({
-        count: computed(() => items().length),
-        getItemId: index => `opt-${index}`,
-        isItemDisabled: () => false,
-        scrollIntoView,
-        disabled: signal(false),
-        wrap: signal(false),
-      }),
-    );
-
-    manager.reset({ origin: 'pointer' });
-    scrollIntoView.mockClear();
-
-    manager.validate();
-
-    expect(manager.index()).toBe(-1);
-    expect(manager.id()).toBeUndefined();
-    expect(scrollIntoView).not.toHaveBeenCalled();
-  });
-
-  it('validate() moves to the first enabled item without scrolling when the active index is out of range or disabled', () => {
+  it('validate() moves to the first enabled item when the active index is invalid', () => {
     const scrollIntoView = vi.fn();
     const items = signal(['A', 'B', 'C']);
     const disabledIndices = new Set<number>([0]);
@@ -163,38 +139,40 @@ describe('activeDescendantManager', () => {
       }),
     );
 
-    // Initial index 0 is disabled
+    manager.reset(); // index -1 is invalid
+    scrollIntoView.mockClear();
+
     manager.validate();
     expect(manager.index()).toBe(1);
-    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(scrollIntoView).toHaveBeenCalledWith(1);
 
-    // Activate last item, then shrink the list so the index is out of range
+    // Passing { scroll: false } repairs without scrolling
     manager.activateByIndex(2, { scroll: false });
     items.set(['A', 'B']);
     scrollIntoView.mockClear();
 
-    manager.validate();
+    manager.validate({ scroll: false });
     expect(manager.index()).toBe(1);
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     // When all items disappear, validate() clears to -1, then recovers when items return
     items.set([]);
-    manager.validate();
+    manager.validate({ scroll: false });
     expect(manager.index()).toBe(-1);
 
     items.set(['A', 'B']);
     scrollIntoView.mockClear();
-    manager.validate();
+    manager.validate({ scroll: false });
     expect(manager.index()).toBe(1);
     expect(scrollIntoView).not.toHaveBeenCalled();
 
-    // Out-of-range negative indices other than -1 are still repaired
+    // Out-of-range negative indices other than -1 are repaired
     manager.activateByIndex(-2, { scroll: false });
-    manager.validate();
+    manager.validate({ scroll: false });
     expect(manager.index()).toBe(1);
   });
 
-  it('validate() recovers without scrolling after all items become disabled and one is re-enabled', () => {
+  it('validate() recovers after all items become disabled and one is re-enabled', () => {
     const scrollIntoView = vi.fn();
     const items = signal(['A', 'B', 'C']);
     const disabledIndices = new Set<number>();
@@ -215,12 +193,12 @@ describe('activeDescendantManager', () => {
     disabledIndices.add(2);
     scrollIntoView.mockClear();
 
-    manager.validate();
+    manager.validate({ scroll: false });
     expect(manager.index()).toBe(-1);
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     disabledIndices.delete(2);
-    manager.validate();
+    manager.validate({ scroll: false });
     expect(manager.index()).toBe(2);
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
@@ -247,7 +225,7 @@ describe('activeDescendantManager', () => {
 
     items.set(['A', 'B', 'C']);
     scrollIntoView.mockClear();
-    manager.validate();
+    manager.validate({ scroll: false });
     expect(manager.index()).toBe(1);
     expect(manager.origin()).toBe('keyboard');
     expect(scrollIntoView).not.toHaveBeenCalled();
@@ -256,24 +234,57 @@ describe('activeDescendantManager', () => {
     items.set([]);
     manager.reset();
     manager.last({ origin: 'keyboard' });
-    manager.validate();
+    manager.validate({ scroll: false });
     expect(manager.index()).toBe(-1);
 
     items.set(['A', 'B', 'C']);
     scrollIntoView.mockClear();
-    manager.validate();
+    manager.validate({ scroll: false });
     expect(manager.index()).toBe(2);
     expect(manager.origin()).toBe('keyboard');
     expect(scrollIntoView).not.toHaveBeenCalled();
 
-    // A deliberate reset() while pending cancels recovery
+    // A deliberate reset() while pending cancels the pending 'last' target so validate() falls back to first
     items.set([]);
     manager.reset();
-    manager.first();
+    manager.last({ origin: 'keyboard' });
     manager.reset();
     items.set(['A', 'B', 'C']);
-    manager.validate();
-    expect(manager.index()).toBe(-1);
+    manager.validate({ scroll: false });
+    expect(manager.index()).toBe(1);
+    expect(manager.origin()).toBe('program');
+  });
+
+  it('first() and last() do nothing while disabled or ignoring pointer', () => {
+    const disabled = signal(true);
+    const items = signal<string[]>([]);
+    const manager = TestBed.runInInjectionContext(() =>
+      activeDescendantManager({
+        count: computed(() => items().length),
+        getItemId: index => `opt-${index}`,
+        isItemDisabled: () => false,
+        scrollIntoView: vi.fn(),
+        disabled,
+        wrap: signal(false),
+      }),
+    );
+
+    // While disabled, first()/last() are ignored and do not record pending recovery
+    manager.first();
+    manager.last();
+
+    disabled.set(false);
+    manager.reset();
+    items.set(['A', 'B', 'C']);
+    manager.validate({ scroll: false });
+    expect(manager.index()).toBe(0);
+
+    // Keyboard activation with scrolling starts pointer-ignore window; pointer first()/last() are ignored
+    manager.activateByIndex(1, { origin: 'keyboard' });
+    manager.first({ origin: 'pointer' });
+    expect(manager.index()).toBe(1);
+    manager.last({ origin: 'pointer' });
+    expect(manager.index()).toBe(1);
   });
 
   describe('typeahead', () => {

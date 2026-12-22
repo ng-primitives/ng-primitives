@@ -86,11 +86,9 @@ export interface NgpActiveDescendantManagerState {
    */
   previous: (options?: ActivationOptions) => void;
   /**
-   * Ensure the current active descendant is still valid when the items in the group change.
-   * Leaves an intentionally cleared (`-1`) index alone, and repairs out-of-range or disabled
-   * indices without scrolling.
+   * Ensure there is an active descendant, this is useful when the items in the group change.
    */
-  validate: () => void;
+  validate: (options?: Pick<ActivationOptions, 'scroll'>) => void;
   /**
    * Reset the active descendant group, clearing the active index.
    */
@@ -114,10 +112,7 @@ export function activeDescendantManager({
   const disposables = injectDisposables();
 
   const activeIndex = signal<number>(0);
-  // Tracks whether -1 should recover automatically when enabled items arrive in validate():
-  // - target 'first' when validate() deactivated due to no enabled items, or first() found none
-  // - target 'last' when last() found no enabled items (e.g. opening with activate: 'last' while empty)
-  // - null when cleared deliberately via reset() / activateByIndex(-1)
+  // Target to restore in validate() when first()/last() or validation found no enabled items.
   let pendingRecovery: { target: 'first' | 'last'; origin?: NgpActivationOrigin } | null = null;
   // the origin belongs to the item it was recorded for, so it follows that item across re-indexing
   const lastActivation = signal<{ origin: NgpActivationOrigin; id: string | undefined } | null>(
@@ -177,8 +172,7 @@ export function activeDescendantManager({
       return;
     }
 
-    // ensure any pointer interactions triggered via scrolling due to keyboard navigation are ignored
-    // (nothing scrolls when scroll is false, so there is nothing to ignore)
+    // ignore pointer interactions triggered by keyboard-driven scrolling
     if (activationOrigin === 'keyboard' && scroll) {
       startIgnoringPointer();
     }
@@ -212,38 +206,47 @@ export function activeDescendantManager({
     }
   }
 
-  function first(options: ActivationOptions = {}): void {
-    if (disabled() || (options.origin === 'pointer' && isIgnoringPointer)) {
-      return;
+  function findEnabledIndex(target: 'first' | 'last'): number {
+    if (target === 'last') {
+      for (let i = count() - 1; i >= 0; i--) {
+        if (!isItemDisabled(i)) {
+          return i;
+        }
+      }
+      return -1;
     }
 
     for (let i = 0; i < count(); i++) {
       if (!isItemDisabled(i)) {
-        activateByIndex(i, options);
-        return;
+        return i;
       }
     }
-
-    if (activeIndex() === -1) {
-      pendingRecovery = { target: 'first', origin: options.origin };
-    }
+    return -1;
   }
 
-  function last(options: ActivationOptions = {}): void {
+  function activateBoundary(target: 'first' | 'last', options: ActivationOptions): void {
     if (disabled() || (options.origin === 'pointer' && isIgnoringPointer)) {
       return;
     }
 
-    for (let i = count() - 1; i >= 0; i--) {
-      if (!isItemDisabled(i)) {
-        activateByIndex(i, options);
-        return;
-      }
+    const index = findEnabledIndex(target);
+
+    if (index !== -1) {
+      activateByIndex(index, options);
+      return;
     }
 
     if (activeIndex() === -1) {
-      pendingRecovery = { target: 'last', origin: options.origin };
+      pendingRecovery = { target, origin: options.origin };
     }
+  }
+
+  function first(options: ActivationOptions = {}): void {
+    activateBoundary('first', options);
+  }
+
+  function last(options: ActivationOptions = {}): void {
+    activateBoundary('last', options);
   }
 
   function next(options: ActivationOptions = {}): void {
@@ -289,37 +292,19 @@ export function activeDescendantManager({
   }
 
   // any time the item list changes, check if the active index is still valid
-  function validate(): void {
+  function validate({ scroll = true }: Pick<ActivationOptions, 'scroll'> = {}): void {
     const index = activeIndex();
 
-    // A deliberately cleared active index (-1, for example after pointerleave) is preserved so
-    // changing rendered options during virtual scrolling does not jump to index 0. If validate()
-    // itself deactivated the index (or first()/last() found no enabled items), recover once
-    // enabled items return.
-    if (index === -1 && pendingRecovery === null) {
-      return;
-    }
-
-    // if the index is out of bounds or now disabled, move to an enabled item without scrolling
     if (index < 0 || index >= count() || isItemDisabled(index)) {
       const recovery = pendingRecovery ?? { target: 'first' };
+      const nextIndex = findEnabledIndex(recovery.target);
 
-      if (recovery.target === 'last') {
-        for (let i = count() - 1; i >= 0; i--) {
-          if (!isItemDisabled(i)) {
-            activateByIndex(i, { scroll: false, origin: recovery.origin });
-            return;
-          }
-        }
-      } else {
-        for (let i = 0; i < count(); i++) {
-          if (!isItemDisabled(i)) {
-            activateByIndex(i, { scroll: false, origin: recovery.origin });
-            return;
-          }
-        }
+      if (nextIndex !== -1) {
+        activateByIndex(nextIndex, { scroll, origin: recovery.origin });
+        return;
       }
-      // if no enabled items, deactivate and allow recovery when enabled items return
+
+      // preserve the pending target so it recovers once enabled items return
       activateByIndex(-1, { scroll: false });
       pendingRecovery = recovery;
     }

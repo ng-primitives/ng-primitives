@@ -275,15 +275,37 @@ export class NgpCombobox {
   protected readonly state = comboboxState<NgpCombobox>(this);
 
   constructor() {
-    // When the visible (or virtual) options change while open, revalidate so the
-    // active index can't point at a removed option and leave a stale aria-activedescendant.
+    // When options change while open, revalidate. Keep a cleared (-1) index during virtual
+    // scrolling (only rendered rows changed), and defer scrolling until after the new rows render.
+    let previousAllOptions = untracked(() => this.state.allOptions());
+
     effect(() => {
       this.sortedOptions();
-      this.state.allOptions();
+      const currentAllOptions = this.state.allOptions();
 
-      if (this.open()) {
-        untracked(() => this.activeDescendantManager.validate());
+      if (!this.open()) {
+        previousAllOptions = currentAllOptions;
+        return;
       }
+
+      const isVirtualScroll =
+        currentAllOptions !== undefined && currentAllOptions === previousAllOptions;
+      previousAllOptions = currentAllOptions;
+
+      untracked(() => {
+        const previousIndex = this.activeDescendantManager.index();
+
+        if (isVirtualScroll && previousIndex === -1) {
+          return;
+        }
+
+        this.activeDescendantManager.validate({ scroll: false });
+
+        const nextIndex = this.activeDescendantManager.index();
+        if (!isVirtualScroll && nextIndex !== -1 && nextIndex !== previousIndex) {
+          this.deferScrollTo(nextIndex);
+        }
+      });
     });
 
     // The exit animation has ended once the overlay stops reporting itself open, so the
@@ -934,7 +956,7 @@ export class NgpCombobox {
     afterNextRender(
       {
         write: () => {
-          if (this.open()) {
+          if (this.open() && this.activeDescendantManager.index() === index) {
             this.scrollTo(index);
           }
         },

@@ -3037,6 +3037,13 @@ class AsyncAndDisabledBoundarySelectComponent {
 }
 
 describe('NgpSelect active descendant recovery and disabled boundaries', () => {
+  afterEach(async () => {
+    if (screen.queryByRole('listbox')) {
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+    }
+  });
+
   it('should activate the first enabled option when reopened empty and options arrive later', async () => {
     const user = userEvent.setup();
     const { fixture } = await render(AsyncAndDisabledBoundarySelectComponent);
@@ -3110,5 +3117,292 @@ describe('NgpSelect active descendant recovery and disabled boundaries', () => {
     await waitFor(() => {
       expect(middleOption).toHaveAttribute('data-active', '');
     });
+  });
+
+  it('should activate the first match when filtering a searchable virtualized select after pointerleave', async () => {
+    @Component({
+      template: `
+        <div
+          [(ngpSelectValue)]="value"
+          [ngpSelectOptions]="filteredOptions()"
+          [ngpSelectScrollToOption]="scrollToOption"
+          ngpSelect
+          aria-haspopup="dialog"
+          data-testid="searchable-virtual-select"
+        >
+          <span>{{ value() ?? 'Select' }}</span>
+          <div *ngpSelectPortal ngpSelectDropdown data-testid="searchable-virtual-dropdown">
+            <input
+              [value]="search()"
+              (input)="onSearch($event)"
+              ngpSelectInput
+              data-testid="searchable-virtual-input"
+            />
+            <div ngpSelectList>
+              @for (item of renderedItems(); track item.index) {
+                <div
+                  [ngpSelectOptionValue]="item.value"
+                  [ngpSelectOptionIndex]="item.index"
+                  [attr.data-testid]="'sv-opt-' + item.index"
+                  ngpSelectOption
+                >
+                  {{ item.value }}
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      `,
+      imports: [
+        NgpSelect,
+        NgpSelectDropdown,
+        NgpSelectInput,
+        NgpSelectList,
+        NgpSelectOption,
+        NgpSelectPortal,
+      ],
+    })
+    class SearchableVirtualSelectComponent {
+      readonly all = Array.from({ length: 50 }, (_, i) => `Option ${i}`);
+      readonly search = signal('');
+      readonly value = signal<string | undefined>(undefined);
+      readonly startIndex = signal(0);
+      readonly endIndex = signal(5);
+      readonly scrolledTo: number[] = [];
+
+      readonly filteredOptions = computed(() => {
+        const term = this.search().toLowerCase();
+        return this.all.filter(option => option.toLowerCase().includes(term));
+      });
+
+      readonly renderedItems = computed(() => {
+        const opts = this.filteredOptions();
+        return opts
+          .slice(this.startIndex(), this.endIndex() + 1)
+          .map((value, i) => ({ value, index: this.startIndex() + i }));
+      });
+
+      scrollToOption = (index: number) => {
+        this.scrolledTo.push(index);
+        this.startIndex.set(Math.max(0, index));
+        this.endIndex.set(Math.min(this.filteredOptions().length - 1, index + 5));
+      };
+
+      onSearch(event: Event): void {
+        this.search.set((event.target as HTMLInputElement).value);
+      }
+    }
+
+    const user = userEvent.setup();
+    const { fixture } = await render(SearchableVirtualSelectComponent);
+    const component = fixture.componentInstance;
+    const select = screen.getByTestId('searchable-virtual-select');
+
+    await user.click(select);
+    const input = await screen.findByTestId('searchable-virtual-input');
+    const option2 = await screen.findByTestId('sv-opt-2');
+
+    // Hover option, leave it, and scroll the virtual window — must stay cleared without scrolling
+    fireEvent.pointerEnter(option2);
+    await waitFor(() => expect(option2).toHaveAttribute('data-active', ''));
+    fireEvent.pointerLeave(option2);
+    await waitFor(() => expect(option2).not.toHaveAttribute('data-active'));
+
+    component.scrolledTo.length = 0;
+    component.startIndex.set(20);
+    component.endIndex.set(25);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.scrolledTo).toEqual([]);
+    expect(input).not.toHaveAttribute('aria-activedescendant');
+
+    // Now type a filter term — first match must become active and be revealed so Enter selects it
+    fireEvent.input(input, { target: { value: 'Option 3' } });
+    fixture.detectChanges();
+
+    await waitFor(() => {
+      expect(component.scrolledTo).toContain(0);
+      const firstMatch = screen.getByTestId('sv-opt-0');
+      expect(firstMatch).toHaveAttribute('data-active', '');
+      expect(input).toHaveAttribute('aria-activedescendant', firstMatch.id);
+    });
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => {
+      expect(component.value()).toBe('Option 3');
+    });
+  });
+
+  it('should reveal the last option after render when virtualized options arrive after ArrowUp open', async () => {
+    @Component({
+      template: `
+        <div
+          [(ngpSelectValue)]="value"
+          [ngpSelectOptions]="allOptions()"
+          [ngpSelectScrollToOption]="scrollToOption"
+          ngpSelect
+          data-testid="async-virtual-arrowup-select"
+        >
+          <span>{{ value() ?? 'Select' }}</span>
+          <div *ngpSelectPortal ngpSelectDropdown data-testid="async-virtual-arrowup-dropdown">
+            @for (item of renderedItems(); track item.index) {
+              <div
+                [ngpSelectOptionValue]="item.value"
+                [ngpSelectOptionIndex]="item.index"
+                [attr.data-testid]="'av-opt-' + item.index"
+                ngpSelectOption
+              >
+                {{ item.value }}
+              </div>
+            }
+          </div>
+        </div>
+      `,
+      imports: [NgpSelect, NgpSelectDropdown, NgpSelectOption, NgpSelectPortal],
+    })
+    class AsyncVirtualArrowUpSelectComponent {
+      readonly allOptions = signal<string[]>([]);
+      readonly value = signal<string | undefined>(undefined);
+      readonly startIndex = signal(0);
+      readonly endIndex = signal(4);
+      readonly scrolledTo: number[] = [];
+
+      readonly renderedItems = computed(() =>
+        this.allOptions()
+          .slice(this.startIndex(), this.endIndex() + 1)
+          .map((value, i) => ({ value, index: this.startIndex() + i })),
+      );
+
+      scrollToOption = (index: number) => {
+        this.scrolledTo.push(index);
+        this.startIndex.set(Math.max(0, index - 4));
+        this.endIndex.set(index);
+      };
+    }
+
+    const { fixture } = await render(AsyncVirtualArrowUpSelectComponent);
+    const component = fixture.componentInstance;
+    const select = screen.getByTestId('async-virtual-arrowup-select');
+    select.focus();
+
+    fireEvent.keyDown(select, { key: 'ArrowUp' });
+    await waitFor(() => {
+      expect(screen.getByTestId('async-virtual-arrowup-dropdown')).toBeInTheDocument();
+    });
+    expect(component.scrolledTo).toEqual([]);
+
+    // Options arrive asynchronously while the rendered window only covers indices 0..4
+    component.allOptions.set(Array.from({ length: 50 }, (_, i) => `Option ${i}`));
+    fixture.detectChanges();
+
+    await waitFor(() => {
+      expect(component.scrolledTo).toContain(49);
+      const lastOption = screen.getByTestId('av-opt-49');
+      expect(lastOption).toHaveAttribute('data-active', '');
+      expect(select).toHaveAttribute('aria-activedescendant', lastOption.id);
+    });
+
+    fireEvent.keyDown(select, { key: 'Enter' });
+    await waitFor(() => {
+      expect(component.value()).toBe('Option 49');
+    });
+  });
+
+  it('should reactivate the selected option by its global virtual index on ArrowDown and ArrowUp after pointerleave', async () => {
+    @Component({
+      template: `
+        <div
+          [(ngpSelectValue)]="value"
+          [ngpSelectOptions]="allOptions"
+          [ngpSelectScrollToOption]="scrollToOption"
+          ngpSelect
+          data-testid="global-index-select"
+        >
+          <span>{{ value() ?? 'Select' }}</span>
+          <div *ngpSelectPortal ngpSelectDropdown data-testid="global-index-dropdown">
+            @for (item of renderedItems; track item.index) {
+              <div
+                [ngpSelectOptionValue]="item.value"
+                [ngpSelectOptionIndex]="item.index"
+                [attr.data-testid]="'gi-opt-' + item.index"
+                ngpSelectOption
+              >
+                {{ item.value }}
+              </div>
+            }
+          </div>
+        </div>
+      `,
+      imports: [NgpSelect, NgpSelectDropdown, NgpSelectOption, NgpSelectPortal],
+    })
+    class GlobalIndexFallbackSelectComponent {
+      readonly allOptions = Array.from({ length: 20 }, (_, i) => `Option ${i}`);
+      readonly value = signal<string | undefined>('Option 12');
+      // Option 12 is at local index 2 in sortedOptions, global index 12 in allOptions
+      readonly renderedItems = this.allOptions
+        .slice(10, 16)
+        .map((value, i) => ({ value, index: 10 + i }));
+      readonly scrollToOption = vi.fn();
+    }
+
+    const user = userEvent.setup();
+    await render(GlobalIndexFallbackSelectComponent);
+    const select = screen.getByTestId('global-index-select');
+
+    await user.click(select);
+    const selectedOption = await screen.findByTestId('gi-opt-12');
+    await waitFor(() => expect(selectedOption).toHaveAttribute('data-active', ''));
+
+    // Clear active index via pointerleave, then press ArrowDown -> must target global index 12, not local index 2
+    fireEvent.pointerLeave(selectedOption);
+    await waitFor(() => expect(selectedOption).not.toHaveAttribute('data-active'));
+
+    fireEvent.keyDown(select, { key: 'ArrowDown' });
+    await waitFor(() => {
+      expect(selectedOption).toHaveAttribute('data-active', '');
+      expect(select).toHaveAttribute('aria-activedescendant', selectedOption.id);
+    });
+
+    // Clear again after pointer-ignore window lapses, then press ArrowUp -> must target global index 12
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.pointerLeave(selectedOption);
+    await waitFor(() => expect(selectedOption).not.toHaveAttribute('data-active'));
+
+    fireEvent.keyDown(select, { key: 'ArrowUp' });
+    await waitFor(() => {
+      expect(selectedOption).toHaveAttribute('data-active', '');
+      expect(select).toHaveAttribute('aria-activedescendant', selectedOption.id);
+    });
+  });
+
+  it('should reactivate the selected non-virtualized option on ArrowDown and ArrowUp after pointerleave', async () => {
+    const user = userEvent.setup();
+    const { fixture } = await render(AsyncAndDisabledBoundarySelectComponent);
+    fixture.componentInstance.options.set([
+      { value: 'First', disabled: false },
+      { value: 'EnabledMiddle', disabled: false },
+      { value: 'Last', disabled: false },
+    ]);
+    fixture.componentInstance.value.set('EnabledMiddle');
+    fixture.detectChanges();
+
+    const select = screen.getByTestId('async-disabled-select');
+    await user.click(select);
+    const middleOption = await screen.findByTestId('async-opt-EnabledMiddle');
+    await waitFor(() => expect(middleOption).toHaveAttribute('data-active', ''));
+
+    fireEvent.pointerLeave(middleOption);
+    await waitFor(() => expect(middleOption).not.toHaveAttribute('data-active'));
+
+    fireEvent.keyDown(select, { key: 'ArrowDown' });
+    await waitFor(() => expect(middleOption).toHaveAttribute('data-active', ''));
+
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.pointerLeave(middleOption);
+    await waitFor(() => expect(middleOption).not.toHaveAttribute('data-active'));
+
+    fireEvent.keyDown(select, { key: 'ArrowUp' });
+    await waitFor(() => expect(middleOption).toHaveAttribute('data-active', ''));
   });
 });

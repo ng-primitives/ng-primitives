@@ -1,7 +1,10 @@
 import {
+  afterNextRender,
   computed,
   effect,
   ElementRef,
+  inject,
+  Injector,
   Signal,
   signal,
   untracked,
@@ -381,6 +384,7 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
       onOpenChange,
     }: NgpSelectProps<T>): NgpSelectState<T> => {
       const elementRef = injectElementRef<HTMLElement>();
+      const injector = inject(Injector);
       const value = controlled(_value);
       const disabledInput = controlled(_disabled, false);
       const container = controlled(_container, 'body');
@@ -451,15 +455,37 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         },
       });
 
-      // When the visible (or virtual) options change while open, revalidate so the
-      // active index can't point at a removed option and leave a stale aria-activedescendant.
+      // When options change while open, revalidate. Keep a cleared (-1) index during virtual
+      // scrolling (only rendered rows changed), and defer scrolling until after the new rows render.
+      let previousAllOptions = untracked(allOptions);
+
       effect(() => {
         sortedOptions();
-        allOptions();
+        const currentAllOptions = allOptions();
 
-        if (open()) {
-          untracked(() => activeDescendantManagerInstance.validate());
+        if (!open()) {
+          previousAllOptions = currentAllOptions;
+          return;
         }
+
+        const isVirtualScroll =
+          currentAllOptions !== undefined && currentAllOptions === previousAllOptions;
+        previousAllOptions = currentAllOptions;
+
+        untracked(() => {
+          const previousIndex = activeDescendantManagerInstance.index();
+
+          if (isVirtualScroll && previousIndex === -1) {
+            return;
+          }
+
+          activeDescendantManagerInstance.validate({ scroll: false });
+
+          const nextIndex = activeDescendantManagerInstance.index();
+          if (!isVirtualScroll && nextIndex !== -1 && nextIndex !== previousIndex) {
+            deferScrollTo(nextIndex);
+          }
+        });
       });
 
       // While an ngpSelectInput is registered it is the combobox, so the host
@@ -990,6 +1016,19 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         if (option) {
           option.scrollIntoView();
         }
+      }
+
+      function deferScrollTo(index: number): void {
+        afterNextRender(
+          {
+            write: () => {
+              if (open() && activeDescendantManagerInstance.index() === index) {
+                scrollTo(index);
+              }
+            },
+          },
+          { injector },
+        );
       }
 
       function getOptionAtIndex(index: number): NgpSelectOptionState | undefined {
