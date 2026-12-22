@@ -14,7 +14,7 @@ import {
   isDevMode,
 } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
-import { NgpExitAnimationManager } from 'ng-primitives/internal';
+import { NgpExitAnimationManager, NgpFocusRestoration } from 'ng-primitives/internal';
 import {
   BlockScrollStrategy,
   NgpOverlayRegistry,
@@ -40,6 +40,7 @@ export class NgpDialogManager implements OnDestroy {
   private readonly injector = inject(Injector);
   private readonly document = inject<Document>(DOCUMENT);
   private readonly focusMonitor = inject(FocusMonitor);
+  private readonly focusRestoration = inject(NgpFocusRestoration);
   private readonly viewportRuler = inject(ViewportRuler);
   private readonly registry = inject(NgpOverlayRegistry);
   private readonly defaultOptions = injectDialogConfig();
@@ -206,9 +207,11 @@ export class NgpDialogManager implements OnDestroy {
       if (activeElement instanceof HTMLElement && this.document.body.contains(activeElement)) {
         // Its not great that we are relying on an internal API here, but we need to in order to
         // try and best determine the focus origin when it is programmatically closed by the user.
-        this.focusMonitor.focusVia(
-          activeElement,
-          focusOrigin ?? (this.focusMonitor as any)._lastFocusOrigin,
+        this.focusRestoration.restore(activeElement, () =>
+          this.focusMonitor.focusVia(
+            activeElement,
+            focusOrigin ?? (this.focusMonitor as any)._lastFocusOrigin,
+          ),
         );
       }
     });
