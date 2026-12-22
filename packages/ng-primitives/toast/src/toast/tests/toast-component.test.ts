@@ -131,9 +131,10 @@ describe('Toast (reusable component)', () => {
       host.show({ header: 'A', description: 'B' });
 
       await waitFor(() => {
-        const container = containers()[0];
-        expect(container).toBeTruthy();
-        expect(container).toHaveAttribute('aria-label', 'Benachrichtigungen (F6)');
+        expect(containers()).toHaveLength(6);
+        for (const container of containers()) {
+          expect(container).toHaveAttribute('aria-label', 'Benachrichtigungen (F6)');
+        }
       });
     });
 
@@ -142,9 +143,10 @@ describe('Toast (reusable component)', () => {
       host.show({ header: 'A', description: 'B' });
 
       await waitFor(() => {
-        const container = containers()[0];
-        expect(container).toBeTruthy();
-        expect(container).not.toHaveAttribute('aria-label');
+        expect(containers()).toHaveLength(6);
+        for (const container of containers()) {
+          expect(container).not.toHaveAttribute('aria-label');
+        }
       });
     });
 
