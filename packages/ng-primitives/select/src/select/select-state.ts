@@ -117,6 +117,12 @@ export interface NgpSelectState<T> {
   readonly list: Signal<NgpSelectListState | undefined>;
 
   /**
+   * Store the select input, when the popup contains a filter input.
+   * @internal
+   */
+  readonly input: Signal<NgpSelectInputState | undefined>;
+
+  /**
    * Store the select options.
    * @internal
    */
@@ -1014,6 +1020,7 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         portal,
         dropdown,
         list: list.asReadonly(),
+        input: input.asReadonly(),
         options,
         overlay,
         open,
