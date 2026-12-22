@@ -119,6 +119,7 @@ We welcome contributions from the community. Please refer to our [contributing g
     </tr>
     <tr>
       <td align="center" valign="top" width="14.28%"><a href="https://awdr74100.github.io/"><img src="https://avatars.githubusercontent.com/u/47501692?v=4&size=100" width="100px" height="100px" alt="Roya"/><br /><sub><b>Roya</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=awdr74100" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/pazdernik-coralogix"><img src="https://avatars.githubusercontent.com/u/190285806?v=4&size=100" width="100px" height="100px" alt="Pavel Pazderník"/><br /><sub><b>Pavel Pazderník</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=pazdernik-coralogix" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
