@@ -105,6 +105,115 @@ describe('activeDescendantManager', () => {
     expect(manager.index()).toBe(0);
   });
 
+  describe('when every item is disabled', () => {
+    /** Activate an item of a longer list, then leave three disabled items. */
+    function createDisabledManager(activeIndex: number, remaining = 3, wrap = true) {
+      const count = signal(10);
+      const looked: number[] = [];
+      let disabled = false;
+
+      const manager = TestBed.runInInjectionContext(() =>
+        activeDescendantManager({
+          count,
+          getItemId: index => `opt-${index}`,
+          isItemDisabled: index => {
+            // fail instead of hanging the browser when a search never ends
+            if (disabled && looked.push(index) > 300) {
+              throw new Error('The search for an enabled item does not end');
+            }
+            return disabled;
+          },
+          scrollIntoView: () => {
+            /* no scrolling in the test environment */
+          },
+          wrap: signal(wrap),
+        }),
+      );
+
+      manager.activateByIndex(activeIndex);
+      count.set(remaining);
+      disabled = true;
+
+      return { manager, looked };
+    }
+
+    it.each([
+      ['the first item', 0, [1, 2, 0]],
+      ['a middle item', 1, [2, 0]],
+      ['the last item', 2, [0, 1]],
+      ['no item', -1, [0, 1, 2]],
+      ['an item past the end', 5, [0, 1, 2]],
+    ])('next() looks at each item once from %s', (_, activeIndex, expected) => {
+      const { manager, looked } = createDisabledManager(activeIndex);
+
+      manager.next();
+
+      expect(looked).toEqual(expected);
+      expect(manager.index()).toBe(activeIndex);
+    });
+
+    it.each([
+      ['the first item', 0, [2, 1]],
+      ['a middle item', 1, [0, 2]],
+      ['the last item', 2, [1, 0, 2]],
+      ['no item', -1, [2, 1, 0]],
+      ['an item past the end', 5, [4, 3, 2, 1, 0]],
+    ])('previous() looks at each item once from %s', (_, activeIndex, expected) => {
+      const { manager, looked } = createDisabledManager(activeIndex);
+
+      manager.previous();
+
+      expect(looked).toEqual(expected);
+      expect(manager.index()).toBe(activeIndex);
+    });
+
+    it('next() and previous() stop at the ends without wrap', () => {
+      const { manager, looked } = createDisabledManager(1, 3, false);
+
+      manager.next();
+      manager.previous();
+
+      expect(looked).toEqual([2, 0]);
+      expect(manager.index()).toBe(1);
+    });
+
+    it('next() and previous() do nothing in an empty list', () => {
+      const { manager, looked } = createDisabledManager(0, 0);
+
+      manager.next();
+      manager.previous();
+
+      expect(looked).toEqual([]);
+      expect(manager.index()).toBe(0);
+    });
+  });
+
+  it('next()/previous() find an enabled item after the list shrank below the active one', () => {
+    const count = signal(10);
+    const manager = TestBed.runInInjectionContext(() =>
+      activeDescendantManager({
+        count,
+        getItemId: index => `opt-${index}`,
+        isItemDisabled: index => index === 0 || index >= count(),
+        scrollIntoView: () => {
+          /* no scrolling in the test environment */
+        },
+        wrap: signal(true),
+      }),
+    );
+
+    manager.activateByIndex(9);
+    count.set(3);
+    manager.next();
+    expect(manager.index()).toBe(1);
+
+    count.set(10);
+    manager.activateByIndex(9);
+    count.set(3);
+    manager.previous();
+    expect(manager.index()).toBe(2);
+  });
+
   it('does not wrap at the ends by default', () => {
     const manager = createManager(['A', 'B']);
     manager.activateByIndex(1);
