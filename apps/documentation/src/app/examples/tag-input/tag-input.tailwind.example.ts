@@ -41,7 +41,7 @@ import {
         <div class="contents" ngpTagInputList aria-label="Topics">
           @for (tag of tags(); track $index) {
             <span
-              class="inline-flex h-6 items-center gap-1 rounded-full bg-white pr-0.5 pl-2 text-[0.8125rem] font-[510] tracking-[-0.006em] whitespace-nowrap text-zinc-950 inset-ring inset-ring-black/10 outline-0 focus:outline-2 focus:outline-offset-1 focus:outline-blue-500 dark:bg-zinc-950 dark:text-white dark:inset-ring-zinc-800 dark:focus:outline-blue-400"
+              class="inline-flex h-6 items-center gap-1 rounded-full bg-white pr-0.5 pl-2 text-[0.8125rem] font-[510] tracking-[-0.006em] whitespace-nowrap text-zinc-950 ring-1 ring-black/10 outline-0 ring-inset focus:outline-2 focus:outline-offset-1 focus:outline-blue-500 dark:bg-zinc-950 dark:text-white dark:ring-zinc-800 dark:focus:outline-blue-400"
               [ngpTagInputItemValue]="tag"
               ngpTagInputItem
             >
