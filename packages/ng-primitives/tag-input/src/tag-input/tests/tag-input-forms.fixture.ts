@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, input } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, input } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ControlValueAccessor } from '@angular/forms';
 import {
@@ -52,6 +52,7 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
 })
 export class TagInputFixture implements ControlValueAccessor {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   protected readonly state = injectTagInputState();
   readonly ariaLabel = input<string | null>(null, { alias: 'aria-label' });
   private onChange?: ChangeFn<string[]>;
@@ -73,9 +74,27 @@ export class TagInputFixture implements ControlValueAccessor {
 
   /** Focus that moves between the field and the tags has not left the control. */
   protected onFocusOut(event: FocusEvent): void {
-    if (!this.element.nativeElement.contains(event.relatedTarget as Node | null)) {
-      this.onTouched?.();
+    if (this.element.nativeElement.contains(event.relatedTarget as Node | null)) {
+      return;
     }
+
+    const fromTag = (event.target as Element).closest('[ngpTagInputItem]');
+
+    if (event.relatedTarget || !fromTag) {
+      this.onTouched?.();
+      return;
+    }
+
+    // A focused tag that is removed loses focus to nothing, and the tag input moves focus to a
+    // neighbour once it has rendered. Only then is it known whether focus has left.
+    afterNextRender(
+      () => {
+        if (!this.hasFocus()) {
+          this.onTouched?.();
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   private hasFocus(): boolean {

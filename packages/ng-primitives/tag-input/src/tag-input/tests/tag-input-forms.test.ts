@@ -410,6 +410,89 @@ describe('TagInput (reusable component) — touched', () => {
     expect(formControl.touched).toBe(false);
   });
 
+  it('stays untouched when Delete removes the focused last tag', async () => {
+    const formControl = new FormControl(['a', 'b', 'c']);
+    const { tag, fixture, user } = await renderControl(formControl);
+    tag('c').focus();
+
+    await user.keyboard('{Delete}');
+    await fixture.whenStable();
+
+    expect(formControl.value).toEqual(['a', 'b']);
+    expect(tag('b')).toHaveFocus();
+    expect(formControl.touched).toBe(false);
+  });
+
+  it('stays untouched when Delete removes the only tag', async () => {
+    const formControl = new FormControl(['a']);
+    const { field, tag, fixture, user } = await renderControl(formControl);
+    tag('a').focus();
+
+    await user.keyboard('{Delete}');
+    await fixture.whenStable();
+
+    expect(formControl.value).toEqual([]);
+    expect(field).toHaveFocus();
+    expect(formControl.touched).toBe(false);
+  });
+
+  it('holds a value that updates on blur when Delete removes the focused last tag', async () => {
+    const formControl = new FormControl(['a', 'b'], { updateOn: 'blur' });
+    const { container, tag, fixture, user } = await renderControl(formControl);
+    tag('b').focus();
+
+    await user.keyboard('{Delete}');
+    await fixture.whenStable();
+
+    expect(tags(container)).toEqual(['a']);
+    expect(formControl.value).toEqual(['a', 'b']);
+    expect(formControl.touched).toBe(false);
+
+    // from the tag to the field, and from the field out of the control
+    await user.tab();
+    await user.tab();
+
+    expect(formControl.value).toEqual(['a']);
+    expect(formControl.touched).toBe(true);
+  });
+
+  it('is touched at once when the field loses focus to nothing', async () => {
+    const formControl = new FormControl(['a']);
+    const { field } = await renderControl(formControl);
+    field.focus();
+
+    field.blur();
+
+    expect(formControl.touched).toBe(true);
+  });
+
+  it('is touched when a tag loses focus to nothing', async () => {
+    const formControl = new FormControl(['a']);
+    const { tag, fixture } = await renderControl(formControl);
+    tag('a').focus();
+
+    tag('a').blur();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(formControl.touched).toBe(true);
+  });
+
+  it('raises no error when it is destroyed while a tag has focus', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    try {
+      const { tag, fixture } = await renderControl(new FormControl(['a']));
+      tag('a').focus();
+
+      fixture.destroy();
+
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it('stays untouched when a tag is typed inside a shadow root', async () => {
     @Component({
       selector: 'app-shadow-form',
