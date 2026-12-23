@@ -371,6 +371,7 @@ describe('Component Schematic', () => {
     expect(content).toContain('ngpTagInputField');
     expect(content).toContain('implements ControlValueAccessor');
     expect(content).toContain('provideValueAccessor(TagInputComponent)');
+    expect(content).toContain("alias: 'aria-label'");
   });
 
   describe('styles option', () => {

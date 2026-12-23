@@ -167,6 +167,25 @@ describe('TagInput (reusable component) — reactive forms', () => {
     expect(formControl.value).toEqual(['a', 'b', 'x']);
   });
 
+  it('names the field with the aria-label given on the component', async () => {
+    const { container } = await render(
+      `<app-tag-input aria-label="Skills" [formControl]="formControl"></app-tag-input>`,
+      {
+        imports: [TagInputFixture, ReactiveFormsModule],
+        componentProperties: { formControl: new FormControl(['a']) },
+      },
+    );
+
+    expect(screen.getByRole('textbox', { name: 'Skills' })).toBeInTheDocument();
+    expect(container.querySelector('app-tag-input')).not.toHaveAttribute('aria-label');
+  });
+
+  it('leaves the field without an aria-label when the component has none', async () => {
+    const { field } = await renderControl(new FormControl(['a']));
+
+    expect(field).not.toHaveAttribute('aria-label');
+  });
+
   it('marks the control as touched when focus leaves', async () => {
     const formControl = new FormControl<string[]>([]);
     const { field, fixture } = await renderControl(formControl);

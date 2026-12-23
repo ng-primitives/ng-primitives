@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject } from '@angular/core';
+import { Component, ElementRef, inject, input } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ControlValueAccessor } from '@angular/forms';
 import {
@@ -42,13 +42,18 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
         </span>
       }
     </div>
-    <input ngpTagInputField aria-label="Tags" />
+    <input [attr.aria-label]="ariaLabel()" ngpTagInputField />
   `,
-  host: { '(focusout)': 'onFocusOut($event)', '(mousedown)': 'focusField($event)' },
+  host: {
+    '[attr.aria-label]': 'null',
+    '(focusout)': 'onFocusOut($event)',
+    '(mousedown)': 'focusField($event)',
+  },
 })
 export class TagInputFixture implements ControlValueAccessor {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly state = injectTagInputState();
+  readonly ariaLabel = input<string | null>(null, { alias: 'aria-label' });
   private onChange?: ChangeFn<string[]>;
   protected onTouched?: TouchedFn;
 

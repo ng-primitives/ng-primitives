@@ -42,7 +42,7 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
         </span>
       }
     </div>
-    <input [placeholder]="placeholder()" ngpTagInputField />
+    <input [placeholder]="placeholder()" [attr.aria-label]="ariaLabel()" ngpTagInputField />
   `,
   styles: `
     :host {
@@ -158,6 +158,7 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
     }
   `,
   host: {
+    '[attr.aria-label]': 'null',
     '(focusout)': 'onFocusOut($event)',
     '(mousedown)': 'focusField($event)',
   },
@@ -170,6 +171,9 @@ export class TagInput implements ControlValueAccessor {
 
   /** The placeholder of the field. */
   readonly placeholder = input<string>('');
+
+  /** Forward the aria-label to the field. */
+  readonly ariaLabel = input<string | null>(null, { alias: 'aria-label' });
 
   /** The onChange callback function. */
   private onChange?: ChangeFn<string[]>;
