@@ -33,7 +33,8 @@ export interface AngularPrimitivesComponentSchema {
     | 'select'
     | 'native-select'
     | 'input-otp'
-    | 'preview-card';
+    | 'preview-card'
+    | 'tag-input';
 
   /**
    * The path where the component files should be created, relative to the current workspace.

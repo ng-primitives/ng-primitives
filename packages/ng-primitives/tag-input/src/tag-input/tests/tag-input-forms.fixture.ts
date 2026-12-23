@@ -1,0 +1,113 @@
+import { Component, ElementRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ControlValueAccessor } from '@angular/forms';
+import {
+  injectTagInputState,
+  NgpTagInput,
+  NgpTagInputField,
+  NgpTagInputItem,
+  NgpTagInputItemRemove,
+  NgpTagInputList,
+} from 'ng-primitives/tag-input';
+import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
+
+/**
+ * Inline fixture mirroring `apps/components/.../reusable-components/tag-input/tag-input.ts`.
+ * Used by the reusable-component test suites.
+ */
+@Component({
+  selector: 'app-tag-input',
+  hostDirectives: [
+    {
+      directive: NgpTagInput,
+      inputs: [
+        'ngpTagInputValue:value',
+        'ngpTagInputDisabled:disabled',
+        'ngpTagInputReadonly:readonly',
+        'ngpTagInputDelimiters:delimiters',
+        'ngpTagInputTransform:transform',
+        'ngpTagInputValidate:validate',
+      ],
+      outputs: ['ngpTagInputValueChange:valueChange', 'ngpTagInputRejected:rejected'],
+    },
+  ],
+  imports: [NgpTagInputList, NgpTagInputItem, NgpTagInputItemRemove, NgpTagInputField],
+  providers: [provideValueAccessor(TagInputFixture)],
+  template: `
+    <div ngpTagInputList>
+      @for (tag of state().value(); track $index) {
+        <span [ngpTagInputItemValue]="tag" [attr.data-tag]="tag" ngpTagInputItem>
+          {{ tag }}
+          <button ngpTagInputItemRemove>×</button>
+        </span>
+      }
+    </div>
+    <input ngpTagInputField aria-label="Tags" />
+  `,
+  host: { '(focusout)': 'onFocusOut($event)', '(mousedown)': 'focusField($event)' },
+})
+export class TagInputFixture implements ControlValueAccessor {
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  protected readonly state = injectTagInputState();
+  private onChange?: ChangeFn<string[]>;
+  protected onTouched?: TouchedFn;
+
+  constructor() {
+    this.state()
+      .valueChange.pipe(takeUntilDestroyed())
+      .subscribe(value => {
+        this.onChange?.(value);
+
+        // A tag removed with the mouse while focus is elsewhere is followed by no blur, which
+        // is what a control with `updateOn: 'blur'` waits for.
+        if (!this.hasFocus()) {
+          this.onTouched?.();
+        }
+      });
+  }
+
+  /** Focus that moves between the field and the tags has not left the control. */
+  protected onFocusOut(event: FocusEvent): void {
+    if (!this.element.nativeElement.contains(event.relatedTarget as Node | null)) {
+      this.onTouched?.();
+    }
+  }
+
+  private hasFocus(): boolean {
+    // the root node's active element, since the document's is retargeted to a shadow host
+    const host = this.element.nativeElement;
+    const root = host.getRootNode() as Node & Partial<DocumentOrShadowRoot>;
+
+    return host.contains(root.activeElement ?? null);
+  }
+
+  /**
+   * A press on the box, outside a tag and the field, is meant for the field. The press is
+   * handled, not the click: by the click the field has lost focus, which a form takes as touched.
+   */
+  protected focusField(event: MouseEvent): void {
+    if ((event.target as Element).closest('[ngpTagInputItem], [ngpTagInputField]')) {
+      return;
+    }
+
+    event.preventDefault();
+    this.state().focus();
+  }
+
+  writeValue(value: string[] | null): void {
+    // writing a value from the model must not re-emit through onChange
+    this.state().setValue(value ?? [], { emit: false });
+  }
+
+  registerOnChange(fn: ChangeFn<string[]>): void {
+    this.onChange = fn;
+  }
+
+  registerOnTouched(fn: TouchedFn): void {
+    this.onTouched = fn;
+  }
+
+  setDisabledState(isDisabled: boolean): void {
+    this.state().setDisabled(isDisabled);
+  }
+}
