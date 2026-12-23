@@ -657,6 +657,45 @@ describe('NgpTagInput', () => {
 
         expect(tagInput.tags()).toEqual(['a', 'b', 'c']);
       });
+
+      it('should tell a subscriber of each change in order when the value-change handler adds a text', async () => {
+        const { tagInput, fixture, changes } = await renderTagInput({
+          tags: ['a'],
+          afterChange: (value, tagInput) => value.at(-1) === 'b' && tagInput.add('x'),
+        });
+        const state = fixture.debugElement
+          .query(By.directive(NgpTagInput))
+          .injector.get(NgpTagInputStateToken)();
+        const seen: string[][] = [];
+        state.valueChange.subscribe(value => seen.push(value));
+
+        tagInput.add('b');
+
+        const inOrder = [
+          ['a', 'b'],
+          ['a', 'b', 'x'],
+        ];
+        expect(changes).toEqual(inOrder);
+        expect(seen).toEqual(inOrder);
+      });
+
+      it('should show a text added inside the value-change handler at once, with its own value', async () => {
+        const inside: string[][] = [];
+        const { tagInput } = await renderTagInput({
+          tags: ['a'],
+          bound: false,
+          afterChange: (value, tagInput) => {
+            if (value.at(-1) === 'b') {
+              tagInput.add('x');
+              inside.push(tagInput.tags());
+            }
+          },
+        });
+
+        tagInput.add('b');
+
+        expect(inside).toEqual([['a', 'b', 'x']]);
+      });
     });
   });
 

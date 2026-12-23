@@ -1,7 +1,9 @@
 import { Component, ViewEncapsulation } from '@angular/core';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
+import { By } from '@angular/platform-browser';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { userEvent } from '@testing-library/user-event';
+import { NgpTagInput } from 'ng-primitives/tag-input';
 import { describe, expect, it, vi } from 'vitest';
 import { TagInputFixture } from './tag-input-forms.fixture';
 
@@ -133,6 +135,36 @@ describe('TagInput (reusable component) — reactive forms', () => {
     await userEvent.setup().tab({ shift: true });
 
     expect(container.querySelector('[data-tag="a"]')).toHaveFocus();
+  });
+
+  it('ends on the tags shown when the value-change handler adds a tag', async () => {
+    const formControl = new FormControl(['a']);
+    const received: (string[] | null)[] = [];
+    formControl.valueChanges.subscribe(value => received.push(value));
+
+    const { container, fixture } = await render(
+      `<app-tag-input [formControl]="formControl" (valueChange)="onChange($event)"></app-tag-input>`,
+      {
+        imports: [TagInputFixture, ReactiveFormsModule],
+        componentProperties: {
+          formControl,
+          onChange: (value: string[]) => value.at(-1) === 'b' && tagInput().add('x'),
+        },
+      },
+    );
+    const tagInput = () =>
+      fixture.debugElement.query(By.directive(TagInputFixture)).injector.get(NgpTagInput);
+    await fixture.whenStable();
+
+    await userEvent.setup().type(screen.getByRole('textbox'), 'b{Enter}');
+    await fixture.whenStable();
+
+    expect(tags(container)).toEqual(['a', 'b', 'x']);
+    expect(received).toEqual([
+      ['a', 'b'],
+      ['a', 'b', 'x'],
+    ]);
+    expect(formControl.value).toEqual(['a', 'b', 'x']);
   });
 
   it('marks the control as touched when focus leaves', async () => {

@@ -15,6 +15,7 @@ import {
   createPrimitive,
   dataBinding,
   deprecatedSetter,
+  emitter,
   SetterOptions,
 } from 'ng-primitives/state';
 import { Observable } from 'rxjs';
@@ -157,11 +158,13 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
       const element = injectElementRef();
       const injector = inject(Injector);
       const defaultValue = controlled(_defaultValue, []);
-      const [value, setControlledValue, valueChange] = controlledState<string[]>({
+      // The changes are emitted here and not by the controlled state, so that one made from
+      // inside a handler reaches every listener after the change that handler was told of.
+      const [value, setControlledValue] = controlledState<string[]>({
         value: _value,
         defaultValue,
-        onChange: onValueChange,
       });
+      const valueChange = emitter<string[]>();
       const disabled = controlled(_disabled);
       const readonly = controlled(_readonly);
 
@@ -180,6 +183,9 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
       // are still where they were, one place further than their tags.
       let removed: number[] = [];
 
+      let emitting = false;
+      const queued: string[][] = [];
+
       dataBinding(element, 'data-disabled', disabled);
       dataBinding(element, 'data-readonly', readonly);
 
@@ -197,6 +203,8 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
       }
 
       function change(tags: string[]): void {
+        const unchanged = value() === tags;
+
         // set before the change is emitted: a handler may add or set a value in turn
         pending = tags;
         afterNextRender(
@@ -206,7 +214,30 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
           },
           { injector },
         );
-        setControlledValue(tags);
+        setControlledValue(tags, { emit: false });
+
+        if (!unchanged) {
+          emit(tags);
+        }
+      }
+
+      function emit(tags: string[]): void {
+        if (emitting) {
+          queued.push(tags);
+          return;
+        }
+
+        emitting = true;
+
+        try {
+          for (let next: string[] | undefined = tags; next; next = queued.shift()) {
+            onValueChange?.(next);
+            valueChange.emit(next);
+          }
+        } finally {
+          emitting = false;
+          queued.length = 0;
+        }
       }
 
       function itemsInOrder(): NgpTagInputItemState[] {
@@ -354,7 +385,7 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
         disabled: deprecatedSetter(disabled, 'setDisabled', setDisabled),
         readonly: deprecatedSetter(readonly, 'setReadonly', setReadonly),
         delimiters,
-        valueChange,
+        valueChange: valueChange.asObservable(),
         setValue,
         setDefaultValue: defaultValue.set,
         setDisabled,
