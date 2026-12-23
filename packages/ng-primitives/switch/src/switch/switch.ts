@@ -120,4 +120,11 @@ export class NgpSwitch {
   setDisabled(value: boolean): void {
     this.state.setDisabled(value);
   }
+
+  /**
+   * Set the read-only state.
+   */
+  setReadonly(value: boolean): void {
+    this.state.setReadonly(value);
+  }
 }

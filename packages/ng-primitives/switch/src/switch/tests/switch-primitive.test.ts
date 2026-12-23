@@ -5,6 +5,7 @@ import { NgpFormField, NgpLabel } from 'ng-primitives/form-field';
 import { NgpSwitch, NgpSwitchThumb, provideSwitchConfig } from 'ng-primitives/switch';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent as browserUserEvent } from 'vitest/browser';
+import { NgpSwitchStateToken } from '../switch-state';
 
 describe('NgpSwitch', () => {
   describe('roles & attributes', () => {
@@ -442,6 +443,41 @@ describe('NgpSwitch', () => {
       fixture.detectChanges();
       expect(checkedChange).toHaveBeenCalledWith(true);
       expect(getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+    });
+
+    it('should change the read-only state with setReadonly()', async () => {
+      const checkedChange = vi.fn();
+      const { getByRole, fixture } = await render(
+        `<button ngpSwitch (ngpSwitchCheckedChange)="checkedChange($event)">
+          <span ngpSwitchThumb data-testid="thumb"></span>
+        </button>`,
+        { imports: [NgpSwitch, NgpSwitchThumb], componentProperties: { checkedChange } },
+      );
+      const switchElement = getByRole('switch');
+      const thumb = fixture.nativeElement.querySelector('[data-testid="thumb"]');
+      const debugElement = fixture.debugElement.query(By.directive(NgpSwitch));
+      const directive = debugElement.injector.get(NgpSwitch);
+      const state = debugElement.injector.get(NgpSwitchStateToken)();
+
+      directive.setReadonly(true);
+      fixture.detectChanges();
+      expect(state.readonly()).toBe(true);
+      expect(switchElement).toHaveAttribute('aria-readonly', 'true');
+      expect(switchElement).toHaveAttribute('data-readonly', '');
+      expect(thumb).toHaveAttribute('data-readonly', '');
+      fireEvent.click(switchElement);
+      expect(checkedChange).not.toHaveBeenCalled();
+      expect(switchElement).toHaveAttribute('aria-checked', 'false');
+
+      directive.setReadonly(false);
+      fixture.detectChanges();
+      expect(state.readonly()).toBe(false);
+      expect(switchElement).not.toHaveAttribute('aria-readonly');
+      expect(switchElement).not.toHaveAttribute('data-readonly');
+      expect(thumb).not.toHaveAttribute('data-readonly');
+      fireEvent.click(switchElement);
+      expect(checkedChange).toHaveBeenCalledWith(true);
+      expect(switchElement).toHaveAttribute('aria-checked', 'true');
     });
 
     it('should stay disabled when readonly and disabled are both set', async () => {
