@@ -252,12 +252,6 @@ export const [
     function activateNextItem(origin: FocusOrigin): void {
       const currentActiveItem = activeItem();
 
-      // if there is no active item, activate the first item
-      if (!currentActiveItem) {
-        activateFirstItem(origin);
-        return;
-      }
-
       // find the index of the active item
       const sortedItems = getSortedItems();
       const index = sortedItems.findIndex(i => i.id() === currentActiveItem);
@@ -286,12 +280,6 @@ export const [
      */
     function activatePreviousItem(origin: FocusOrigin): void {
       const currentActiveItem = activeItem();
-
-      // if there is no active item, activate the last item
-      if (!currentActiveItem) {
-        activateLastItem(origin);
-        return;
-      }
 
       // find the index of the active item
       const sortedItems = getSortedItems();
