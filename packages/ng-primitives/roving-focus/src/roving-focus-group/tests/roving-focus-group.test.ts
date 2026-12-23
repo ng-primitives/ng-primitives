@@ -7,6 +7,7 @@ import {
   provideRovingFocusGroupState,
 } from 'ng-primitives/roving-focus';
 import { describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 const imports = [NgpRovingFocusGroup, NgpRovingFocusItem];
 
@@ -312,6 +313,24 @@ describe('NgpRovingFocusGroup', () => {
 
       expect(container.getByTestId('item-1')).toHaveAttribute('tabindex', '-1');
       expect(container.getByTestId('item-2')).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should be reachable with Tab once items that all rendered disabled are enabled', async () => {
+      const container = await render(
+        `<button data-testid="before">Before</button>
+        <div ngpRovingFocusGroup>
+          <button ngpRovingFocusItem [ngpRovingFocusItemDisabled]="off" data-testid="item-1">One</button>
+          <button ngpRovingFocusItem [ngpRovingFocusItemDisabled]="off" data-testid="item-2">Two</button>
+        </div>`,
+        { imports, componentProperties: { off: true } },
+      );
+
+      await container.rerender({ componentProperties: { off: false } });
+      await waitFor(() => expect(container.getByTestId('item-1')).toHaveAttribute('tabindex', '0'));
+      container.getByTestId('before').focus();
+      await userEvent.tab();
+
+      expect(container.getByTestId('item-1')).toHaveFocus();
     });
   });
 
