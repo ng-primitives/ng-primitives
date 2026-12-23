@@ -121,6 +121,20 @@ describe('TagInput (reusable component) — reactive forms', () => {
     expect(field).not.toBeDisabled();
   });
 
+  it('lets Shift+Tab reach a tag once a control that started disabled is enabled', async () => {
+    const formControl = new FormControl({ value: ['a', 'b'], disabled: true });
+    const { container, field, fixture } = await renderControl(formControl);
+
+    formControl.enable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    field.focus();
+    await userEvent.setup().tab({ shift: true });
+
+    expect(container.querySelector('[data-tag="a"]')).toHaveFocus();
+  });
+
   it('marks the control as touched when focus leaves', async () => {
     const formControl = new FormControl<string[]>([]);
     const { field, fixture } = await renderControl(formControl);

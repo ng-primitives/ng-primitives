@@ -1096,6 +1096,21 @@ describe('NgpTagInput', () => {
 
       expect(screen.getByRole('textbox')).toBeDisabled();
     });
+
+    it('should give the list a tab stop when a tag input that started disabled is enabled', async () => {
+      const disabled = signal(true);
+      const { items, settle } = await renderTagInput({
+        tags: ['a', 'b'],
+        root: `[ngpTagInputDisabled]="disabled()"`,
+        properties: { disabled },
+      });
+      expect(items().map(item => item.getAttribute('tabindex'))).toEqual(['-1', '-1']);
+
+      disabled.set(false);
+      await settle();
+
+      expect(items().map(item => item.getAttribute('tabindex'))).toEqual(['0', '-1']);
+    });
   });
 
   describe('read-only', () => {

@@ -1,6 +1,6 @@
 import { FocusOrigin } from '@angular/cdk/a11y';
 import { Directionality } from '@angular/cdk/bidi';
-import { ElementRef, inject, Signal } from '@angular/core';
+import { ElementRef, inject, Signal, signal } from '@angular/core';
 import { ngpInteractions } from 'ng-primitives/interactions';
 import { injectElementRef } from 'ng-primitives/internal';
 import { injectRovingFocusGroupState, ngpRovingFocusItem } from 'ng-primitives/roving-focus';
@@ -63,7 +63,9 @@ export const [
   const directionality = inject(Directionality);
   const disabled = tagInput().disabled;
 
-  const rovingItem = ngpRovingFocusItem({ disabled });
+  // The group is disabled with the tag input, and the item is not disabled on its own: the
+  // group gives no tab stop to an item that is disabled when it registers.
+  const rovingItem = ngpRovingFocusItem({ disabled: signal(false) });
   ngpInteractions({ hover: true, focusVisible: true, disabled });
 
   attrBinding(element, 'role', 'listitem');
