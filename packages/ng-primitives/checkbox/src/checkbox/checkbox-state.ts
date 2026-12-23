@@ -39,7 +39,7 @@ export interface NgpCheckboxState {
   /**
    * Whether the checkbox is read-only.
    */
-  readonly readonly: Signal<boolean>;
+  readonly readonly: WritableSignal<boolean>;
   /**
    * Emits when the checked state changes.
    */
@@ -68,6 +68,10 @@ export interface NgpCheckboxState {
    * Set the disabled value.
    */
   setDisabled(value: boolean): void;
+  /**
+   * Set the read-only state.
+   */
+  setReadonly(readonly: boolean): void;
 }
 
 /**
@@ -121,7 +125,7 @@ export const [NgpCheckboxStateToken, ngpCheckbox, injectCheckboxState, provideCh
       defaultChecked: _defaultChecked,
       indeterminate: _indeterminate = signal(false),
       disabled: _disabled = signal(false),
-      readonly = signal(false),
+      readonly: _readonly = signal(false),
       required: _required = signal(false),
       onCheckedChange,
       onIndeterminateChange,
@@ -135,6 +139,7 @@ export const [NgpCheckboxStateToken, ngpCheckbox, injectCheckboxState, provideCh
       });
       const indeterminate = controlled(_indeterminate);
       const disabled = controlled(_disabled);
+      const readonly = controlled(_readonly);
       const indeterminateChange = emitter<boolean>();
       const tabindex = computed(() => (disabled() ? -1 : 0));
 
@@ -201,12 +206,16 @@ export const [NgpCheckboxStateToken, ngpCheckbox, injectCheckboxState, provideCh
         disabled.set(value);
       }
 
+      function setReadonly(value: boolean): void {
+        readonly.set(value);
+      }
+
       return {
         id,
         checked: deprecatedSetter(checked, 'setChecked', setChecked),
         indeterminate: deprecatedSetter(indeterminate, 'setIndeterminate', setIndeterminate),
         disabled: deprecatedSetter(disabled, 'setDisabled', setDisabled),
-        readonly,
+        readonly: deprecatedSetter(readonly, 'setReadonly', setReadonly),
         checkedChange,
         indeterminateChange: indeterminateChange.asObservable(),
         toggle,
@@ -214,6 +223,7 @@ export const [NgpCheckboxStateToken, ngpCheckbox, injectCheckboxState, provideCh
         setDefaultChecked: defaultChecked.set,
         setIndeterminate,
         setDisabled,
+        setReadonly,
       } satisfies NgpCheckboxState;
     },
   );

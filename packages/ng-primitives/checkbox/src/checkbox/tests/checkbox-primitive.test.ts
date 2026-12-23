@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/angular';
 import { NgpCheckbox } from 'ng-primitives/checkbox';
 import { NgpFormField, NgpLabel } from 'ng-primitives/form-field';
 import { describe, expect, it, vi } from 'vitest';
+import { NgpCheckboxStateToken } from '../checkbox-state';
 
 describe('NgpCheckbox', () => {
   describe('roles & attributes', () => {
@@ -280,6 +281,36 @@ describe('NgpCheckbox', () => {
 
       directive.setChecked(true);
       fixture.detectChanges();
+      expect(spy).toHaveBeenCalledWith(true);
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+    });
+
+    it('should change the read-only state with setReadonly()', async () => {
+      const spy = vi.fn();
+      const { fixture } = await render(
+        `<div ngpCheckbox (ngpCheckboxCheckedChange)="onChange($event)"></div>`,
+        { imports: [NgpCheckbox], componentProperties: { onChange: spy } },
+      );
+      const checkbox = screen.getByRole('checkbox');
+      const debugElement = fixture.debugElement.query(By.directive(NgpCheckbox));
+      const directive = debugElement.injector.get(NgpCheckbox);
+      const state = debugElement.injector.get(NgpCheckboxStateToken)();
+
+      directive.setReadonly(true);
+      fixture.detectChanges();
+      expect(state.readonly()).toBe(true);
+      expect(checkbox).toHaveAttribute('aria-readonly', 'true');
+      expect(checkbox).toHaveAttribute('data-readonly', '');
+      fireEvent.click(checkbox);
+      expect(spy).not.toHaveBeenCalled();
+      expect(checkbox).toHaveAttribute('aria-checked', 'false');
+
+      directive.setReadonly(false);
+      fixture.detectChanges();
+      expect(state.readonly()).toBe(false);
+      expect(checkbox).not.toHaveAttribute('aria-readonly');
+      expect(checkbox).not.toHaveAttribute('data-readonly');
+      fireEvent.click(checkbox);
       expect(spy).toHaveBeenCalledWith(true);
       expect(checkbox).toHaveAttribute('aria-checked', 'true');
     });
