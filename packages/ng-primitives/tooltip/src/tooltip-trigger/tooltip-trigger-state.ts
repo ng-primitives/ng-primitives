@@ -511,7 +511,7 @@ export const [
         ((!touched && !hoverDismissed && trigger.nativeElement.matches(':hover')) ||
           (focusShowsTooltip && !focusDismissed))
       ) {
-        showFromInteraction(focusShowsTooltip);
+        showFromInteraction(focusShowsTooltip && !focusDismissed);
       }
     });
 

@@ -280,6 +280,31 @@ describe('NgpTooltipTrigger press', () => {
     await waitFor(() => expect(tooltip()).toBeInTheDocument());
   });
 
+  it('waits for the show delay on re-enable for a new hover when a press dismissed the focus', async () => {
+    const { component, detectChanges, trigger } = await renderTooltip();
+    component.showDelay.set(300);
+    component.onClick = () => {
+      component.disabled.set(true);
+      detectChanges();
+    };
+    detectChanges();
+    await userEvent.keyboard('{Tab}');
+    expect(trigger).toHaveFocus();
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(tooltip()).not.toBeInTheDocument());
+    // let the cooldown run out, so it does not skip the delay itself
+    await new Promise(resolve => setTimeout(resolve, 400));
+    await userEvent.hover(trigger);
+
+    component.disabled.set(false);
+    detectChanges();
+
+    await settle();
+    expect(tooltip()).not.toBeInTheDocument();
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
+  });
+
   it('opens on re-enable for a keyboard focus that starts after the press', async () => {
     const { component, detectChanges, trigger } = await renderTooltip();
     component.onClick = () => {
