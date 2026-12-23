@@ -35,7 +35,7 @@ export interface NgpTagInputState {
   /**
    * Whether the tag input is read-only.
    */
-  readonly readonly: Signal<boolean>;
+  readonly readonly: WritableSignal<boolean>;
   /**
    * The characters that turn the typed text into a tag.
    */
@@ -56,6 +56,10 @@ export interface NgpTagInputState {
    * Set the disabled state.
    */
   setDisabled(value: boolean): void;
+  /**
+   * Set the read-only state.
+   */
+  setReadonly(value: boolean): void;
   /**
    * Add a text as one tag: trimmed, transformed and validated as a typed text is, but not split
    * on the delimiters. The field is left as it is.
@@ -143,7 +147,7 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
       value: _value = signal<string[] | undefined>(undefined),
       defaultValue: _defaultValue,
       disabled: _disabled = signal(false),
-      readonly = signal(false),
+      readonly: _readonly = signal(false),
       delimiters: _delimiters = signal([',']),
       transform = signal((text: string) => text),
       validate = signal(() => true),
@@ -159,6 +163,7 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
         onChange: onValueChange,
       });
       const disabled = controlled(_disabled);
+      const readonly = controlled(_readonly);
 
       // A delimiter is matched against one typed character, so a key name such as "Tab" can
       // never match, and an empty string would split a pasted text between every character.
@@ -321,6 +326,10 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
         disabled.set(isDisabled);
       }
 
+      function setReadonly(isReadonly: boolean): void {
+        readonly.set(isReadonly);
+      }
+
       function registerItem(item: NgpTagInputItemState): void {
         items.add(item);
       }
@@ -343,12 +352,13 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
       return {
         value: deprecatedSetter(value, 'setValue', setValue),
         disabled: deprecatedSetter(disabled, 'setDisabled', setDisabled),
-        readonly,
+        readonly: deprecatedSetter(readonly, 'setReadonly', setReadonly),
         delimiters,
         valueChange,
         setValue,
         setDefaultValue: defaultValue.set,
         setDisabled,
+        setReadonly,
         add,
         focus,
         addTags,

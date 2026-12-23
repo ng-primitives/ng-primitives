@@ -10,6 +10,7 @@ import { NgpTagInputItemRemove } from '../../tag-input-item-remove/tag-input-ite
 import { NgpTagInputItem } from '../../tag-input-item/tag-input-item';
 import { NgpTagInputList } from '../../tag-input-list/tag-input-list';
 import { NgpTagInput } from '../tag-input';
+import { NgpTagInputStateToken } from '../tag-input-state';
 
 const imports = [
   NgpTagInput,
@@ -1222,6 +1223,28 @@ describe('NgpTagInput', () => {
 
       expect(changes).toEqual([]);
       expect(field.value).toBe('a');
+    });
+
+    it('should follow setReadonly on the directive and on the state', async () => {
+      const { tagInput, fixture, field, settle } = await renderTagInput({ tags: ['a'] });
+      const state = fixture.debugElement
+        .query(By.directive(NgpTagInput))
+        .injector.get(NgpTagInputStateToken)();
+
+      tagInput.setReadonly(true);
+      await settle();
+
+      expect(state.readonly()).toBe(true);
+      expect(screen.getByTestId('root')).toHaveAttribute('data-readonly');
+      expect(field).toHaveAttribute('readonly');
+      expect(tagInput.add('b')).toBe(false);
+
+      state.setReadonly(false);
+      await settle();
+
+      expect(screen.getByTestId('root')).not.toHaveAttribute('data-readonly');
+      expect(field).not.toHaveAttribute('readonly');
+      expect(tagInput.add('b')).toBe(true);
     });
   });
 

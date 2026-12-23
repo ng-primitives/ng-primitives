@@ -134,4 +134,11 @@ export class NgpTagInput {
   setDisabled(disabled: boolean): void {
     this.state.setDisabled(disabled);
   }
+
+  /**
+   * Set the read-only state.
+   */
+  setReadonly(readonly: boolean): void {
+    this.state.setReadonly(readonly);
+  }
 }
