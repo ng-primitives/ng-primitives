@@ -243,12 +243,10 @@ export function activeDescendantManager({
 
   function previous(options: ActivationOptions = {}): void {
     const active = activeIndex();
-    let index = active - 1;
+    // the list may have become shorter than the active index
+    let index = Math.min(active, count()) - 1;
 
-    // an active index left past the end of a shorter list is that many steps from the start
-    const steps = Math.max(count(), active);
-
-    for (let step = 0; step < steps && index !== active; step++, index--) {
+    for (let step = 0; step < count() && index !== active; step++, index--) {
       if (index < 0) {
         if (wrap?.()) {
           index = count() - 1;

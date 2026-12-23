@@ -157,7 +157,7 @@ describe('activeDescendantManager', () => {
       ['a middle item', 1, [0, 2]],
       ['the last item', 2, [1, 0, 2]],
       ['no item', -1, [2, 1, 0]],
-      ['an item past the end', 5, [4, 3, 2, 1, 0]],
+      ['an item past the end', 5, [2, 1, 0]],
     ])('previous() looks at each item once from %s', (_, activeIndex, expected) => {
       const { manager, looked } = createDisabledManager(activeIndex);
 
@@ -194,7 +194,7 @@ describe('activeDescendantManager', () => {
       activeDescendantManager({
         count,
         getItemId: index => `opt-${index}`,
-        isItemDisabled: index => index === 0 || index >= count(),
+        isItemDisabled: index => index === 0,
         scrollIntoView: () => {
           /* no scrolling in the test environment */
         },
