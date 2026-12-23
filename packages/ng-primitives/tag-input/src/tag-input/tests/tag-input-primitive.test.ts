@@ -1345,6 +1345,32 @@ describe('NgpTagInput', () => {
       expect(items()[0].querySelector('button')).not.toHaveAttribute('aria-label');
       expect(items()[0].querySelector('button')).toHaveAttribute('aria-labelledby', 'remove-label');
     });
+
+    it('should keep an aria-label bound on the button, and follow it', async () => {
+      const { items, tags, settle } = await renderTagInput({
+        tags: ['a', 'b'],
+        remove: `[attr.aria-label]="'Delete ' + tag"`,
+      });
+      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Delete a');
+      expect(items()[1].querySelector('button')).toHaveAttribute('aria-label', 'Delete b');
+
+      tags.set(['b']);
+      await settle();
+
+      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Delete b');
+    });
+
+    it('should follow the tag on a button that carries the default name already', async () => {
+      const { items, tags, settle } = await renderTagInput({
+        tags: ['a', 'b'],
+        remove: `aria-label="Remove a"`,
+      });
+
+      tags.set(['b']);
+      await settle();
+
+      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Remove b');
+    });
   });
 
   it('should raise no error while it mounts and unmounts', async () => {

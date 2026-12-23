@@ -40,15 +40,22 @@ export const [
     attrBinding(element, 'disabled', () => (disabled() ? '' : null));
     dataBinding(element, 'data-disabled', disabled);
 
-    // A name written on the button is the consumer's and is left alone. Unlike a toggle with a
-    // text label, the button's own content does not count: "×" is content and not a name.
-    const named =
-      element.nativeElement.hasAttribute('aria-label') ||
-      element.nativeElement.hasAttribute('aria-labelledby');
+    // A name written or bound on the button is the consumer's and is left alone. Unlike a toggle
+    // with a text label, the button's own content does not count: "×" is content and not a name.
+    // It is decided at the first write, once a bound name has rendered. A name equal to the
+    // generated one is taken as the primitive's own, since the server writes it as well.
+    let own: boolean | undefined;
 
-    if (!named) {
-      attrBinding(element, 'aria-label', () => label()(item().value()));
-    }
+    attrBinding(element, 'aria-label', () => {
+      const button = element.nativeElement;
+      const generated = label()(item().value());
+      const current = button.getAttribute('aria-label');
+
+      own ??=
+        !button.hasAttribute('aria-labelledby') && (current === null || current === generated);
+
+      return own ? generated : current;
+    });
 
     ngpInteractions({ hover: true, press: true, disabled });
 
