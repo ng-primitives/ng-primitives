@@ -89,7 +89,7 @@ ng g ng-primitives:primitive tag-input
 
 ### Validation
 
-Every text passes through `ngpTagInputTransform` and then `ngpTagInputValidate` before it becomes a tag. The validator receives the tag and the tags it would join, so rules such as a maximum or no duplicates are yours to write. A refused tag stays in the field to be corrected and is emitted through `ngpTagInputRejected`.
+A text that is not blank passes through `ngpTagInputTransform` and then `ngpTagInputValidate` before it becomes a tag. The validator receives the tag and the tags it would join, so rules such as a maximum or no duplicates are yours to write. A refused tag stays in the field to be corrected and is emitted through `ngpTagInputRejected`.
 
 The transform receives the same tags, and a text it empties is skipped without being rejected. To drop a duplicate silently, use `(text, tags) => (tags.includes(text) ? '' : text)`.
 
