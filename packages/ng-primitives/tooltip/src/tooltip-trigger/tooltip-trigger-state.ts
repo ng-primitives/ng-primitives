@@ -140,6 +140,12 @@ export interface NgpTooltipTriggerState<T> {
    */
   readonly hoverableContent: WritableSignal<boolean>;
   /**
+   * Whether pressing the trigger closes the tooltip, including one still waiting for its show
+   * delay. A press is a pointer down, or Enter or Space outside a text field.
+   * @default false
+   */
+  readonly closeOnPress: WritableSignal<boolean>;
+  /**
    * The overlay that manages the tooltip
    * @internal
    */
@@ -216,6 +222,8 @@ export interface NgpTooltipTriggerState<T> {
   setCooldown: (cooldown: number) => void;
   /** Set whether hovering the tooltip content keeps it open. */
   setHoverableContent: (hoverableContent: boolean) => void;
+  /** Set whether pressing the trigger closes the tooltip. */
+  setCloseOnPress: (closeOnPress: boolean) => void;
   /**
    * Called by tooltip content when pointer enters the tooltip.
    * @internal
@@ -325,6 +333,12 @@ export interface NgpTooltipTriggerProps<T> {
    * @default false
    */
   readonly hoverableContent?: Signal<boolean>;
+  /**
+   * Whether pressing the trigger closes the tooltip, including one still waiting for its show
+   * delay. A press is a pointer down, or Enter or Space outside a text field.
+   * @default false
+   */
+  readonly closeOnPress?: Signal<boolean>;
 }
 
 export const [
@@ -353,6 +367,7 @@ export const [
     scrollBehavior: _scrollBehavior,
     cooldown: _cooldown,
     hoverableContent: _hoverableContent,
+    closeOnPress: _closeOnPress,
   }: NgpTooltipTriggerProps<T>) => {
     const elementRef = injectElementRef();
     const injector = inject(Injector);
@@ -382,6 +397,7 @@ export const [
     const scrollBehavior = controlled<'reposition' | 'close'>(_scrollBehavior, 'reposition');
     const cooldown = controlled(_cooldown, 300);
     const hoverableContent = controlled(_hoverableContent, false);
+    const closeOnPress = controlled(_closeOnPress, false);
 
     const tooltipId = signal<string | undefined>(undefined);
     const triggerHovered = signal<boolean>(false);
@@ -654,6 +670,10 @@ export const [
       hoverableContent.set(isHoverable);
     }
 
+    function setCloseOnPress(shouldClose: boolean): void {
+      closeOnPress.set(shouldClose);
+    }
+
     /**
      * Hide the tooltip from an interaction (respects disabled state).
      * @internal
@@ -699,12 +719,12 @@ export const [
     }
 
     /**
-     * Hide the tooltip as the trigger is pressed: the user is done reading what it does. This
-     * runs before the click, so a click handler can still show the tooltip.
+     * With `closeOnPress`, hide the tooltip as the trigger is pressed: the user is done reading
+     * what it does. This runs before the click, so a click handler can still show the tooltip.
      * @internal
      */
     function hideFromPress(): void {
-      if (tooltipTriggerState().disabled()) {
+      if (tooltipTriggerState().disabled() || !tooltipTriggerState().closeOnPress()) {
         return;
       }
 
@@ -851,6 +871,7 @@ export const [
         'setHoverableContent',
         setHoverableContent,
       ),
+      closeOnPress: deprecatedSetter(closeOnPress, 'setCloseOnPress', setCloseOnPress),
       overlay,
       tooltipId,
       open,
@@ -878,6 +899,7 @@ export const [
       setScrollBehavior,
       setCooldown,
       setHoverableContent,
+      setCloseOnPress,
       onTooltipHoverStart,
       onTooltipHoverEnd,
     } satisfies NgpTooltipTriggerState<T>;

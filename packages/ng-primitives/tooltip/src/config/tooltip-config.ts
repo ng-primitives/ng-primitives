@@ -86,6 +86,13 @@ export interface NgpTooltipConfig {
    * @default false
    */
   hoverableContent: boolean;
+
+  /**
+   * Whether pressing the trigger closes the tooltip, including one still waiting for its show
+   * delay. A press is a pointer down, or Enter or Space outside a text field.
+   * @default false
+   */
+  closeOnPress: boolean;
 }
 
 export const defaultTooltipConfig: NgpTooltipConfig = {
@@ -102,6 +109,7 @@ export const defaultTooltipConfig: NgpTooltipConfig = {
   scrollBehavior: 'reposition',
   cooldown: 300,
   hoverableContent: false,
+  closeOnPress: false,
 };
 
 export const NgpTooltipConfigToken = new InjectionToken<NgpTooltipConfig>('NgpTooltipConfigToken');

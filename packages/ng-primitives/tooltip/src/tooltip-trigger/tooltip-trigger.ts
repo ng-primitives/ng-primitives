@@ -204,6 +204,16 @@ export class NgpTooltipTrigger<T = null> {
     transform: booleanAttribute,
   });
 
+  /**
+   * Whether pressing the trigger closes the tooltip, including one still waiting for its show
+   * delay. A press is a pointer down, or Enter or Space outside a text field.
+   * @default false
+   */
+  readonly closeOnPress = input<boolean, BooleanInput>(this.config.closeOnPress, {
+    alias: 'ngpTooltipTriggerCloseOnPress',
+    transform: booleanAttribute,
+  });
+
   protected readonly state = ngpTooltipTrigger({
     tooltip: this.tooltip,
     disabled: this.disabled,
@@ -223,6 +233,7 @@ export class NgpTooltipTrigger<T = null> {
     scrollBehavior: this.scrollBehavior,
     cooldown: this.cooldown,
     hoverableContent: this.hoverableContent,
+    closeOnPress: this.closeOnPress,
   });
 
   /**

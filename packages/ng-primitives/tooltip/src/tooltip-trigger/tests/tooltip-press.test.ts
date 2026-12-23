@@ -1,6 +1,6 @@
-import { Component, signal } from '@angular/core';
+import { Component, Provider, signal } from '@angular/core';
 import { fireEvent, render, waitFor } from '@testing-library/angular';
-import { NgpTooltip, NgpTooltipTrigger } from 'ng-primitives/tooltip';
+import { NgpTooltip, NgpTooltipTrigger, provideTooltipConfig } from 'ng-primitives/tooltip';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cdp, userEvent } from 'vitest/browser';
 
@@ -12,6 +12,7 @@ import { cdp, userEvent } from 'vitest/browser';
       [ngpTooltipTrigger]="content"
       [ngpTooltipTriggerDisabled]="disabled()"
       [ngpTooltipTriggerShowDelay]="showDelay()"
+      [ngpTooltipTriggerCloseOnPress]="closeOnPress()"
       (click)="onClick(trigger)"
       ngpTooltipTriggerHideDelay="0"
       style="display: block; margin: 100px"
@@ -28,12 +29,18 @@ import { cdp, userEvent } from 'vitest/browser';
 class TooltipPressComponent {
   readonly disabled = signal(false);
   readonly showDelay = signal(0);
+  readonly closeOnPress = signal(true);
   onClick: (trigger: NgpTooltipTrigger<unknown>) => void = () => undefined;
 }
 
 @Component({
   template: `
-    <input [ngpTooltipTrigger]="content" ngpTooltipTriggerHideDelay="0" aria-label="Name" />
+    <input
+      [ngpTooltipTrigger]="content"
+      ngpTooltipTriggerCloseOnPress
+      ngpTooltipTriggerHideDelay="0"
+      aria-label="Name"
+    />
 
     <ng-template #content>
       <div ngpTooltip style="position: fixed">Tooltip content</div>
@@ -45,7 +52,12 @@ class TooltipTextFieldComponent {}
 
 @Component({
   template: `
-    <div [ngpTooltipTrigger]="content" ngpTooltipTriggerHideDelay="0" data-testid="trigger">
+    <div
+      [ngpTooltipTrigger]="content"
+      ngpTooltipTriggerCloseOnPress
+      ngpTooltipTriggerHideDelay="0"
+      data-testid="trigger"
+    >
       <textarea aria-label="Note"></textarea>
     </div>
 
@@ -56,6 +68,28 @@ class TooltipTextFieldComponent {}
   imports: [NgpTooltipTrigger, NgpTooltip],
 })
 class TooltipNestedTextFieldComponent {}
+
+@Component({
+  template: `
+    <span data-testid="elsewhere">Elsewhere</span>
+    <button
+      [ngpTooltipTrigger]="content"
+      [ngpTooltipTriggerShowDelay]="showDelay()"
+      ngpTooltipTriggerHideDelay="0"
+      style="display: block; margin: 100px"
+    >
+      Trigger
+    </button>
+
+    <ng-template #content>
+      <div ngpTooltip style="position: fixed">Tooltip content</div>
+    </ng-template>
+  `,
+  imports: [NgpTooltipTrigger, NgpTooltip],
+})
+class TooltipPressDefaultComponent {
+  readonly showDelay = signal(0);
+}
 
 const tooltip = () => document.querySelector('[ngpTooltip]');
 
@@ -371,4 +405,74 @@ describe('NgpTooltipTrigger press', () => {
       expect(tooltip()).toBeInTheDocument();
     },
   );
+});
+
+describe('NgpTooltipTrigger press, without closeOnPress', () => {
+  beforeEach(() => document.querySelectorAll('[ngpTooltip]').forEach(element => element.remove()));
+
+  async function renderDefault(providers: Provider[] = []) {
+    const { fixture, getByRole, getByTestId } = await render(TooltipPressDefaultComponent, {
+      providers,
+    });
+    await userEvent.hover(getByTestId('elsewhere'));
+    return {
+      component: fixture.componentInstance,
+      detectChanges: () => fixture.detectChanges(),
+      trigger: getByRole('button'),
+    };
+  }
+
+  it('opens after the show delay when clicked before it elapses', async () => {
+    const { component, detectChanges, trigger } = await renderDefault();
+    component.showDelay.set(200);
+    detectChanges();
+
+    await userEvent.click(trigger);
+    expect(tooltip()).not.toBeInTheDocument();
+
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
+  });
+
+  it('stays open on a click', async () => {
+    const { trigger } = await renderDefault();
+    await userEvent.hover(trigger);
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
+
+    await userEvent.click(trigger);
+
+    await settle();
+    expect(tooltip()).toBeInTheDocument();
+  });
+
+  it.each(['{Enter}', ' '])('stays open on a press with the key "%s"', async key => {
+    const { trigger } = await renderDefault();
+    await userEvent.keyboard('{Tab}');
+    expect(trigger).toHaveFocus();
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
+
+    await userEvent.keyboard(key);
+
+    await settle();
+    expect(tooltip()).toBeInTheDocument();
+  });
+
+  it('stays closed on a tap', async () => {
+    const { trigger } = await renderDefault();
+    const { opened } = recordOpen();
+
+    await tap(trigger);
+
+    await settle();
+    expect(opened()).toBe(false);
+  });
+
+  it('closes on a click when the global config turns closeOnPress on', async () => {
+    const { trigger } = await renderDefault([provideTooltipConfig({ closeOnPress: true })]);
+    await userEvent.hover(trigger);
+    await waitFor(() => expect(tooltip()).toBeInTheDocument());
+
+    await userEvent.click(trigger);
+
+    await waitFor(() => expect(tooltip()).not.toBeInTheDocument());
+  });
 });
