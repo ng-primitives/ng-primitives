@@ -16,7 +16,7 @@ import {
   ViewContainerRef,
 } from '@angular/core';
 import { createPortal, NGP_MODAL_EXEMPT_ATTRIBUTE, NgpPortal } from 'ng-primitives/portal';
-import { defaultToastConfig, injectToastConfig } from '../config/toast-config';
+import { injectToastConfig } from '../config/toast-config';
 import { NgpToast, NgpToastPlacement, NgpToastSwipeDirection } from './toast';
 import { provideToastContext } from './toast-context';
 import { provideToastOptions } from './toast-options';
@@ -429,10 +429,7 @@ export class NgpToastManager {
       this.config.ariaLive === 'assertive' ? 'alert' : 'status',
     );
     this.renderer.setAttribute(container, 'aria-atomic', 'false');
-    const label = (this.config.ariaLabel ?? defaultToastConfig.ariaLabel).replace(
-      /\{hotkey\}/g,
-      TOAST_HOTKEY,
-    );
+    const label = this.config.ariaLabel.replace(/\{hotkey\}/g, TOAST_HOTKEY);
     if (label) {
       this.renderer.setAttribute(container, 'aria-label', label);
     }
