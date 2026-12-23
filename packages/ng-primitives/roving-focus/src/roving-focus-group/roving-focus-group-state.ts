@@ -247,14 +247,13 @@ export const [
 
     /**
      * Activate the next item in the roving focus group.
+     * @param from The id of the item to move on from
      * @param origin The origin of the focus change
      */
-    function activateNextItem(origin: FocusOrigin): void {
-      const currentActiveItem = activeItem();
-
-      // find the index of the active item
+    function activateNextItem(from: string | null, origin: FocusOrigin): void {
+      // find the index of the item to move on from
       const sortedItems = getSortedItems();
-      const index = sortedItems.findIndex(i => i.id() === currentActiveItem);
+      const index = sortedItems.findIndex(i => i.id() === from);
 
       // find the next item that is not disabled
       const item = sortedItems.slice(index + 1).find(i => !i.disabled()) ?? null;
@@ -276,14 +275,13 @@ export const [
 
     /**
      * Activate the previous item in the roving focus group.
+     * @param from The id of the item to move on from
      * @param origin The origin of the focus change
      */
-    function activatePreviousItem(origin: FocusOrigin): void {
-      const currentActiveItem = activeItem();
-
-      // find the index of the active item
+    function activatePreviousItem(from: string | null, origin: FocusOrigin): void {
+      // find the index of the item to move on from
       const sortedItems = getSortedItems();
-      const index = sortedItems.findIndex(i => i.id() === currentActiveItem);
+      const index = sortedItems.findIndex(i => i.id() === from);
 
       // find the previous item that is not disabled
       const item =
@@ -316,17 +314,26 @@ export const [
         return;
       }
 
+      const item = items().find(i => i.element.nativeElement === event.currentTarget);
+
+      // an item disabled while it holds the tab stop keeps its claim, so the keys move on from it
+      if (item?.disabled() && item.id() !== claimedItem()) {
+        return;
+      }
+
+      const from = item?.disabled() ? item.id() : activeItem();
+
       switch (event.key) {
         case 'ArrowUp':
           if (orientation() === 'vertical') {
             event.preventDefault();
-            activatePreviousItem('keyboard');
+            activatePreviousItem(from, 'keyboard');
           }
           break;
         case 'ArrowDown':
           if (orientation() === 'vertical') {
             event.preventDefault();
-            activateNextItem('keyboard');
+            activateNextItem(from, 'keyboard');
           }
           break;
         case 'ArrowLeft':
@@ -334,9 +341,9 @@ export const [
             event.preventDefault();
 
             if (directionality.value === 'ltr') {
-              activatePreviousItem('keyboard');
+              activatePreviousItem(from, 'keyboard');
             } else {
-              activateNextItem('keyboard');
+              activateNextItem(from, 'keyboard');
             }
           }
           break;
@@ -345,9 +352,9 @@ export const [
             event.preventDefault();
 
             if (directionality.value === 'ltr') {
-              activateNextItem('keyboard');
+              activateNextItem(from, 'keyboard');
             } else {
-              activatePreviousItem('keyboard');
+              activatePreviousItem(from, 'keyboard');
             }
           }
           break;
@@ -380,7 +387,7 @@ export const [
         ((!event.ctrlKey && !event.altKey) || event.getModifierState('AltGraph')) &&
         !event.metaKey &&
         // a key typed in a field inside an item belongs to the field
-        items().some(item => item.element.nativeElement === event.target)
+        items().some(item => item.element.nativeElement === event.target && !item.disabled())
       );
     }
 
