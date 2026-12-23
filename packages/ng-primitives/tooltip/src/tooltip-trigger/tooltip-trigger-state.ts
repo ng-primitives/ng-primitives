@@ -1,5 +1,6 @@
 import { FocusMonitor } from '@angular/cdk/a11y';
 import {
+  afterNextRender,
   signal,
   Signal,
   WritableSignal,
@@ -46,6 +47,7 @@ export interface NgpTooltipTriggerState<T> {
   readonly tooltip: WritableSignal<NgpOverlayContent<T> | string | null>;
   /**
    * Whether the tooltip is disabled. This allows the tooltip to be enabled or disabled dynamically.
+   * Disabling closes an open tooltip.
    * @default false
    */
   readonly disabled: WritableSignal<boolean>;
@@ -61,7 +63,8 @@ export interface NgpTooltipTriggerState<T> {
    */
   readonly offset: WritableSignal<NgpOffset>;
   /**
-   * Define the delay before the tooltip is displayed.
+   * Define the delay before the tooltip is displayed on hover or by `show()`. Keyboard,
+   * screen-reader and programmatic focus skip it.
    * @default 500
    */
   readonly showDelay: WritableSignal<number>;
@@ -166,8 +169,9 @@ export interface NgpTooltipTriggerState<T> {
   readonly hoverBridgePolygon: Signal<HoverBridgePoint[] | null>;
   /**
    * Show the tooltip programmatically (skips cooldown so multiple tooltips can coexist).
+   * Pass `true` to skip the show delay.
    */
-  show: () => void;
+  show: (immediate?: boolean) => void;
   /**
    * Hide the tooltip. Pass `true` to skip the hide delay.
    */
@@ -229,6 +233,7 @@ export interface NgpTooltipTriggerProps<T> {
   readonly tooltip?: Signal<NgpOverlayContent<T> | string | null>;
   /**
    * Whether the tooltip is disabled. This allows the tooltip to be enabled or disabled dynamically.
+   * Disabling closes an open tooltip.
    * @default false
    */
   readonly disabled?: Signal<boolean>;
@@ -244,7 +249,8 @@ export interface NgpTooltipTriggerProps<T> {
    */
   readonly offset?: Signal<NgpOffset>;
   /**
-   * Define the delay before the tooltip is displayed.
+   * Define the delay before the tooltip is displayed on hover or by `show()`. Keyboard,
+   * screen-reader and programmatic focus skip it.
    * @default 500
    */
   readonly showDelay?: Signal<number>;
@@ -459,21 +465,37 @@ export const [
             !focusRestoration.isRestoring(trigger.nativeElement);
 
           if (focusShowsTooltip) {
-            showFromInteraction();
+            showFromInteraction(true);
           }
         }),
       );
 
-    // Re-enabling fires neither `mouseenter` nor `focus` for a pointer or focus that is
-    // already on the trigger, so check for them instead.
+    // The `show()` call since the last render, if any. A bound `disabled` only arrives then, so
+    // it would close a tooltip that a handler shows right after disabling. Each call has its own
+    // token, so the reset of an earlier call cannot clear a later one.
+    let showRequest: object | null = null;
+
     onChange(disabled, (isDisabled, wasDisabled) => {
+      // Interactions are ignored while disabled, so nothing else would close the tooltip, or
+      // forget the pointer once it leaves.
+      if (isDisabled && wasDisabled === false) {
+        triggerHovered.set(false);
+        contentHovered.set(false);
+        if (!showRequest) {
+          hide(true);
+        }
+        return;
+      }
+
+      // Re-enabling fires neither `mouseenter` nor `focus` for a pointer or focus that is
+      // already on the trigger, so check for them instead.
       if (
         wasDisabled &&
         !isDisabled &&
         ((!touched && !hoverDismissed && trigger.nativeElement.matches(':hover')) ||
           (focusShowsTooltip && !focusDismissed))
       ) {
-        showFromInteraction();
+        showFromInteraction(focusShowsTooltip);
       }
     });
 
@@ -485,8 +507,18 @@ export const [
       focusMonitor.stopMonitoring(trigger.nativeElement);
     });
 
-    function show(): void {
-      performShow(true);
+    function show(immediate = false): void {
+      const request = {};
+      showRequest = request;
+      afterNextRender(
+        () => {
+          if (showRequest === request) {
+            showRequest = null;
+          }
+        },
+        { injector },
+      );
+      performShow(true, immediate);
     }
 
     function hide(immediate = false): void {
@@ -496,22 +528,24 @@ export const [
 
     /**
      * Show the tooltip from an interaction (respects disabled state, uses cooldown).
+     * @param immediate Skip the show delay, which only keeps a passing pointer from opening it.
      * @internal
      */
-    function showFromInteraction(): void {
+    function showFromInteraction(immediate = false): void {
       if (tooltipTriggerState().disabled()) {
         return;
       }
       triggerHovered.set(true);
       hoverBridge.clear();
-      performShow(false);
+      performShow(false, immediate);
     }
 
     /**
      * Shared show logic.
      * @param skipCooldown When true, skip cooldown registration so multiple tooltips can coexist.
+     * @param immediate When true, skip the show delay.
      */
-    function performShow(skipCooldown: boolean): void {
+    function performShow(skipCooldown: boolean, immediate: boolean): void {
       // If already open, cancel any pending close
       if (open()) {
         overlay()?.cancelPendingClose();
@@ -537,7 +571,7 @@ export const [
         createOverlayInstance();
       }
 
-      overlay()?.show({ skipCooldown });
+      overlay()?.show({ skipCooldown, immediate });
     }
 
     function setTooltipId(id: string): void {
@@ -549,6 +583,10 @@ export const [
     }
 
     function setDisabled(isDisabled: boolean): void {
+      // Unlike a bound `disabled`, this tells a `show()` before it from one after it.
+      if (!disabled()) {
+        showRequest = null;
+      }
       disabled.set(isDisabled);
     }
 
@@ -745,7 +783,8 @@ export const [
       const context = computed(() => resolved().context);
 
       if (!content()) {
-        if (ngDevMode) {
+        // Null is a tooltip left out on purpose; anything else is likely a mistake.
+        if (ngDevMode && tooltip() !== null) {
           if (tooltipTriggerState().useTextContent()) {
             console.warn(
               '[ngpTooltipTrigger]: useTextContent is enabled but trigger element has no text content',
@@ -769,11 +808,11 @@ export const [
         context,
         container,
         placement: placement,
-        offset: offset(),
+        offset,
         flip: flip(),
         shift: shift(),
-        showDelay: showDelay(),
-        hideDelay: hideDelay(),
+        showDelay,
+        hideDelay,
         closeOnEscape: true,
         closeOnOutsideClick: true,
         viewContainerRef: viewContainerRef,

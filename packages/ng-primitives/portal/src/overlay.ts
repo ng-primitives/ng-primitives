@@ -132,6 +132,11 @@ function resolveOverflowOptions<T extends NgpFlipOptions | NgpShiftOptions>(
   return config === true || config === undefined ? ({} as T) : config;
 }
 
+/** Read an option that is given either as a plain value or as a signal. */
+function readOption<T>(option: T | Signal<T>): T {
+  return isSignal(option) ? option() : option;
+}
+
 /**
  * Configuration options for creating an overlay
  * @internal
@@ -176,8 +181,11 @@ export interface NgpOverlayConfig<T = unknown> {
   /** Preferred placement of the overlay relative to the trigger. */
   placement?: Signal<NgpPlacement>;
 
-  /** Offset distance between the overlay and trigger. Can be a number or an object with axis-specific offsets */
-  offset?: NgpOffset;
+  /**
+   * Offset distance between the overlay and trigger. Can be a number or an object with
+   * axis-specific offsets. Pass a signal to move an open overlay when it changes.
+   */
+  offset?: NgpOffset | Signal<NgpOffset>;
 
   /** Shift configuration to keep the overlay in view. Can be a boolean, an object with options, or undefined */
   shift?: NgpShift;
@@ -185,11 +193,11 @@ export interface NgpOverlayConfig<T = unknown> {
   /** Whether to enable flip behavior when space is limited, or an object with flip options */
   flip?: NgpFlip;
 
-  /** Delay before showing the overlay in milliseconds */
-  showDelay?: number;
+  /** Delay before showing the overlay in milliseconds. A signal is read on each show. */
+  showDelay?: number | Signal<number>;
 
-  /** Delay before hiding the overlay in milliseconds */
-  hideDelay?: number;
+  /** Delay before hiding the overlay in milliseconds. A signal is read on each hide. */
+  hideDelay?: number | Signal<number>;
 
   /** Whether the overlay should be positioned with fixed or absolute strategy */
   strategy?: NgpPositioningStrategy;
@@ -530,6 +538,11 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       explicitEffect([config.placement], () => this.updatePosition());
     }
 
+    // Listen for offset signal changes to update position
+    if (isSignal(config.offset)) {
+      explicitEffect([config.offset], () => this.updatePosition());
+    }
+
     // Listen for position signal changes to update position
     // eslint-disable-next-line @angular-eslint/no-uncalled-signals -- checking whether the optional signal was provided, not its value
     if (config.position !== undefined) {
@@ -669,11 +682,13 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    * trigger the place to return focus to even when the browser did not focus it.
    * @param options.pressTarget Where in the trigger the press that opened it landed: focus returns
    * to the element that press would focus, if any.
+   * @param options.immediate Whether to skip the show delay.
    */
   show(options?: {
     skipCooldown?: boolean;
     fromTriggerPress?: boolean;
     pressTarget?: Element;
+    immediate?: boolean;
   }): Promise<void> {
     return new Promise<void>(resolve => {
       // If closing is in progress, cancel it
@@ -698,14 +713,18 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
       // An open is already scheduled: join it rather than starting a second one, so
       // this caller settles when that open completes (or when it is cancelled).
-      if (this.openTimeout) {
+      if (this.openTimeout && !options?.immediate) {
         this.pendingPress = this.pressOf(options) ?? this.pendingPress;
         this.pendingShowResolvers.push(resolve);
         return;
       }
 
+      // An immediate show reschedules it without the delay, keeping whoever already waits.
+      this.openTimeout?.();
+      this.openTimeout = undefined;
+
       // Use the provided delay or fall back to config
-      let delay = this.config.showDelay ?? 0;
+      let delay = options?.immediate ? 0 : (readOption(this.config.showDelay) ?? 0);
       let isInstantDueToCooldown = false;
 
       // Check cooldown regardless of delay value - we need to detect instant transitions
@@ -730,7 +749,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       // Queue this caller alongside any that join while the open is scheduled, so a
       // cancelled open settles the caller that started it as well as the joiners.
       this.pendingShowResolvers.push(resolve);
-      this.pendingPress = this.pressOf(options);
+      this.pendingPress = this.pressOf(options) ?? this.pendingPress;
 
       this.openTimeout = this.disposables.setTimeout(() => {
         this.openTimeout = undefined;
@@ -868,7 +887,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     this.closing.next();
 
     // Check cooldown BEFORE recording, then record for the next overlay
-    let delay = this.config.hideDelay ?? 0;
+    let delay = readOption(this.config.hideDelay) ?? 0;
     if (this.config.overlayType) {
       // Skip delay if within cooldown period for this overlay type
       if (delay > 0) {
@@ -1579,7 +1598,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
     // Create middleware array
     // Order matters: offset → flip → shift → size → arrow (per Floating UI docs)
-    const middleware: NgpMiddleware[] = [offset(this.config.offset ?? 0)];
+    const middleware: NgpMiddleware[] = [offset(readOption(this.config.offset) ?? 0)];
 
     // Resolved before the middleware are added so `size` can reuse the overflow boundary.
     const flipOptions = resolveOverflowOptions(this.config.flip);

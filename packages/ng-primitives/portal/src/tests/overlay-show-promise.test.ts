@@ -96,4 +96,20 @@ describe('NgpOverlay show()', () => {
     ).toBe('settled');
     expect(overlay.isOpen()).toBe(true);
   });
+
+  it('opens without the delay, and settles every caller, when a later show is immediate', async () => {
+    const { fixture } = await render(OverlayHost);
+    const overlay = fixture.componentInstance.create(5000);
+
+    const first = overlay.show();
+    const second = overlay.show({ immediate: true });
+
+    expect(
+      await settlesWithin(
+        Promise.all([first, second]).then(() => undefined),
+        1000,
+      ),
+    ).toBe('settled');
+    expect(overlay.isOpen()).toBe(true);
+  });
 });
