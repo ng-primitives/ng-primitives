@@ -285,7 +285,7 @@ describe('NgpCheckbox', () => {
       expect(checkbox).toHaveAttribute('aria-checked', 'true');
     });
 
-    it('should change the read-only state with setReadonly()', async () => {
+    it('should change the read-only state through the state and the directive', async () => {
       const spy = vi.fn();
       const { fixture } = await render(
         `<div ngpCheckbox (ngpCheckboxCheckedChange)="onChange($event)"></div>`,
@@ -296,7 +296,7 @@ describe('NgpCheckbox', () => {
       const directive = debugElement.injector.get(NgpCheckbox);
       const state = debugElement.injector.get(NgpCheckboxStateToken)();
 
-      directive.setReadonly(true);
+      state.setReadonly(true);
       fixture.detectChanges();
       expect(state.readonly()).toBe(true);
       expect(checkbox).toHaveAttribute('aria-readonly', 'true');
