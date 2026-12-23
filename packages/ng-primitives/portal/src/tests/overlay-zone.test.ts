@@ -214,6 +214,7 @@ afterEach(async () => {
   fixture?.destroy();
   fixture = null;
   await vi.waitFor(() => expect(document.querySelector(overlaySelector)).toBeNull());
+  vi.restoreAllMocks();
 });
 
 describe('overlay content and the Angular zone', () => {
