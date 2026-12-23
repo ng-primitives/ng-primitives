@@ -445,7 +445,7 @@ describe('NgpSwitch', () => {
       expect(getByRole('switch')).toHaveAttribute('aria-checked', 'true');
     });
 
-    it('should change the read-only state with setReadonly()', async () => {
+    it('should change the read-only state through the state and the directive', async () => {
       const checkedChange = vi.fn();
       const { getByRole, fixture } = await render(
         `<button ngpSwitch (ngpSwitchCheckedChange)="checkedChange($event)">
@@ -459,7 +459,7 @@ describe('NgpSwitch', () => {
       const directive = debugElement.injector.get(NgpSwitch);
       const state = debugElement.injector.get(NgpSwitchStateToken)();
 
-      directive.setReadonly(true);
+      state.setReadonly(true);
       fixture.detectChanges();
       expect(state.readonly()).toBe(true);
       expect(switchElement).toHaveAttribute('aria-readonly', 'true');
