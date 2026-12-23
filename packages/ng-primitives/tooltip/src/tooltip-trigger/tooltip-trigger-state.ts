@@ -141,7 +141,7 @@ export interface NgpTooltipTriggerState<T> {
   readonly hoverableContent: WritableSignal<boolean>;
   /**
    * Whether pressing the trigger closes the tooltip, including one still waiting for its show
-   * delay. A press is a pointer down, or Enter or Space outside a text field.
+   * delay. A press is a pointer down, Enter or Space, except in a text field.
    * @default false
    */
   readonly closeOnPress: WritableSignal<boolean>;
@@ -335,7 +335,7 @@ export interface NgpTooltipTriggerProps<T> {
   readonly hoverableContent?: Signal<boolean>;
   /**
    * Whether pressing the trigger closes the tooltip, including one still waiting for its show
-   * delay. A press is a pointer down, or Enter or Space outside a text field.
+   * delay. A press is a pointer down, Enter or Space, except in a text field.
    * @default false
    */
   readonly closeOnPress?: Signal<boolean>;

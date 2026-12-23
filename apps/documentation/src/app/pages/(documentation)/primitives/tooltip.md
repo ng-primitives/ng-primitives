@@ -225,7 +225,7 @@ If tooltip content needs to be interactive or focusable, use [`Popover`](/primit
 
 ### Close on Press
 
-By default, pressing the trigger leaves the tooltip as it is. Set `ngpTooltipTriggerCloseOnPress` to close it on a press instead: a pointer down, or <kbd>Enter</kbd> or <kbd>Space</kbd> outside a text field. A tooltip still waiting for its show delay is cancelled as well.
+By default, pressing the trigger leaves the tooltip as it is. Set `ngpTooltipTriggerCloseOnPress` to close it on a press instead: a pointer down, <kbd>Enter</kbd> or <kbd>Space</kbd>, except in a text field. A tooltip still waiting for its show delay is cancelled as well.
 
 ```html
 <button [ngpTooltipTrigger]="tooltip" ngpTooltipTriggerCloseOnPress>Save</button>

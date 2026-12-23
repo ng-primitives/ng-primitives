@@ -89,7 +89,7 @@ export interface NgpTooltipConfig {
 
   /**
    * Whether pressing the trigger closes the tooltip, including one still waiting for its show
-   * delay. A press is a pointer down, or Enter or Space outside a text field.
+   * delay. A press is a pointer down, Enter or Space, except in a text field.
    * @default false
    */
   closeOnPress: boolean;
