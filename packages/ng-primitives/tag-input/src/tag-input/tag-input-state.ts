@@ -171,10 +171,17 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
       // faster than that. Until then the next change builds on this one, or the first is lost.
       let pending: string[] | null = null;
 
+      // The positions on screen of the tags removed since the last render. The items after them
+      // are still where they were, one place further than their tags.
+      let removed: number[] = [];
+
       dataBinding(element, 'data-disabled', disabled);
       dataBinding(element, 'data-readonly', readonly);
 
       function setValue(tags: string[], options?: SetterOptions): void {
+        // the tags on screen no longer say where a tag of this value is
+        removed = [];
+
         if (options?.emit === false) {
           // the host does not hear of this value, so it has nothing to render
           pending = null;
@@ -187,7 +194,13 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
       function change(tags: string[]): void {
         // set before the change is emitted: a handler may add or set a value in turn
         pending = tags;
-        afterNextRender(() => (pending = null), { injector });
+        afterNextRender(
+          () => {
+            pending = null;
+            removed = [];
+          },
+          { injector },
+        );
         setControlledValue(tags);
       }
 
@@ -252,7 +265,14 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
           return;
         }
 
-        const position = itemsInOrder().indexOf(item);
+        const rendered = itemsInOrder().indexOf(item);
+
+        // removed already, and still on screen until the host renders
+        if (removed.includes(rendered)) {
+          return;
+        }
+
+        const position = rendered - removed.filter(earlier => earlier < rendered).length;
         const tags = pending ?? value();
         // Two tags can be equal, so the position decides. The value is the fallback for a host
         // that renders the tags in another order.
@@ -267,6 +287,10 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
           Partial<DocumentOrShadowRoot>;
         const hadFocus = item.element.nativeElement.contains(root.activeElement ?? null);
         const hadTabStop = item.isTabStop();
+
+        if (rendered !== -1) {
+          removed.push(rendered);
+        }
 
         change(tags.filter((_, i) => i !== index));
 

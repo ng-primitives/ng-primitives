@@ -1050,6 +1050,52 @@ describe('NgpTagInput', () => {
       expect(items().map(tag => tag.dataset['tag'])).toEqual(['c', 'a']);
       expect(items().map(tag => tag.getAttribute('tabindex'))).toEqual(['0', '-1']);
     });
+
+    describe('two removals before the host has rendered', () => {
+      async function renderItems(tags: string[]) {
+        const view = await renderTagInput({ tags });
+
+        return {
+          ...view,
+          directives: view.fixture.debugElement
+            .queryAll(By.directive(NgpTagInputItem))
+            .map(item => item.injector.get(NgpTagInputItem)),
+        };
+      }
+
+      it('should remove the tag each item shows when two of the tags are equal', async () => {
+        const { directives, changes, settle } = await renderItems(['x', 'a', 'b', 'a']);
+
+        directives[0].remove();
+        directives[3].remove();
+        await settle();
+
+        expect(changes).toEqual([
+          ['a', 'b', 'a'],
+          ['a', 'b'],
+        ]);
+      });
+
+      it('should remove a tag once when its item is removed twice', async () => {
+        const { directives, changes, settle } = await renderItems(['a', 'a', 'b']);
+
+        directives[0].remove();
+        directives[0].remove();
+        await settle();
+
+        expect(changes).toEqual([['a', 'b']]);
+      });
+
+      it('should remove both tags when the first of two removed items comes later', async () => {
+        const { directives, changes, settle } = await renderItems(['a', 'b', 'c', 'd']);
+
+        directives[2].remove();
+        directives[1].remove();
+        await settle();
+
+        expect(changes.at(-1)).toEqual(['a', 'd']);
+      });
+    });
   });
 
   describe('disabled', () => {
