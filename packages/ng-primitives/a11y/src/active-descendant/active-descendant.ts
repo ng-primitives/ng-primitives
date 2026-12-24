@@ -222,9 +222,10 @@ export function activeDescendantManager({
   }
 
   function next(options: ActivationOptions = {}): void {
-    let index = activeIndex() + 1;
+    const active = activeIndex();
+    let index = active + 1;
 
-    while (index !== activeIndex()) {
+    for (let step = 0; step < count() && index !== active; step++, index++) {
       if (index >= count()) {
         if (wrap?.()) {
           index = 0;
@@ -237,15 +238,15 @@ export function activeDescendantManager({
         activateByIndex(index, options);
         return;
       }
-
-      index++;
     }
   }
 
   function previous(options: ActivationOptions = {}): void {
-    let index = activeIndex() - 1;
+    const active = activeIndex();
+    // the list may have become shorter than the active index
+    let index = Math.min(active, count()) - 1;
 
-    while (index !== activeIndex()) {
+    for (let step = 0; step < count() && index !== active; step++, index--) {
       if (index < 0) {
         if (wrap?.()) {
           index = count() - 1;
@@ -258,8 +259,6 @@ export function activeDescendantManager({
         activateByIndex(index, options);
         return;
       }
-
-      index--;
     }
   }
 
