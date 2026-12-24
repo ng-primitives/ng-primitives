@@ -354,15 +354,19 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
           () => {
             const remaining = itemsInOrder();
             const neighbour = remaining[position] ?? remaining.at(-1);
-            // a change handler may have moved focus out of the tag input, and it stays there
+            // A change handler may have moved focus, and it stays where it was put. Focus that
+            // is still on the tag removed, or that fell to the page with it, is the tag input's.
             const active = root.activeElement ?? null;
-            const movedAway =
+            const moved =
               active !== null &&
               active !== active.ownerDocument.body &&
-              !element.nativeElement.contains(active);
+              !item.element.nativeElement.contains(active);
 
-            if (!hadFocus || movedAway) {
-              neighbour?.setTabStop();
+            if (!hadFocus || moved) {
+              // a tag that has focus holds the tab stop already
+              if (!remaining.some(tag => tag.element.nativeElement.contains(active))) {
+                neighbour?.setTabStop();
+              }
             } else if (neighbour) {
               neighbour.focus(origin);
             } else {

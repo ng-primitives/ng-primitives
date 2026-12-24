@@ -1111,6 +1111,38 @@ describe('NgpTagInput', () => {
       }
     });
 
+    it('should leave focus on the field when the change handler moved it there', async () => {
+      const { item, field, settle } = await renderTagInput({
+        tags: ['a', 'b', 'c'],
+        track,
+        afterChange: (_, tagInput) => tagInput.focus(),
+      });
+      item('b').focus();
+
+      keydown(item('b'), { key: 'Delete' });
+      await settle();
+
+      expect(field).toHaveFocus();
+      expect(item('c')).toHaveAttribute('tabindex', '0');
+    });
+
+    it('should leave focus and the tab stop on a tag the change handler focused', async () => {
+      let focusFirst = () => {};
+      const { item, items, settle } = await renderTagInput({
+        tags: ['a', 'b', 'c'],
+        track,
+        afterChange: () => focusFirst(),
+      });
+      focusFirst = () => item('a').focus();
+      item('b').focus();
+
+      keydown(item('b'), { key: 'Delete' });
+      await settle();
+
+      expect(item('a')).toHaveFocus();
+      expect(items().map(tag => tag.getAttribute('tabindex'))).toEqual(['0', '-1']);
+    });
+
     it('should keep one tab stop, by position, after the tab stop is removed with the mouse', async () => {
       const { field, item, items, removeButton, settle } = await renderTagInput({
         tags: ['a', 'b', 'c'],

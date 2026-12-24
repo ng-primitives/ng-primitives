@@ -192,7 +192,7 @@ bootstrapApplication(AppComponent, {
 
 The tags are exposed as a list, and share one tab stop: <kbd>Tab</kbd> reaches the list once and then the field. The list has no accessible name of its own; give it one with `aria-label` or `aria-labelledby`. The field is named by the label of a form field around it, or by an `aria-label` of its own.
 
-Each remove button is named after its tag, "Remove Angular" by default. Change the wording for one button with `ngpTagInputItemRemoveLabel`, or for the application with `provideTagInputConfig`. A button that has an `aria-label` or `aria-labelledby` attribute of its own, written or bound, keeps it. A name that is the same as the default one is taken as the default: it follows the tag until a binding replaces it. A bound name that is taken away again leaves the button without a name until its tag changes. The buttons are left out of the tab order, because <kbd>Delete</kbd> or <kbd>Backspace</kbd> on a tag does the same.
+Each remove button is named after its tag, "Remove Angular" by default. Change the wording for one button with `ngpTagInputItemRemoveLabel`, or for the application with `provideTagInputConfig`. A button that has an `aria-label` or `aria-labelledby` attribute of its own, written or bound, keeps it. A name that is the same as the default one is taken as the default: it follows the tag until a binding replaces it. A bound name that is taken away again leaves the button with only its content as a name until its tag changes. The buttons are left out of the tab order, because <kbd>Delete</kbd> or <kbd>Backspace</kbd> on a tag does the same.
 
 Text that is being composed with an input method is never turned into a tag before the composition ends.
 
