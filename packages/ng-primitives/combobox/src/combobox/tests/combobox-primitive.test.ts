@@ -677,6 +677,29 @@ describe('NgpCombobox', () => {
       expect(component.value).toBe('Cherry');
     });
 
+    it.each([
+      ['isComposing', { key: 'Enter', isComposing: true }],
+      ['the key code of a composition', { key: 'Enter', keyCode: 229 }],
+    ])('should not select the active option on an Enter with %s', async (_, init) => {
+      const { fixture } = await render(TestComponent);
+      const component = fixture.componentInstance;
+
+      const input = screen.getByRole('combobox');
+      input.focus();
+      await userEvent.keyboard('{arrowdown}');
+      expect(screen.getAllByRole('option')[0]).toHaveAttribute('data-active');
+
+      const keydown = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+      input.dispatchEvent(keydown);
+
+      expect(component.value).toBeFalsy();
+      expect(screen.queryAllByRole('option').length).toBeGreaterThan(0);
+
+      // an Enter of its own still selects the active option
+      await userEvent.keyboard('{enter}');
+      expect(component.value).toBe('Apple');
+    });
+
     it('should wrap keyboard navigation when reaching end of options', async () => {
       await render(TestComponent);
 
