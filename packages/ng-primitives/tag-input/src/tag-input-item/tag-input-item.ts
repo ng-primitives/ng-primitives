@@ -9,7 +9,7 @@ import { ngpTagInputItem, provideTagInputItemState } from './tag-input-item-stat
 @Directive({
   selector: '[ngpTagInputItem]',
   exportAs: 'ngpTagInputItem',
-  providers: [provideTagInputItemState(), provideRovingFocusItemState()],
+  providers: [provideTagInputItemState({ inherit: false }), provideRovingFocusItemState()],
 })
 export class NgpTagInputItem {
   /**

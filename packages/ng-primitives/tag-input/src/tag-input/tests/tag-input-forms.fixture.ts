@@ -86,10 +86,11 @@ export class TagInputFixture implements ControlValueAccessor {
     }
 
     // A focused tag that is removed loses focus to nothing, and the tag input moves focus to a
-    // neighbour once it has rendered. Only then is it known whether focus has left.
+    // neighbour once it has rendered. Only then is it known whether focus has left. A tag stays
+    // the active element when the window loses focus, so the document is asked as well.
     afterNextRender(
       () => {
-        if (!this.hasFocus()) {
+        if (!this.hasFocus() || !this.element.nativeElement.ownerDocument.hasFocus()) {
           this.onTouched?.();
         }
       },

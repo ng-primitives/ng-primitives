@@ -190,21 +190,34 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
       dataBinding(element, 'data-readonly', readonly);
 
       function setValue(tags: string[], options?: SetterOptions): void {
-        // the tags on screen no longer say where a tag of this value is
-        removed = [];
-
         if (options?.emit === false) {
+          setControlledValue(tags, options);
+
+          // a bound value does not take a value its host is not told of
+          if (value() !== tags) {
+            return;
+          }
+
+          // the tags on screen no longer say where a tag of this value is
+          removed = [];
           // the host does not hear of this value, so it has nothing to render
           pending = null;
-          setControlledValue(tags, options);
-        } else {
-          change(tags);
+          // nor of the changes it takes the place of
+          queued.length = 0;
+          return;
         }
+
+        // A value that is the current one is not written: the tag input would then hold it as
+        // its own, and stop following its default value.
+        if ((pending ?? value()) === tags) {
+          return;
+        }
+
+        removed = [];
+        change(tags);
       }
 
       function change(tags: string[]): void {
-        const unchanged = value() === tags;
-
         // set before the change is emitted: a handler may add or set a value in turn
         pending = tags;
         afterNextRender(
@@ -215,10 +228,7 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
           { injector },
         );
         setControlledValue(tags, { emit: false });
-
-        if (!unchanged) {
-          emit(tags);
-        }
+        emit(tags);
       }
 
       function emit(tags: string[]): void {
@@ -230,13 +240,17 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
         emitting = true;
 
         try {
-          for (let next: string[] | undefined = tags; next; next = queued.shift()) {
-            onValueChange?.(next);
-            valueChange.emit(next);
-          }
+          onValueChange?.(tags);
+          valueChange.emit(tags);
         } finally {
           emitting = false;
-          queued.length = 0;
+
+          // also when a listener throws: the change it made is in the value by now
+          const next = queued.shift();
+
+          if (next) {
+            emit(next);
+          }
         }
       }
 
@@ -340,8 +354,14 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
           () => {
             const remaining = itemsInOrder();
             const neighbour = remaining[position] ?? remaining.at(-1);
+            // a change handler may have moved focus out of the tag input, and it stays there
+            const active = root.activeElement ?? null;
+            const movedAway =
+              active !== null &&
+              active !== active.ownerDocument.body &&
+              !element.nativeElement.contains(active);
 
-            if (!hadFocus) {
+            if (!hadFocus || movedAway) {
               neighbour?.setTabStop();
             } else if (neighbour) {
               neighbour.focus(origin);
@@ -361,12 +381,16 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
         readonly.set(isReadonly);
       }
 
+      // A host can render inside its change handler, before the next render is announced. The
+      // positions removed belong to the items that were on screen until then.
       function registerItem(item: NgpTagInputItemState): void {
         items.add(item);
+        removed = [];
       }
 
       function unregisterItem(item: NgpTagInputItemState): void {
         items.delete(item);
+        removed = [];
       }
 
       function registerField(input: HTMLInputElement): void {

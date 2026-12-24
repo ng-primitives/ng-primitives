@@ -42,19 +42,23 @@ export const [
 
     // A name written or bound on the button is the consumer's and is left alone. Unlike a toggle
     // with a text label, the button's own content does not count: "×" is content and not a name.
-    // It is decided at the first write, once a bound name has rendered. A name equal to the
-    // generated one is taken as the primitive's own, since the server writes it as well.
-    let own: boolean | undefined;
+    // It is decided at each write, once a bound name has rendered: the name is the primitive's
+    // own while it is the one it wrote last. The first time that is the generated name, which
+    // the server writes as well.
+    let written: string | undefined;
 
     attrBinding(element, 'aria-label', () => {
       const button = element.nativeElement;
       const generated = label()(item().value());
       const current = button.getAttribute('aria-label');
 
-      own ??=
-        !button.hasAttribute('aria-labelledby') && (current === null || current === generated);
+      written ??= generated;
 
-      return own ? generated : current;
+      if (button.hasAttribute('aria-labelledby') || (current !== null && current !== written)) {
+        return current;
+      }
+
+      return (written = generated);
     });
 
     ngpInteractions({ hover: true, press: true, disabled });

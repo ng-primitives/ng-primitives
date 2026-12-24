@@ -167,6 +167,31 @@ describe('TagInput (reusable component) — reactive forms', () => {
     expect(formControl.value).toEqual(['a', 'b', 'x']);
   });
 
+  it('ends on the value the form writes while a change of the value-change handler waits', async () => {
+    const formControl = new FormControl<string[]>([]);
+    formControl.valueChanges.subscribe(value => value?.length === 1 && formControl.reset([]));
+
+    const { container, fixture } = await render(
+      `<app-tag-input [formControl]="formControl" (valueChange)="onChange($event)"></app-tag-input>`,
+      {
+        imports: [TagInputFixture, ReactiveFormsModule],
+        componentProperties: {
+          formControl,
+          onChange: (value: string[]) => value.length === 1 && tagInput().add('b'),
+        },
+      },
+    );
+    const tagInput = () =>
+      fixture.debugElement.query(By.directive(TagInputFixture)).injector.get(NgpTagInput);
+    await fixture.whenStable();
+
+    await userEvent.setup().type(screen.getByRole('textbox'), 'a{Enter}');
+    await fixture.whenStable();
+
+    expect(tags(container)).toEqual([]);
+    expect(formControl.value).toEqual([]);
+  });
+
   it('names the field with the aria-label given on the component', async () => {
     const { container } = await render(
       `<app-tag-input aria-label="Skills" [formControl]="formControl"></app-tag-input>`,
@@ -476,6 +501,25 @@ describe('TagInput (reusable component) — touched', () => {
     await fixture.whenStable();
 
     expect(formControl.touched).toBe(true);
+  });
+
+  it('is touched when the window loses focus while a tag has focus', async () => {
+    const formControl = new FormControl(['a', 'b']);
+    const { tag, fixture } = await renderControl(formControl);
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+    try {
+      tag('b').focus();
+      // the events of a switch to another window: the tag stays the active element
+      tag('b').dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(tag('b')).toHaveFocus();
+      expect(formControl.touched).toBe(true);
+    } finally {
+      hasFocus.mockRestore();
+    }
   });
 
   it('raises no error when it is destroyed while a tag has focus', async () => {

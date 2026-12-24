@@ -1,8 +1,9 @@
 import { Dir } from '@angular/cdk/bidi';
-import { Component, signal, ViewEncapsulation } from '@angular/core';
+import { Component, Directive, signal, ViewEncapsulation } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { userEvent } from '@testing-library/user-event';
+import { NgpFormField, NgpLabel } from 'ng-primitives/form-field';
 import { describe, expect, it, vi } from 'vitest';
 import { provideTagInputConfig } from '../../config/tag-input-config';
 import { NgpTagInputField } from '../../tag-input-field/tag-input-field';
@@ -10,7 +11,7 @@ import { NgpTagInputItemRemove } from '../../tag-input-item-remove/tag-input-ite
 import { NgpTagInputItem } from '../../tag-input-item/tag-input-item';
 import { NgpTagInputList } from '../../tag-input-list/tag-input-list';
 import { NgpTagInput } from '../tag-input';
-import { NgpTagInputStateToken } from '../tag-input-state';
+import { ngpTagInput, NgpTagInputStateToken, provideTagInputState } from '../tag-input-state';
 
 const imports = [
   NgpTagInput,
@@ -164,6 +165,20 @@ describe('NgpTagInput', () => {
       const { field } = await renderTagInput();
       expect(field).toHaveAttribute('autocomplete', 'off');
     });
+
+    it('should name the field by the label of a form field around it', async () => {
+      await render(
+        `<div ngpFormField>
+          <label ngpLabel>Topics</label>
+          <div ngpTagInput>
+            <input ngpTagInputField />
+          </div>
+        </div>`,
+        { imports: [...imports, NgpFormField, NgpLabel] },
+      );
+
+      expect(screen.getByRole('textbox')).toHaveAccessibleName('Topics');
+    });
   });
 
   describe('value', () => {
@@ -290,6 +305,51 @@ describe('NgpTagInput', () => {
       fireEvent.click(screen.getByText('loud'));
       expect(await shown()).toBe('x y');
       expect(changes).toEqual([['x', 'y']]);
+    });
+
+    it('should follow a default value set after the current value is set again', async () => {
+      const changes: string[][] = [];
+      const { fixture } = await render(
+        `<div ngpTagInput #tagInput="ngpTagInput" [ngpTagInputDefaultValue]="initial" (ngpTagInputValueChange)="changes.push($event)">
+          <button (click)="tagInput.setValue(tagInput.tags())">same</button>
+          <button (click)="tagInput.setDefaultValue(['z'])">default</button>
+          <output>{{ tagInput.tags().join(' ') }}</output>
+          <input ngpTagInputField aria-label="Tags" />
+        </div>`,
+        { imports, componentProperties: { changes, initial: ['a'] } },
+      );
+      const shown = async () => {
+        fixture.detectChanges();
+        await fixture.whenStable();
+        return screen.getByRole('status').textContent;
+      };
+
+      fireEvent.click(screen.getByText('same'));
+      expect(await shown()).toBe('a');
+
+      fireEvent.click(screen.getByText('default'));
+      expect(await shown()).toBe('z');
+      expect(changes).toEqual([]);
+    });
+
+    it('should add to a default value set after the current value is set again', async () => {
+      const changes: string[][] = [];
+      const { fixture } = await render(
+        `<div ngpTagInput [ngpTagInputDefaultValue]="initial" (ngpTagInputValueChange)="changes.push($event)">
+          <input ngpTagInputField aria-label="Tags" />
+        </div>`,
+        { imports, componentProperties: { changes, initial: ['a'] } },
+      );
+      const tagInput = fixture.debugElement
+        .query(By.directive(NgpTagInput))
+        .injector.get(NgpTagInput);
+
+      // all three before the host renders
+      tagInput.setValue(tagInput.tags());
+      tagInput.setDefaultValue(['z']);
+      tagInput.add('c');
+
+      expect(changes).toEqual([['z', 'c']]);
     });
   });
 
@@ -618,6 +678,32 @@ describe('NgpTagInput', () => {
         expect(tags()).toEqual(['a', 'z']);
       });
 
+      it('should keep a text added before a bound value is set without emitting', async () => {
+        const { tagInput, tags, settle } = await renderTagInput({ tags: ['a'] });
+
+        tagInput.add('b');
+        tagInput.setValue(['x'], { emit: false });
+        tagInput.add('z');
+        await settle();
+
+        expect(tags()).toEqual(['a', 'b', 'z']);
+      });
+
+      it.each([
+        ['a bound value', true],
+        ['its own value', false],
+      ] as const)('should take back a text added just before, with %s', async (_, bound) => {
+        const { tagInput, changes, items, settle } = await renderTagInput({ tags: ['a'], bound });
+        const before = tagInput.tags();
+
+        tagInput.add('b');
+        tagInput.setValue(before);
+        await settle();
+
+        expect(changes).toEqual([['a', 'b'], ['a']]);
+        expect(items()).toHaveLength(1);
+      });
+
       it('should keep a text added inside the value-change handler, with a bound value', async () => {
         const { tagInput, tags, items, settle } = await renderTagInput({
           tags: ['a'],
@@ -695,6 +781,37 @@ describe('NgpTagInput', () => {
         tagInput.add('b');
 
         expect(inside).toEqual([['a', 'b', 'x']]);
+      });
+
+      it('should tell a subscriber of a text added by a handler that then throws', async () => {
+        @Directive({ selector: '[throwingTagInput]', providers: [provideTagInputState()] })
+        class ThrowingTagInput {
+          readonly state = ngpTagInput({
+            onValueChange: (value: string[]) => {
+              if (value.length === 1) {
+                this.state.add('x');
+                throw new Error('thrown by the handler');
+              }
+            },
+          });
+        }
+        const { fixture } = await render(`<div throwingTagInput></div>`, {
+          imports: [ThrowingTagInput],
+        });
+        const { state } = fixture.debugElement
+          .query(By.directive(ThrowingTagInput))
+          .injector.get(ThrowingTagInput);
+        const received: string[][] = [];
+        state.valueChange.subscribe(value => received.push(value));
+
+        expect(() => state.add('a')).toThrow('thrown by the handler');
+        expect(received).toEqual([['a', 'x']]);
+
+        state.add('b');
+        expect(received).toEqual([
+          ['a', 'x'],
+          ['a', 'x', 'b'],
+        ]);
       });
     });
   });
@@ -971,6 +1088,29 @@ describe('NgpTagInput', () => {
       expect(items()).toHaveLength(1);
     });
 
+    it('should leave focus where the change handler moved it', async () => {
+      const elsewhere = document.createElement('button');
+      document.body.append(elsewhere);
+
+      try {
+        const { item, settle } = await renderTagInput({
+          tags: ['a', 'b', 'c'],
+          track,
+          afterChange: () => elsewhere.focus(),
+        });
+        item('b').focus();
+
+        keydown(item('b'), { key: 'Delete' });
+        await settle();
+
+        expect(elsewhere).toHaveFocus();
+        // Tab comes back to the tag that took its place
+        expect(item('c')).toHaveAttribute('tabindex', '0');
+      } finally {
+        elsewhere.remove();
+      }
+    });
+
     it('should keep one tab stop, by position, after the tab stop is removed with the mouse', async () => {
       const { field, item, items, removeButton, settle } = await renderTagInput({
         tags: ['a', 'b', 'c'],
@@ -1136,6 +1276,27 @@ describe('NgpTagInput', () => {
         expect(changes.at(-1)).toEqual(['a', 'd']);
       });
     });
+
+    it.each(['$index', 'tag'] as const)(
+      'should remove a second tag when the host renders inside its change handler, tracked by %s',
+      async track => {
+        let render = () => {};
+        const { fixture, changes } = await renderTagInput({
+          tags: ['a', 'b', 'c'],
+          track,
+          afterChange: () => render(),
+        });
+        // the host's own view, as a host that calls detectChanges() on its change detector
+        render = () => fixture.changeDetectorRef.detectChanges();
+        const first = () =>
+          fixture.debugElement.query(By.directive(NgpTagInputItem)).injector.get(NgpTagInputItem);
+
+        first().remove();
+        first().remove();
+
+        expect(changes).toEqual([['b', 'c'], ['c']]);
+      },
+    );
   });
 
   describe('disabled', () => {
@@ -1371,6 +1532,37 @@ describe('NgpTagInput', () => {
 
       expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Remove b');
     });
+
+    it('should keep a bound name that takes the place of the default one', async () => {
+      const { items, tags, settle } = await renderTagInput({
+        tags: ['a'],
+        remove: `[attr.aria-label]="tag === 'a' ? 'Remove a' : 'Delete ' + tag"`,
+      });
+      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Remove a');
+
+      tags.set(['b']);
+      await settle();
+
+      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Delete b');
+    });
+
+    it('should keep a bound name that is empty at first, from the time it has a value', async () => {
+      const named = signal(false);
+      const { items, tags, settle } = await renderTagInput({
+        tags: ['a'],
+        remove: `[attr.aria-label]="named() ? 'Delete ' + tag : null"`,
+        properties: { named },
+      });
+      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Remove a');
+
+      named.set(true);
+      await settle();
+      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Delete a');
+
+      tags.set(['b']);
+      await settle();
+      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Delete b');
+    });
   });
 
   it('should raise no error while it mounts and unmounts', async () => {
@@ -1388,5 +1580,60 @@ describe('NgpTagInput', () => {
     } finally {
       consoleError.mockRestore();
     }
+  });
+
+  describe('one tag input inside another', () => {
+    it('should add the text of each field to its own tag input', async () => {
+      const { fixture } = await render(
+        `<div ngpTagInput #outer="ngpTagInput" [ngpTagInputDefaultValue]="['a']">
+          <output data-testid="outer">{{ outer.tags().join(' ') }}</output>
+          <div ngpTagInput #inner="ngpTagInput" [ngpTagInputDefaultValue]="['b']">
+            <output data-testid="inner">{{ inner.tags().join(' ') }}</output>
+            <input ngpTagInputField aria-label="Inner" />
+          </div>
+          <input ngpTagInputField aria-label="Outer" />
+        </div>`,
+        { imports },
+      );
+      const user = userEvent.setup();
+
+      await user.type(screen.getByLabelText('Outer'), 'x{Enter}');
+      await user.type(screen.getByLabelText('Inner'), 'y{Enter}');
+      fixture.detectChanges();
+
+      expect(screen.getByTestId('outer')).toHaveTextContent('a x');
+      expect(screen.getByTestId('inner')).toHaveTextContent('b y');
+    });
+
+    it('should keep the remove button of a tag on that tag when the tag holds a tag input', async () => {
+      const { fixture } = await render(
+        `<div ngpTagInput #outer="ngpTagInput" [ngpTagInputDefaultValue]="['a']">
+          <output>{{ outer.tags().join(' ') }}</output>
+          <div ngpTagInputList aria-label="Outer">
+            @for (tag of outer.tags(); track $index) {
+              <span ngpTagInputItem [ngpTagInputItemValue]="tag">
+                <button ngpTagInputItemRemove data-testid="remove">×</button>
+                <div ngpTagInput #inner="ngpTagInput" [ngpTagInputDefaultValue]="['b']">
+                  <div ngpTagInputList aria-label="Inner">
+                    @for (held of inner.tags(); track $index) {
+                      <span ngpTagInputItem [ngpTagInputItemValue]="held">{{ held }}</span>
+                    }
+                  </div>
+                </div>
+              </span>
+            }
+          </div>
+        </div>`,
+        { imports },
+      );
+      await fixture.whenStable();
+
+      expect(screen.getByTestId('remove')).toHaveAccessibleName('Remove a');
+
+      fireEvent.click(screen.getByTestId('remove'));
+      fixture.detectChanges();
+
+      expect(screen.getByRole('status').textContent).toBe('');
+    });
   });
 });

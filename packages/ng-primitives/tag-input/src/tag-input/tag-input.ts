@@ -10,7 +10,7 @@ import { ngpTagInput, provideTagInputState } from './tag-input-state';
 @Directive({
   selector: '[ngpTagInput]',
   exportAs: 'ngpTagInput',
-  providers: [provideTagInputState()],
+  providers: [provideTagInputState({ inherit: false })],
 })
 export class NgpTagInput {
   /**
