@@ -1,7 +1,13 @@
-import { Component } from '@angular/core';
+import { Component, Directive, signal, viewChild } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { fireEvent, render, waitFor } from '@testing-library/angular';
-import { NgpFormControl, NgpFormField, NgpLabel } from 'ng-primitives/form-field';
+import {
+  NgpFormControl,
+  NgpFormField,
+  NgpLabel,
+  ngpLabel,
+  provideLabelState,
+} from 'ng-primitives/form-field';
 import { describe, expect, it, vi } from 'vitest';
 
 describe('NgpLabel', () => {
@@ -131,6 +137,75 @@ describe('NgpLabel', () => {
 
     await rerender({ componentProperties: { showLabel: true }, partialUpdate: true });
     await waitFor(() => expect(input).toHaveAttribute('aria-labelledby', 'other test-label'));
+  });
+
+  it('should remove the registered id when destroyed before an id change is seen', async () => {
+    @Directive({ selector: '[appLabel]', providers: [provideLabelState()] })
+    class AppLabel {
+      readonly id = signal('first-label');
+
+      constructor() {
+        ngpLabel({ id: this.id });
+      }
+    }
+
+    @Component({
+      imports: [NgpFormField, NgpFormControl, AppLabel],
+      template: `
+        <div ngpFormField>
+          @if (showLabel()) {
+            <label appLabel>Test Label</label>
+          }
+          <input ngpFormControl />
+        </div>
+      `,
+    })
+    class TestComponent {
+      readonly showLabel = signal(true);
+      readonly label = viewChild(AppLabel);
+    }
+
+    const { container, fixture } = await render(TestComponent);
+    const input = container.querySelector('input');
+    expect(input).toHaveAttribute('aria-labelledby', 'first-label');
+
+    fixture.componentInstance.label()!.id.set('second-label');
+    fixture.componentInstance.showLabel.set(false);
+    fixture.detectChanges();
+
+    expect(input).not.toHaveAttribute('aria-labelledby');
+  });
+
+  it('should follow the label id when it changes', async () => {
+    @Directive({ selector: '[appLabel]', providers: [provideLabelState()] })
+    class AppLabel {
+      readonly id = signal('first-label');
+
+      constructor() {
+        ngpLabel({ id: this.id });
+      }
+    }
+
+    @Component({
+      imports: [NgpFormField, NgpFormControl, AppLabel],
+      template: `
+        <div ngpFormField>
+          <label appLabel>Test Label</label>
+          <input ngpFormControl />
+        </div>
+      `,
+    })
+    class TestComponent {
+      readonly label = viewChild.required(AppLabel);
+    }
+
+    const { container, fixture } = await render(TestComponent);
+    const input = container.querySelector('input');
+
+    fixture.componentInstance.label().id.set('second-label');
+    fixture.detectChanges();
+
+    expect(input).toHaveAttribute('aria-labelledby', 'second-label');
   });
 
   it('should reflect form field status in data attributes', async () => {
