@@ -692,6 +692,8 @@ describe('NgpCombobox', () => {
       const keydown = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
       input.dispatchEvent(keydown);
 
+      // the key is left to the IME rather than handled (and cancelled) here
+      expect(keydown.defaultPrevented).toBe(false);
       expect(component.value).toBeFalsy();
       expect(screen.queryAllByRole('option').length).toBeGreaterThan(0);
 
