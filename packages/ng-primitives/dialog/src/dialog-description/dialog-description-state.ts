@@ -1,7 +1,6 @@
-import { signal, Signal } from '@angular/core';
-import { injectElementRef } from 'ng-primitives/internal';
-import { attrBinding, createPrimitive, onDestroy } from 'ng-primitives/state';
-import { onChange } from 'ng-primitives/utils';
+import { computed, signal, Signal } from '@angular/core';
+import { injectElementRef, keepIdRegistered } from 'ng-primitives/internal';
+import { attrBinding, createPrimitive } from 'ng-primitives/state';
 import { injectDialogState } from '../dialog/dialog-state';
 
 export interface NgpDialogDescriptionState {
@@ -29,17 +28,12 @@ export const [
     attrBinding(elementRef, 'id', id);
 
     // Effects
-    onChange(id, (id, prevId) => {
-      if (prevId) {
-        dialogState().removeDescribedBy(prevId);
-      }
-
-      if (id) {
-        dialogState().setDescribedBy(id);
-      }
+    keepIdRegistered({
+      id,
+      active: computed(() => !!id()),
+      add: labelId => dialogState().setDescribedBy(labelId),
+      remove: labelId => dialogState().removeDescribedBy(labelId),
     });
-
-    onDestroy(() => dialogState().removeDescribedBy(id()));
 
     return { id } satisfies NgpDialogDescriptionState;
   },
