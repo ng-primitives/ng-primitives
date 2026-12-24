@@ -67,8 +67,12 @@ export const [
 
   /** Turn a text into tags, and leave the refused pieces in the field to be corrected. */
   function commit(text: string): void {
-    const [delimiter] = tagInput().delimiters();
-    const separator = delimiter?.trim() ? `${delimiter} ` : ' ';
+    // an input drops a line break from its value, so one cannot keep the pieces apart
+    const delimiter = tagInput()
+      .delimiters()
+      .find(candidate => candidate !== '\n' && candidate !== '\r');
+    // a delimiter that is white space is kept as it is, so the pieces split there again
+    const separator = delimiter?.trim() ? `${delimiter} ` : delimiter || ' ';
 
     tagInput().addTags(split(text), refused => {
       const left = refused.join(separator);

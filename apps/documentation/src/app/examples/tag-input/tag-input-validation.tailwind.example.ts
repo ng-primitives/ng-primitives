@@ -27,12 +27,15 @@ import {
   template: `
     <div class="flex w-[320px] flex-col gap-1.5" ngpFormField>
       <label
-        class="m-0 text-sm font-[510] tracking-[-0.014em] text-zinc-950 dark:text-white"
+        class="m-0 text-sm font-[510] tracking-[-0.014em] text-zinc-900 dark:text-zinc-100"
         ngpLabel
       >
         Keywords
       </label>
-      <p class="m-0 mb-1 text-xs leading-4 text-zinc-600 dark:text-zinc-300" ngpDescription>
+      <p
+        class="m-0 mb-1 text-xs leading-4 tracking-[-0.011em] text-zinc-600 dark:text-zinc-300"
+        ngpDescription
+      >
         Up to five keywords, in lower case, each one once.
       </p>
       <div
@@ -49,13 +52,13 @@ import {
         <div class="contents" ngpTagInputList aria-label="Keywords">
           @for (keyword of keywords(); track $index) {
             <span
-              class="inline-flex h-6 items-center gap-1 rounded-full bg-white pr-0.5 pl-2 text-[0.8125rem] font-[510] tracking-[-0.006em] whitespace-nowrap text-zinc-950 ring-1 ring-black/10 outline-0 ring-inset focus:outline-2 focus:outline-offset-1 focus:outline-blue-500 dark:bg-zinc-950 dark:text-white dark:ring-zinc-800 dark:focus:outline-blue-400"
+              class="inline-flex h-6 items-center gap-1 rounded-full bg-white pr-0.5 pl-2 text-[0.8125rem] font-[510] tracking-[-0.006em] whitespace-nowrap text-zinc-900 ring-1 ring-black/10 outline-0 ring-inset focus:outline-2 focus:outline-offset-1 focus:outline-blue-500 dark:bg-zinc-950 dark:text-zinc-100 dark:ring-zinc-800 dark:focus:outline-blue-400"
               [ngpTagInputItemValue]="keyword"
               ngpTagInputItem
             >
               {{ keyword }}
               <button
-                class="inline-flex size-5 cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-0 text-xs text-zinc-500 transition-colors duration-150 outline-none data-[hover]:bg-zinc-50 data-[hover]:text-zinc-950 data-[press]:bg-zinc-100 dark:text-zinc-400 dark:data-[hover]:bg-zinc-900 dark:data-[hover]:text-white dark:data-[press]:bg-zinc-800"
+                class="inline-flex size-5 cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-0 text-xs text-zinc-500 transition-colors duration-150 outline-none data-[hover]:bg-zinc-50 data-[hover]:text-zinc-900 data-[press]:bg-zinc-100 dark:text-zinc-400 dark:data-[hover]:bg-zinc-900 dark:data-[hover]:text-zinc-100 dark:data-[press]:bg-zinc-800"
                 ngpTagInputItemRemove
               >
                 <ng-icon name="lucideX" />
@@ -64,7 +67,7 @@ import {
           }
         </div>
         <input
-          class="h-6 min-w-24 flex-1 border-none bg-transparent px-1 text-sm tracking-[-0.006em] text-zinc-950 outline-none placeholder:text-zinc-400 dark:text-white"
+          class="h-6 min-w-24 flex-1 border-none bg-transparent px-1 text-sm tracking-[-0.006em] text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-100"
           ngpTagInputField
           placeholder="Add a keyword"
         />

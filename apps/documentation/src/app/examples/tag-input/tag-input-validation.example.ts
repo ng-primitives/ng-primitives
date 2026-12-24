@@ -77,6 +77,7 @@ import {
     [ngpDescription] {
       color: var(--ngp-text-secondary);
       font-size: 0.75rem;
+      letter-spacing: -0.011em;
       line-height: 1rem;
       margin: 0 0 4px;
     }

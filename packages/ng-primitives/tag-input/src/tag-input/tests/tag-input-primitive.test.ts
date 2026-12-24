@@ -873,6 +873,35 @@ describe('NgpTagInput', () => {
       expect(rejected).toEqual(['a', 'b']);
       expect(field.value).toBe('a, b');
     });
+
+    it('should keep refused pieces apart when the first delimiter is a line break', async () => {
+      const { field, rejected } = await renderTagInput({
+        root: `[ngpTagInputDelimiters]="['\n', ' ']" [ngpTagInputValidate]="validate"`,
+        properties: { validate: () => false },
+      });
+
+      paste(field, 'a b');
+
+      expect(rejected).toEqual(['a', 'b']);
+      expect(field.value).toBe('a b');
+    });
+
+    it('should keep refused pieces apart when the delimiter is a tab', async () => {
+      const allowed = signal(false);
+      const { field, changes, settle } = await renderTagInput({
+        root: `[ngpTagInputDelimiters]="['\t']" [ngpTagInputValidate]="validate"`,
+        properties: { validate: () => allowed() },
+      });
+
+      paste(field, 'a\tb');
+      expect(field.value).toBe('a\tb');
+
+      allowed.set(true);
+      await settle();
+      keydown(field, { key: 'Enter' });
+
+      expect(changes).toEqual([['a', 'b']]);
+    });
   });
 
   describe('input methods', () => {
@@ -1033,6 +1062,38 @@ describe('NgpTagInput', () => {
 
       expect(changes).toEqual([['a', 'c']]);
       expect(item('c')).toHaveFocus();
+    });
+
+    it('should move focus to the next tag when a tag before it is removed in the same step', async () => {
+      const { item, removeButton, tags, settle } = await renderTagInput({
+        tags: ['a', 'b', 'c', 'd', 'e'],
+        track,
+      });
+      item('c').focus();
+
+      keydown(item('c'), { key: 'Delete' });
+      fireEvent.click(removeButton('a'));
+      await settle();
+
+      expect(tags()).toEqual(['b', 'd', 'e']);
+      expect(item('d')).toHaveFocus();
+    });
+
+    it('should move focus to the next tag when the change handler removes a tag before it', async () => {
+      let removeFirst = () => {};
+      const { item, removeButton, tags, settle } = await renderTagInput({
+        tags: ['a', 'b', 'c', 'd', 'e'],
+        track,
+        afterChange: value => value.includes('a') && removeFirst(),
+      });
+      removeFirst = () => fireEvent.click(removeButton('a'));
+      item('c').focus();
+
+      keydown(item('c'), { key: 'Delete' });
+      await settle();
+
+      expect(tags()).toEqual(['b', 'd', 'e']);
+      expect(item('d')).toHaveFocus();
     });
 
     it('should move focus to the previous tag when the last tag is removed', async () => {
@@ -1196,6 +1257,71 @@ describe('NgpTagInput', () => {
 
       expect(fixture.componentInstance.tags()).toEqual(['a']);
       expect(shadowRoot.activeElement).toBe(item('a'));
+    });
+
+    it('should leave focus where the change handler moved it, out of a shadow root', async () => {
+      @Component({
+        selector: 'app-shadow-tag-input',
+        imports,
+        encapsulation: ViewEncapsulation.ShadowDom,
+        template: `
+          <div [ngpTagInputValue]="tags()" (ngpTagInputValueChange)="onChange($event)" ngpTagInput>
+            <div ngpTagInputList>
+              @for (tag of tags(); track $index) {
+                <span [ngpTagInputItemValue]="tag" [attr.data-tag]="tag" ngpTagInputItem>
+                  {{ tag }}
+                </span>
+              }
+            </div>
+            <input ngpTagInputField aria-label="Tags" />
+          </div>
+        `,
+      })
+      class ShadowTagInput {
+        readonly tags = signal(['a', 'b']);
+
+        onChange(tags: string[]): void {
+          this.tags.set(tags);
+          elsewhere.focus();
+        }
+      }
+
+      const elsewhere = document.createElement('button');
+      document.body.append(elsewhere);
+
+      try {
+        const { fixture } = await render(ShadowTagInput);
+        const shadowRoot = (fixture.nativeElement as HTMLElement).shadowRoot as ShadowRoot;
+        const item = (tag: string) =>
+          shadowRoot.querySelector(`[data-tag="${tag}"]`) as HTMLElement;
+        await fixture.whenStable();
+
+        item('b').focus();
+        keydown(item('b'), { key: 'Delete' });
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(elsewhere).toHaveFocus();
+      } finally {
+        elsewhere.remove();
+      }
+    });
+
+    it('should give the tab stop to the tag whose remove button the change handler focused', async () => {
+      let focusLast = () => {};
+      const { item, items, removeButton, settle } = await renderTagInput({
+        tags: ['a', 'b', 'c'],
+        track: 'tag',
+        afterChange: () => focusLast(),
+      });
+      focusLast = () => removeButton('c').focus();
+      item('b').focus();
+
+      keydown(item('b'), { key: 'Delete' });
+      await settle();
+
+      expect(removeButton('c')).toHaveFocus();
+      expect(items().map(tag => tag.getAttribute('tabindex'))).toEqual(['-1', '0']);
     });
 
     it('should not make the tag active again when its remove button is clicked', async () => {
@@ -1606,7 +1732,7 @@ describe('NgpTagInput', () => {
       keydown(item('a'), { key: 'Delete' });
       // destroyed before the focus move that follows a removal has run
       fixture.destroy();
-      await settle().catch(() => undefined);
+      await settle();
 
       expect(consoleError).not.toHaveBeenCalled();
     } finally {

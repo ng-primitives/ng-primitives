@@ -185,6 +185,8 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
 
       let emitting = false;
       const queued: string[][] = [];
+      // focus moves that wait for the host to render, by where their tag was on screen
+      const moves: { rendered: number; position: number }[] = [];
 
       dataBinding(element, 'data-disabled', disabled);
       dataBinding(element, 'data-readonly', readonly);
@@ -340,11 +342,25 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
 
         if (rendered !== -1) {
           removed.push(rendered);
+
+          // a tag removed before the one a focus move waits for brings it one place forward
+          for (const move of moves) {
+            if (move.rendered > rendered) {
+              move.position--;
+            }
+          }
+        }
+
+        // noted before the change is emitted: a handler may remove a tag in turn
+        const move = hadFocus || hadTabStop ? { rendered, position } : null;
+
+        if (move) {
+          moves.push(move);
         }
 
         change(tags.filter((_, i) => i !== index));
 
-        if (!hadFocus && !hadTabStop) {
+        if (!move) {
           return;
         }
 
@@ -352,21 +368,24 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
         // falls back to the item it created first, which need not be the first on screen.
         afterNextRender(
           () => {
+            moves.splice(moves.indexOf(move), 1);
+
             const remaining = itemsInOrder();
-            const neighbour = remaining[position] ?? remaining.at(-1);
+            const neighbour = remaining[move.position] ?? remaining.at(-1);
             // A change handler may have moved focus, and it stays where it was put. Focus that
             // is still on the tag removed, or that fell to the page with it, is the tag input's.
-            const active = root.activeElement ?? null;
+            // a shadow root has no active element once focus has left it, and the document does
+            const active =
+              root.activeElement ?? item.element.nativeElement.ownerDocument.activeElement;
             const moved =
               active !== null &&
               active !== active.ownerDocument.body &&
               !item.element.nativeElement.contains(active);
 
             if (!hadFocus || moved) {
-              // a tag that has focus holds the tab stop already
-              if (!remaining.some(tag => tag.element.nativeElement.contains(active))) {
-                neighbour?.setTabStop();
-              }
+              // Tab comes back to the tag that holds focus, if one does
+              const focused = remaining.find(tag => tag.element.nativeElement.contains(active));
+              (focused ?? neighbour)?.setTabStop();
             } else if (neighbour) {
               neighbour.focus(origin);
             } else {
