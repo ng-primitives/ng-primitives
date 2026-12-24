@@ -196,7 +196,8 @@ A part that feeds something back to its container - a label id, a focusable item
 an option - does so by calling a **dedicated function on the parent state**, never
 by mutating a signal the parent returned. Expose a paired `setX`/`removeX` (or
 `register`/`unregister`) on the parent, keep the backing signal private to the
-factory, and register/deregister from the child with `onChange` + `onDestroy`:
+factory, and register an id from the child with `keepIdRegistered` (from
+`ng-primitives/internal`):
 
 ```ts
 // parent -state.ts — labelId stays private; only the functions are returned
@@ -214,22 +215,24 @@ function removeLabel(id: string): void {
 attrBinding(element, 'aria-labelledby', () => labelId() ?? null);
 return { setLabel, removeLabel } satisfies NgpXState;
 
-// child -state.ts — register reactively, and always deregister on teardown
-onChange(id, (current, previous) => {
-  if (previous) {
-    state().removeLabel(previous);
-  }
-  state().setLabel(current);
+// child -state.ts — follows the id as it changes, and deregisters on teardown
+keepIdRegistered({
+  id,
+  add: labelId => state().setLabel(labelId),
+  remove: labelId => state().removeLabel(labelId),
 });
-onDestroy(() => state().removeLabel(id()));
 ```
 
 A child that pokes `state().labelId.set(...)` directly bypasses the guard and
 forgets to deregister, leaving a stale `aria-labelledby`/`aria-describedby`
 pointing at DOM that has been removed. `dialog` (`setLabelledBy`/`removeLabelledBy`),
 `roving-focus` (`register`/`unregister`) and `select` (`registerOption`/
-`unregisterOption`) all follow this. `onChange` fires with the initial value **and**
-every change; `onDestroy` (from `ng-primitives/state`) handles teardown.
+`unregisterOption`) all follow this. Don't hand-roll an id registration with
+`onChange` + `onDestroy(() => state().removeLabel(id()))`: a part whose id changes
+and is destroyed in the same tick tears down before `onChange` sees the new id, so
+it removes an id the parent never had and the old one stays. `keepIdRegistered`
+removes the id it actually registered. Pass `active` to register only while a
+condition holds (`ngpError` describes the control only while it shows).
 
 ## `@internal`
 

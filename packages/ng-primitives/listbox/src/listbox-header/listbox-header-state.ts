@@ -1,7 +1,7 @@
 import { signal, Signal } from '@angular/core';
-import { injectElementRef } from 'ng-primitives/internal';
-import { attrBinding, createPrimitive, onDestroy } from 'ng-primitives/state';
-import { onChange, uniqueId } from 'ng-primitives/utils';
+import { injectElementRef, keepIdRegistered } from 'ng-primitives/internal';
+import { attrBinding, createPrimitive } from 'ng-primitives/state';
+import { uniqueId } from 'ng-primitives/utils';
 import { injectListboxSectionState } from '../listbox-section/listbox-section-state';
 
 export interface NgpListboxHeaderState {}
@@ -27,14 +27,11 @@ export const [
     attrBinding(elementRef, 'id', id);
 
     // Register this header as the label for its containing section, if there is one.
-    onChange(id, (current, previous) => {
-      if (previous) {
-        sectionState()?.removeLabelledBy(previous);
-      }
-      sectionState()?.setLabelledBy(current);
+    keepIdRegistered({
+      id,
+      add: headerId => sectionState()?.setLabelledBy(headerId),
+      remove: headerId => sectionState()?.removeLabelledBy(headerId),
     });
-
-    onDestroy(() => sectionState()?.removeLabelledBy(id()));
 
     return {} satisfies NgpListboxHeaderState;
   },
