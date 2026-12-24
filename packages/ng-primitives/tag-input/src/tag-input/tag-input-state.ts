@@ -225,7 +225,7 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
         afterNextRender(
           () => {
             pending = null;
-            removed = [];
+            hostRendered();
           },
           { injector },
         );
@@ -404,16 +404,25 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
         readonly.set(isReadonly);
       }
 
-      // A host can render inside its change handler, before the next render is announced. The
-      // positions removed belong to the items that were on screen until then.
+      // The positions noted belong to the items that were on screen until the host rendered. A
+      // tag that waits for focus is now at the position it was moved to.
+      function hostRendered(): void {
+        removed = [];
+
+        for (const move of moves) {
+          move.rendered = move.position;
+        }
+      }
+
+      // a host can render inside its change handler, before the next render is announced
       function registerItem(item: NgpTagInputItemState): void {
         items.add(item);
-        removed = [];
+        hostRendered();
       }
 
       function unregisterItem(item: NgpTagInputItemState): void {
         items.delete(item);
-        removed = [];
+        hostRendered();
       }
 
       function registerField(input: HTMLInputElement): void {

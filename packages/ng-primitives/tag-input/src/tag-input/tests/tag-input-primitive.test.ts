@@ -1455,6 +1455,38 @@ describe('NgpTagInput', () => {
         expect(changes).toEqual([['b', 'c'], ['c']]);
       },
     );
+
+    describe.each(['$index', 'tag'] as const)('tracked by %s', track => {
+      it.each([
+        { removed: ['c', 'b', 'd'], left: ['a', 'e'], focused: 'e' },
+        { removed: ['c', 'a', 'd'], left: ['b', 'e'], focused: 'e' },
+        { removed: ['b', 'a', 'c'], left: ['d', 'e'], focused: 'd' },
+      ])(
+        'should move focus to the next tag left when the host renders inside its change handler, removing $removed',
+        async ({ removed, left, focused }) => {
+          let render = () => {};
+          const { fixture, item, tags, settle } = await renderTagInput({
+            tags: ['a', 'b', 'c', 'd', 'e'],
+            track,
+            afterChange: () => render(),
+          });
+          render = () => fixture.changeDetectorRef.detectChanges();
+          const remove = (tag: string) =>
+            fixture.debugElement
+              .queryAll(By.directive(NgpTagInputItem))
+              .map(element => element.injector.get(NgpTagInputItem))
+              .find(directive => directive.value() === tag)
+              ?.remove();
+          item(removed[0]).focus();
+
+          removed.forEach(remove);
+          await settle();
+
+          expect(tags()).toEqual(left);
+          expect(item(focused)).toHaveFocus();
+        },
+      );
+    });
   });
 
   describe('disabled', () => {
