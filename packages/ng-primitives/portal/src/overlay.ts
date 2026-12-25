@@ -1699,6 +1699,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     });
 
     let outletElement: HTMLElement | null;
+    let abandoned = false;
     try {
       const options = { immediate, canEnter: () => this.portal() === portal };
       if (canReuse) {
@@ -1718,6 +1719,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
         portal.detectChanges();
       }
       if (!isCurrent()) {
+        abandoned = true;
         this.abandonAttachment(attachment);
         return false;
       }
@@ -1733,11 +1735,23 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
         );
       }
     } catch (error) {
-      // Nothing else holds the view until it is published, so a failed mount would leave an
-      // orphaned panel in the DOM that a retry renders a second time.
-      if (this.portal() !== portal) {
-        void portal.detach({ immediate: true });
-        this.registeredOutletElement = null;
+      // Work captured by this mount must not count as current once a retry opens.
+      this.invalidatePanel();
+      // The failed view is not kept for reuse.
+      attachment.reused = undefined;
+
+      try {
+        // Close while the panel is still there, so focus inside it is returned.
+        if (!abandoned) {
+          attachment.close?.();
+        }
+      } finally {
+        // Nothing else holds the view until it is published, so a failed mount would leave an
+        // orphaned panel in the DOM that a retry renders a second time.
+        if (this.portal() !== portal) {
+          void portal.detach({ immediate: true });
+          this.registeredOutletElement = null;
+        }
       }
       throw error;
     }
