@@ -61,6 +61,12 @@ The checkbox automatically integrates with the form field primitives.
 
 <docs-example name="checkbox-form-field"></docs-example>
 
+### Read-only
+
+Set `ngpCheckboxReadonly` to show a value that the user cannot change. Unlike `ngpCheckboxDisabled`, a read-only checkbox stays focusable and is not announced as unavailable. It ignores clicks, <kbd>Space</kbd>, its label and `toggle()`, while `setChecked` can still update its value programmatically. Used with a form control, it keeps its value in the form, which a disabled control does not.
+
+<docs-example name="checkbox-readonly"></docs-example>
+
 ## API Reference
 
 The following directives are available to import from the `ng-primitives/checkbox` package:
@@ -75,6 +81,7 @@ The following directives are available to import from the `ng-primitives/checkbo
   <api-attribute name="data-checked" description="Applied when the checkbox is checked." />
   <api-attribute name="data-indeterminate" description="Applied when the checkbox is indeterminate." />
   <api-attribute name="data-disabled" description="Applied when the checkbox is disabled." />
+  <api-attribute name="data-readonly" description="Applied when the checkbox is read-only." />
   <api-attribute name="data-hover" description="Applied when the checkbox is hovered." />
   <api-attribute name="data-focus-visible" description="Applied when the checkbox is focused." />
   <api-attribute name="data-press" description="Applied when the checkbox is pressed." />
@@ -86,4 +93,4 @@ Adheres to the [Tri-State Checkbox WAI-ARIA design pattern](https://www.w3.org/W
 
 ### Keyboard Interactions
 
-- <kbd>Space</kbd> - Toggle the checked state.
+- <kbd>Space</kbd> - Toggle the checked state. Does nothing when the checkbox is read-only.

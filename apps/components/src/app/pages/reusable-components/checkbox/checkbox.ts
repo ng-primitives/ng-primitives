@@ -15,6 +15,7 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
         'ngpCheckboxChecked:checked',
         'ngpCheckboxIndeterminate:indeterminate',
         'ngpCheckboxDisabled:disabled',
+        'ngpCheckboxReadonly:readonly',
       ],
       outputs: [
         'ngpCheckboxCheckedChange:checkedChange',
@@ -51,6 +52,10 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
 
     :host[data-hover] {
       background-color: var(--ngp-background-hover);
+    }
+
+    :host[data-readonly] {
+      cursor: default;
     }
 
     :host[data-checked],
