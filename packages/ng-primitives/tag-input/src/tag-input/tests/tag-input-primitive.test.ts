@@ -209,14 +209,17 @@ describe('NgpTagInput', () => {
     });
 
     it('should take the text of the description out of the page with its last tag', async () => {
-      const { fixture } = await renderTagInput({
-        tags: ['a'],
+      const { removeButton, settle } = await renderTagInput({
+        tags: ['a', 'b'],
         providers: [provideTagInputConfig({ removeDescription: 'Only while a tag is here.' })],
       });
+
+      fireEvent.click(removeButton('a'));
+      await settle();
       expect(document.body).toHaveTextContent('Only while a tag is here.');
 
-      fixture.destroy();
-
+      fireEvent.click(removeButton('b'));
+      await settle();
       expect(document.body).not.toHaveTextContent('Only while a tag is here.');
     });
 
