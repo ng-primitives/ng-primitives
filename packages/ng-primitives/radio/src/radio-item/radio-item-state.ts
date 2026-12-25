@@ -93,7 +93,10 @@ export const [NgpRadioItemStateToken, ngpRadioItem, _injectRadioItemState, provi
         listener(element, 'keydown', (event: KeyboardEvent) => {
           if (event.key === ' ' && event.composedPath()[0] === element.nativeElement) {
             event.preventDefault();
-            select();
+
+            if (!event.repeat) {
+              select();
+            }
           }
         });
       }

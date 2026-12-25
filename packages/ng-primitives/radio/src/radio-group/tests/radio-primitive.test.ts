@@ -1,9 +1,10 @@
 import { Dir } from '@angular/cdk/bidi';
 import { Component, input, ViewEncapsulation } from '@angular/core';
 import { By } from '@angular/platform-browser';
-import { fireEvent, render } from '@testing-library/angular';
+import { createEvent, fireEvent, render } from '@testing-library/angular';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { userEvent as browserEvent } from 'vitest/browser';
 import { NgpRadioIndicator } from '../../radio-indicator/radio-indicator';
 import { NgpRadioItem } from '../../radio-item/radio-item';
 import { NgpRadioGroup } from '../radio-group';
@@ -451,6 +452,25 @@ describe('NgpRadioGroup', () => {
       expect(valueChange).toHaveBeenCalledExactlyOnceWith('1');
     });
 
+    it('should check a controlled item once while Space is held', async () => {
+      const valueChange = vi.fn();
+      const { getByRole } = await render(
+        `<div ngpRadioGroup [ngpRadioGroupValue]="null" (ngpRadioGroupValueChange)="valueChange($event)">
+          <div ngpRadioItem ngpRadioItemValue="1">One</div>
+        </div>`,
+        { imports: [NgpRadioGroup, NgpRadioItem], componentProperties: { valueChange } },
+      );
+      const keydown = (repeat: boolean) =>
+        createEvent.keyDown(getByRole('radio'), { key: ' ', repeat });
+      const events = [keydown(false), keydown(true), keydown(true)];
+
+      events.forEach(event => fireEvent(getByRole('radio'), event));
+
+      expect(valueChange).toHaveBeenCalledExactlyOnceWith('1');
+      // a repeated Space must not scroll the page either
+      expect(events.every(event => event.defaultPrevented)).toBe(true);
+    });
+
     it('should leave Space to a field in the shadow root of the item', async () => {
       const valueChange = vi.fn();
       const { getByRole } = await render(
@@ -479,6 +499,17 @@ describe('NgpRadioGroup', () => {
 
       expect(radio('Two')).toHaveFocus();
       expect(radio('Two')).toHaveAttribute('aria-checked', 'true');
+      expect(valueChange).toHaveBeenCalledExactlyOnceWith('2');
+    });
+
+    // Real keys run microtasks between two listeners, simulated ones don't.
+    it('should check the item a real arrow key lands on', async () => {
+      const { valueChange, radio } = await renderGroup();
+
+      radio('One').focus();
+      await browserEvent.keyboard('{ArrowRight}');
+
+      expect(radio('Two')).toHaveFocus();
       expect(valueChange).toHaveBeenCalledExactlyOnceWith('2');
     });
 

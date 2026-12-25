@@ -153,17 +153,20 @@ export const [
     dataBinding(element, 'data-orientation', orientation);
     dataBinding(element, 'data-disabled', disabled);
 
-    // Capture sees the key before the items move focus.
-    let lastKeydown: KeyboardEvent | null = null;
-    listener(element, 'keydown', event => (lastKeydown = event), { config: { capture: true } });
+    // Capture sees the key before the items move focus. The key is let go on keyup, so that the event
+    // doesn't keep a removed item in memory.
+    let navigationEvent: KeyboardEvent | null = null;
+    listener(
+      element,
+      'keydown',
+      event => (navigationEvent = navigationKeys.includes(event.key) ? event : null),
+      { config: { capture: true } },
+    );
+    listener(element, 'keyup', () => (navigationEvent = null), { config: { capture: true } });
 
     function isNavigating(): boolean {
       // The phase goes back to NONE once the event was handled, even if its propagation was stopped.
-      return (
-        lastKeydown !== null &&
-        lastKeydown.eventPhase !== Event.NONE &&
-        navigationKeys.includes(lastKeydown.key)
-      );
+      return navigationEvent !== null && navigationEvent.eventPhase !== Event.NONE;
     }
 
     function setValue(newValue: T | null, options?: SetterOptions): void {
