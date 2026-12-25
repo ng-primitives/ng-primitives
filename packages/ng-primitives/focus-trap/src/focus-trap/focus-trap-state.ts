@@ -186,10 +186,7 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
             {
               write: () => {
                 initialFocusRender = undefined;
-                // Content of a dialog opened from a menu item injects the menu without being in it.
-                const isInOverlay =
-                  overlayRegistry.findPanelOwner(element.nativeElement)?.overlay === overlay;
-                if (isInOverlay && isCurrent?.() === false) {
+                if (isInInjectedOverlay() && isCurrent?.() === false) {
                   return;
                 }
                 if (!focusAutofocusElement() && !focusInitialElement()) {
@@ -566,6 +563,20 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
         }
       }
 
+      /** Content of a dialog opened from a menu item injects the menu without being in it. */
+      function isInInjectedOverlay(): boolean {
+        let current = element.nativeElement;
+        let owner = overlayRegistry.findPanelOwner(current);
+
+        // `findPanelOwner` does not see into shadow roots, so go on from their hosts.
+        for (let root = current.getRootNode(); !owner && root instanceof ShadowRoot; ) {
+          current = root.host as HTMLElement;
+          owner = overlayRegistry.findPanelOwner(current);
+          root = current.getRootNode();
+        }
+        return owner?.overlay === overlay;
+      }
+
       // Setup the focus trap
       setupFocusTrap();
 
@@ -578,7 +589,11 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
       // if this is used within an overlay we must tear the focus trap down as soon as the
       // overlay is closing rather than waiting for destruction - this prevents reactivation
       // of parent focus traps during component destruction
-      overlay?.closing.pipe(safeTakeUntilDestroyed()).subscribe(() => teardownFocusTrap());
+      overlay?.closing.pipe(safeTakeUntilDestroyed()).subscribe(() => {
+        if (isInInjectedOverlay()) {
+          teardownFocusTrap();
+        }
+      });
 
       // An overlay that keeps its content mounted reuses this view when shown again, so the
       // factory - and the `setupFocusTrap()` above - does not run a second time. Re-arm on
