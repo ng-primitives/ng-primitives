@@ -737,11 +737,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     immediate?: boolean;
   }): Promise<void> {
     return new Promise<void>(resolve => {
-      const canOpen = this.config.captureOpenGuard?.();
-      const parent = this.resolveParent();
-      const parentIsCurrent =
-        parent?.overlay instanceof NgpOverlay ? parent.overlay.captureOpenCycle() : undefined;
-      if (this.forceDestroyed || canOpen?.() === false || parentIsCurrent?.() === false) {
+      const permission = this.captureOpenPermission();
+      if (!permission.granted) {
         resolve();
         return;
       }
@@ -806,11 +803,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       this.instantTransition.set(isInstantDueToCooldown);
 
       const request: OverlayOpenRequest = {
-        isCurrent: () =>
-          this.opening === request &&
-          (canOpen?.() ?? true) &&
-          (parentIsCurrent?.() ?? true) &&
-          this.canOpenFrom(parent),
+        isCurrent: () => this.opening === request && permission.isCurrent(),
         press: this.pressOf(options) ?? scheduled?.press ?? null,
         resolvers: [...waiting, resolve],
       };
@@ -836,14 +829,47 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     });
   }
 
-  /** Whether the trigger is still in the panel it was in, or was put into one that is open. */
-  private canOpenFrom(parent: NgpPanelParent | null): boolean {
-    const current = this.resolveParent();
+  /**
+   * Whether `show()` would be accepted now, for callers that announce an open before it happens.
+   * @internal
+   */
+  canShow(): boolean {
+    return this.captureOpenPermission().granted;
+  }
 
-    if (parent || !current) {
-      return current?.id === parent?.id;
-    }
-    return !(current.overlay instanceof NgpOverlay) || current.overlay.captureOpenCycle()();
+  /**
+   * Whether the overlay may open, and a check whether that still holds when it is about to.
+   *
+   * The panel the trigger sits in has to stay open. The injected parent alone does not decide:
+   * content of a dialog opened from a menu item injects the menu, and outlives it.
+   */
+  private captureOpenPermission(): { granted: boolean; isCurrent: () => boolean } {
+    const trigger = this.config.triggerElement;
+    const guard = this.config.captureOpenGuard?.();
+    const panel = this.findTriggerPanel();
+    const parent = panel ?? this.injectedParent();
+    const parentIsCurrent =
+      parent?.overlay instanceof NgpOverlay ? parent.overlay.captureOpenCycle() : () => true;
+
+    const panelIsCurrent = () => {
+      const current = this.findTriggerPanel();
+
+      if (panel) {
+        return current?.id === panel.id && parentIsCurrent();
+      }
+      // The trigger was put into a panel after the request, or that panel was still mounting.
+      if (current) {
+        return !(current.overlay instanceof NgpOverlay) || current.overlay.captureOpenCycle()();
+      }
+      // A trigger outside the document can only be in a view its parent took away.
+      return trigger.isConnected || parentIsCurrent();
+    };
+    const isAllowed = () => !this.forceDestroyed && (guard?.() ?? true);
+
+    return {
+      granted: isAllowed() && (!panel || parentIsCurrent()),
+      isCurrent: () => isAllowed() && panelIsCurrent(),
+    };
   }
 
   private cancelOpening(): void {
@@ -1579,10 +1605,17 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    * dialog is not an `NgpOverlay`.
    */
   private resolveParent(): NgpPanelParent | null {
+    return this.findTriggerPanel() ?? this.injectedParent();
+  }
+
+  private findTriggerPanel(): NgpPanelParent | null {
     const trigger = this.config.triggerElement;
-    const containing = trigger ? this.registry.findPanelOwner(trigger) : null;
+    return trigger ? this.registry.findPanelOwner(trigger) : null;
+  }
+
+  private injectedParent(): NgpPanelParent | null {
     const parent = this.parentOverlay;
-    return containing ?? (parent && { id: parent.id(), overlay: parent });
+    return parent && { id: parent.id(), overlay: parent };
   }
 
   /**

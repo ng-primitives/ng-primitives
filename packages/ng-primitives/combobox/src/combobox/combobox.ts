@@ -3,6 +3,7 @@ import {
   afterNextRender,
   booleanAttribute,
   computed,
+  DestroyRef,
   Directive,
   effect,
   HostListener,
@@ -214,6 +215,11 @@ export class NgpCombobox {
    */
   private readonly closing = signal(false);
 
+  /** Whether the last open was reported and not yet taken back or closed. */
+  private announcedOpen = false;
+
+  private destroyed = false;
+
   /**
    * The open state of the combobox. A dropdown that is closing counts as closed, so
    * input that arrives during its exit animation opens it again.
@@ -275,6 +281,8 @@ export class NgpCombobox {
   protected readonly state = comboboxState<NgpCombobox>(this);
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+
     // When the visible (or virtual) options change while open, revalidate so the
     // active index can't point at a removed option and leave a stale aria-activedescendant.
     effect(() => {
@@ -323,10 +331,23 @@ export class NgpCombobox {
       await Promise.resolve();
     }
 
-    this.openChange.emit(true);
+    if (!this.portal()?.canShow()) {
+      this.closing.set(wasClosing);
+      return;
+    }
+
+    if (!this.announcedOpen) {
+      this.announcedOpen = true;
+      this.openChange.emit(true);
+    }
     await this.portal()?.show();
 
     if (!this.open()) {
+      // The open was cancelled before the dropdown mounted, so nothing closes to report it.
+      if (this.announcedOpen && !this.destroyed) {
+        this.announcedOpen = false;
+        this.openChange.emit(false);
+      }
       return;
     }
 
@@ -385,6 +406,7 @@ export class NgpCombobox {
    */
   onOverlayClosed(): void {
     this.closing.set(true);
+    this.announcedOpen = false;
     this.openChange.emit(false);
     // clear the active descendant
     this.activeDescendantManager.reset();
