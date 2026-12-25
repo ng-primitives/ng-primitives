@@ -1,5 +1,6 @@
 import { BooleanInput } from '@angular/cdk/coercion';
 import { booleanAttribute, Directive, input } from '@angular/core';
+import { provideButtonState } from 'ng-primitives/button';
 import { injectAiConfig } from '../config/ai-config';
 import {
   ngpPromptComposerDictation,
@@ -9,7 +10,7 @@ import {
 @Directive({
   selector: 'button[ngpPromptComposerDictation]',
   exportAs: 'ngpPromptComposerDictation',
-  providers: [providePromptComposerDictationState()],
+  providers: [provideButtonState({ inherit: false }), providePromptComposerDictationState()],
 })
 export class NgpPromptComposerDictation {
   /** Access the global AI configuration. */
