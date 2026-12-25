@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NgpComponentPortal, NgpTemplatePortal } from 'ng-primitives/portal';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 @Component({
   selector: 'ngp-portal-test',
@@ -166,7 +166,7 @@ class TemplatePortalHost {
 }
 
 describe('NgpTemplatePortal', () => {
-  it('stops attaching when an init hook destroys the view', () => {
+  it('stops attaching when an init hook destroys the view', async () => {
     const fixture = TestBed.createComponent(TemplatePortalHost);
     fixture.detectChanges();
     const host = fixture.componentInstance;
@@ -175,11 +175,14 @@ describe('NgpTemplatePortal', () => {
     });
     const container = document.createElement('div');
     document.body.appendChild(container);
+    const canEnter = vi.fn(() => true);
 
     try {
-      expect(portal.attach(container, { immediate: true })).toBe(portal);
+      expect(portal.attach(container, { canEnter })).toBe(portal);
       expect(portal.getAttached()).toBe(false);
       expect(container.childNodes).toHaveLength(0);
+      await nextFrame();
+      expect(canEnter).not.toHaveBeenCalled();
     } finally {
       portal.destroyView();
       container.remove();

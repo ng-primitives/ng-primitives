@@ -11,7 +11,7 @@ import {
   ViewContainerRef,
 } from '@angular/core';
 import { render, screen, waitFor } from '@testing-library/angular';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createOverlay, NgpOverlay, NgpOverlayConfig, NgpOverlayContent } from '../overlay';
 
 type Hook = (panel: Panel) => void;
@@ -79,6 +79,7 @@ class Host {
 function heldAnimation(): { animation: Animation; finish: () => void } {
   let finish!: () => void;
   const finished = new Promise<void>(resolve => (finish = resolve));
+  onTestFinished(() => finish());
   const animation = {
     finished,
     cancel: () => undefined,

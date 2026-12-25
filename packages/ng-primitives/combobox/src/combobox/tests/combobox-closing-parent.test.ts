@@ -1,12 +1,26 @@
-import { Component, viewChild } from '@angular/core';
+import { Component, Directive, input, OnInit, viewChild } from '@angular/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { NgpPopover, NgpPopoverTrigger } from 'ng-primitives/popover';
+import { injectOverlay, NgpOverlay } from 'ng-primitives/portal';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { NgpComboboxButton } from '../../combobox-button/combobox-button';
 import { NgpComboboxDropdown } from '../../combobox-dropdown/combobox-dropdown';
 import { NgpComboboxOption } from '../../combobox-option/combobox-option';
 import { NgpComboboxPortal } from '../../combobox-portal/combobox-portal';
 import { NgpCombobox } from '../combobox';
+
+type MountHook = (overlay: NgpOverlay<unknown>) => void;
+
+/** Runs a hook while the dropdown it sits in is still mounting. */
+@Directive({ selector: '[mountHook]' })
+class RunOnMount implements OnInit {
+  readonly mountHook = input<MountHook>();
+  private readonly overlay = injectOverlay();
+
+  ngOnInit(): void {
+    this.mountHook()?.(this.overlay);
+  }
+}
 
 @Component({
   imports: [
@@ -17,14 +31,15 @@ import { NgpCombobox } from '../combobox';
     NgpComboboxPortal,
     NgpPopover,
     NgpPopoverTrigger,
+    RunOnMount,
   ],
   template: `
     <button [ngpPopoverTrigger]="popover" data-testid="popover-trigger">Popover</button>
     <ng-template #popover>
       <div ngpPopover data-testid="popover">
-        <div (ngpComboboxOpenChange)="changes.push($event)" ngpCombobox>
+        <div (ngpComboboxOpenChange)="report($event)" ngpCombobox>
           <button ngpComboboxButton data-testid="button">Toggle</button>
-          <div *ngpComboboxPortal ngpComboboxDropdown data-testid="dropdown">
+          <div *ngpComboboxPortal [mountHook]="onMount" ngpComboboxDropdown data-testid="dropdown">
             <div ngpComboboxOption ngpComboboxOptionValue="Apple">Apple</div>
           </div>
         </div>
@@ -35,6 +50,13 @@ import { NgpCombobox } from '../combobox';
 class ComboboxInPopover {
   readonly changes: boolean[] = [];
   readonly popover = viewChild.required(NgpPopoverTrigger);
+  onMount?: MountHook;
+  onReport?: (open: boolean) => void;
+
+  report(open: boolean): void {
+    this.changes.push(open);
+    this.onReport?.(open);
+  }
 }
 
 /** Lets a cancelled open settle: its timer has run, and so have the promises behind it. */
@@ -93,6 +115,28 @@ describe('NgpCombobox in a popover that closes', () => {
     fireEvent.click(screen.getByTestId('button'));
     await waitFor(() => expect(screen.queryByTestId('dropdown')).not.toBeInTheDocument());
     expect(changes).toEqual([true, false]);
+  });
+
+  it('keeps the report of an open requested from the report of a close', async () => {
+    const { changes, fixture } = await setup();
+    const host = fixture.componentInstance;
+    host.onMount = overlay => {
+      host.onMount = undefined;
+      overlay.hide();
+    };
+    host.onReport = open => {
+      if (!open) {
+        host.onReport = undefined;
+        fireEvent.click(screen.getByTestId('button'));
+      }
+    };
+    fixture.detectChanges();
+
+    fireEvent.click(screen.getByTestId('button'));
+    await screen.findByTestId('dropdown');
+    await settle();
+
+    expect(changes).toEqual([true, false, true]);
   });
 
   it('opens and closes with one report each', async () => {
