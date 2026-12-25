@@ -117,6 +117,12 @@ We welcome contributions from the community. Please refer to our [contributing g
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/anton-lebodkin"><img src="https://avatars.githubusercontent.com/u/48487334?v=4&size=100" width="100px" height="100px" alt="anton-lebodkin"/><br /><sub><b>anton-lebodkin</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=anton-lebodkin" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://ajitpanigrahi.com"><img src="https://avatars.githubusercontent.com/u/19947758?v=4&size=100" width="100px" height="100px" alt="Ajit Panigrahi"/><br /><sub><b>Ajit Panigrahi</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=ajitzero" title="Code">💻</a> <a href="https://github.com/ng-primitives/ng-primitives/commits?author=ajitzero" title="Documentation">📖</a></td>
     </tr>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://awdr74100.github.io/"><img src="https://avatars.githubusercontent.com/u/47501692?v=4&size=100" width="100px" height="100px" alt="Roya"/><br /><sub><b>Roya</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=awdr74100" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/pazdernik-coralogix"><img src="https://avatars.githubusercontent.com/u/190285806?v=4&size=100" width="100px" height="100px" alt="Pavel Pazderník"/><br /><sub><b>Pavel Pazderník</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=pazdernik-coralogix" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="http://animalbattlestats.com"><img src="https://avatars.githubusercontent.com/u/117773986?v=4&size=100" width="100px" height="100px" alt="Rami Abdelrazzaq"/><br /><sub><b>Rami Abdelrazzaq</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=RamiNoodle733" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/ToBeUnkn0wn"><img src="https://avatars.githubusercontent.com/u/276124274?v=4&size=100" width="100px" height="100px" alt="ToBeUnkn0wn"/><br /><sub><b>ToBeUnkn0wn</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=ToBeUnkn0wn" title="Code">💻</a></td>
+    </tr>
   </tbody>
 </table>
 

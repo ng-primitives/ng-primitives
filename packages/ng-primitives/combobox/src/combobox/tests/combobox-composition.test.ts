@@ -69,6 +69,7 @@ class ComposedOption {}
       [multiple]="multiple()"
       [compareWith]="compareWith"
       [placement]="placement()"
+      [disabled]="comboboxDisabled()"
       (valueChange)="value.set($event)"
       (openChange)="openChanges.push($event)"
       appCombobox
@@ -97,6 +98,7 @@ class ComposedHost {
   readonly multiple = signal(false);
   readonly placement = signal<'bottom-start' | 'top-start'>('bottom-start');
   readonly disabledId = signal<number | null>(null);
+  readonly comboboxDisabled = signal(false);
   readonly compareWith = compareById;
   readonly openChanges: boolean[] = [];
   readonly activated: number[] = [];
@@ -186,6 +188,57 @@ describe('NgpComboboxOption disabled', () => {
     expect(host.value()).toBeUndefined();
     expect(host.activated).toEqual([]);
     expect(screen.getByTestId('root')).toHaveAttribute('data-open');
+  });
+
+  it('exposes the disabled state of an option as aria-disabled', async () => {
+    const { fixture } = await render(ComposedHost);
+    fixture.componentInstance.disabledId.set(2);
+    fixture.detectChanges();
+
+    await userEvent.click(screen.getByTestId('button'));
+
+    expect(option('Two')).toHaveAttribute('aria-disabled', 'true');
+    expect(option('One')).toHaveAttribute('aria-disabled', 'false');
+  });
+
+  it('disables every option of a combobox that is disabled while open', async () => {
+    const { fixture } = await render(ComposedHost);
+    const host = fixture.componentInstance;
+
+    await userEvent.click(screen.getByTestId('button'));
+    expect(option('One')).toHaveAttribute('aria-disabled', 'false');
+
+    host.comboboxDisabled.set(true);
+    fixture.detectChanges();
+
+    expect(option('One')).toHaveAttribute('aria-disabled', 'true');
+    expect(option('One')).toHaveAttribute('data-disabled');
+
+    await userEvent.click(screen.getByText('One'));
+
+    expect(host.activated).toEqual([]);
+    expect(host.value()).toBeUndefined();
+  });
+
+  it('ends and ignores hover and press on the options of a combobox that is disabled while open', async () => {
+    const { fixture } = await render(ComposedHost);
+    const host = fixture.componentInstance;
+
+    await userEvent.click(screen.getByTestId('button'));
+    fireEvent.pointerEnter(option('One'));
+    expect(option('One')).toHaveAttribute('data-hover');
+
+    host.comboboxDisabled.set(true);
+    fixture.detectChanges();
+
+    expect(option('One')).not.toHaveAttribute('data-hover');
+
+    fireEvent.pointerEnter(option('Two'));
+    fireEvent.pointerDown(option('Two'));
+    fixture.detectChanges();
+
+    expect(option('Two')).not.toHaveAttribute('data-hover');
+    expect(option('Two')).not.toHaveAttribute('data-press');
   });
 
   it('skips disabled options during keyboard navigation', async () => {

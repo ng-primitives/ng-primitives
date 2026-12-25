@@ -243,7 +243,7 @@ export class NgpToast {
       return;
     }
 
-    const isHighlighted = window.getSelection()?.toString().length ?? 0 > 0;
+    const isHighlighted = (window.getSelection()?.toString().length ?? 0) > 0;
 
     if (isHighlighted) {
       return;

@@ -14,6 +14,7 @@ import {
   createHoverBridge,
   createHoverTransitDecline,
   injectElementRef,
+  NgpFocusRestoration,
 } from 'ng-primitives/internal';
 import {
   createOverlay,
@@ -150,10 +151,10 @@ export interface NgpSubmenuTriggerState {
   setPointerOverContent(isOver: boolean): void;
 
   /**
-   * The id of the trigger element, which names the menu.
+   * The trigger element, which names the menu.
    * @internal
    */
-  triggerId(): string | null;
+  triggerElement(): HTMLElement | null;
 }
 
 export interface NgpSubmenuTriggerProps<T = unknown> {
@@ -205,6 +206,7 @@ export const [
     const parentOverlay = inject(NgpOverlay, { optional: true });
     const menuItem = inject(NgpMenuItemStateToken, { self: true, optional: true });
     const focusMonitor = inject(FocusMonitor);
+    const focusRestoration = inject(NgpFocusRestoration);
     const interactivityChecker = inject(InteractivityChecker);
     const disposables = injectDisposables();
 
@@ -580,7 +582,7 @@ export const [
         currentOverlay.hide({ immediate: true, restoreFocus: false });
       }
       if (restoreFocus) {
-        focus('program');
+        focusRestoration.restore(element.nativeElement, () => focus('program'));
       }
     }
 
@@ -637,7 +639,7 @@ export const [
       setContainer,
       focus,
       setPointerOverContent,
-      triggerId: () => element.nativeElement.id,
+      triggerElement: () => element.nativeElement,
       container: deprecatedSetter(container, 'setContainer', setContainer),
     } satisfies NgpSubmenuTriggerState;
   },

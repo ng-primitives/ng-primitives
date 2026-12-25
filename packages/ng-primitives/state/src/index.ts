@@ -8,6 +8,7 @@ import {
   DestroyRef,
   effect,
   ElementRef,
+  ErrorHandler,
   FactoryProvider,
   forwardRef,
   inject,
@@ -498,10 +499,9 @@ export function attrBinding(
     return;
   }
 
-  isomorphicEffect(() => {
-    const valueResult = value();
-    setAttribute(element, attr, valueResult?.toString() ?? null);
-  });
+  bindingEffect(element, value, valueResult =>
+    setAttribute(element, attr, valueResult?.toString() ?? null),
+  );
 }
 
 function getStyleUnit(style: string): string {
@@ -540,18 +540,21 @@ export function styleBinding(
   style: string,
   value: (() => string | number | null) | string | number | null,
 ): void {
-  isomorphicEffect(() => {
-    const styleValue = typeof value === 'function' ? value() : value;
-    // we should look for units in the style name, just like Angular does e.g. width.px
-    const styleUnit = getStyleUnit(style);
-    const styleName = styleUnit ? style.replace(`.${styleUnit}`, '') : style;
+  // we should look for units in the style name, just like Angular does e.g. width.px
+  const styleUnit = getStyleUnit(style);
+  const styleName = styleUnit ? style.replace(`.${styleUnit}`, '') : style;
 
-    if (styleValue !== null) {
-      element.nativeElement.style.setProperty(styleName, styleValue + styleUnit);
-    } else {
-      element.nativeElement.style.removeProperty(styleName);
-    }
-  });
+  bindingEffect(
+    element,
+    () => (typeof value === 'function' ? value() : value),
+    styleValue => {
+      if (styleValue !== null) {
+        element.nativeElement.style.setProperty(styleName, styleValue + styleUnit);
+      } else {
+        element.nativeElement.style.removeProperty(styleName);
+      }
+    },
+  );
 }
 
 export function dataBinding(
@@ -563,19 +566,23 @@ export function dataBinding(
     throw new Error(`dataBinding: attribute "${attr}" must start with "data-"`);
   }
 
-  isomorphicEffect(() => {
-    let valueResult = typeof value === 'function' ? value() : value;
+  bindingEffect(
+    element,
+    () => {
+      const valueResult = typeof value === 'function' ? value() : value;
 
-    if (valueResult === false) {
-      valueResult = null;
-    } else if (valueResult === true) {
-      valueResult = '';
-    } else if (valueResult !== null && typeof valueResult !== 'string') {
-      valueResult = String(valueResult);
-    }
+      if (valueResult === false) {
+        return null;
+      } else if (valueResult === true) {
+        return '';
+      } else if (valueResult !== null && typeof valueResult !== 'string') {
+        return String(valueResult);
+      }
 
-    setAttribute(element, attr, valueResult);
-  });
+      return valueResult;
+    },
+    valueResult => setAttribute(element, attr, valueResult),
+  );
 }
 
 export function listener<K extends keyof HTMLElementEventMap>(
@@ -736,6 +743,123 @@ export function emitter<T>({
         return eventEmitter.asObservable();
       },
     };
+  });
+}
+
+/** One evaluation of a binding: the value it read, or what reading it threw. */
+type BindingOutcome = { readonly value: unknown } | { readonly error: unknown };
+
+interface HostBinding {
+  /** A new outcome each time the binding's signals change, so an unchanged binding reads the same one. */
+  readonly outcome: Signal<BindingOutcome>;
+  readonly write: (value: unknown) => void;
+  last: BindingOutcome | null;
+}
+
+interface HostBindingGroup {
+  readonly bindings: HostBinding[];
+  /** Bumped when a binding joins, so a group whose effect already ran picks it up. */
+  readonly size: WritableSignal<number>;
+}
+
+/**
+ * The bindings on each primitive's host element. Angular walks every live `afterRenderEffect` on
+ * each render, so an effect per binding made a page with thousands of primitives pay for all of
+ * them on every render, changed or not. The bindings of one host element share an effect instead:
+ * they also share that element's lifecycle, since every directive on an element lives and dies
+ * with the view that holds it.
+ */
+const hostBindingGroups = new WeakMap<HTMLElement, HostBindingGroup>();
+
+/**
+ * Writes `read()` with `write` after render, and again whenever the signals it reads change, as an
+ * effect of its own would. On the primitive's own host element it joins the element's shared
+ * effect; any other element, and the server, keeps an effect of its own.
+ */
+function bindingEffect<T>(
+  element: ElementRef<HTMLElement>,
+  read: () => T,
+  write: (value: T) => void,
+): void {
+  const injector = inject(Injector);
+  const host = inject(ElementRef, { optional: true })?.nativeElement;
+
+  if (!isPlatformBrowser(injector.get(PLATFORM_ID)) || host !== element.nativeElement) {
+    isomorphicEffect(() => write(read()));
+    return;
+  }
+
+  const binding: HostBinding = {
+    outcome: computed(
+      (): BindingOutcome => {
+        try {
+          return { value: read() };
+        } catch (error) {
+          return { error };
+        }
+      },
+      { equal: () => false },
+    ),
+    write: write as (value: unknown) => void,
+    last: null,
+  };
+  const existing = hostBindingGroups.get(host);
+
+  if (existing) {
+    existing.bindings.push(binding);
+    untracked(() => existing.size.update(size => size + 1));
+    return;
+  }
+
+  const group: HostBindingGroup = { bindings: [binding], size: signal(1) };
+  hostBindingGroups.set(host, group);
+  inject(DestroyRef).onDestroy(() => hostBindingGroups.delete(host));
+
+  const errorHandler = injector.get(ErrorHandler);
+
+  afterRenderEffect(() => {
+    group.size();
+
+    // Each outcome is handled once: a sibling's change does not rewrite a binding or report its
+    // failure again, while a change to its own signals does, even if it throws the same value.
+    // A failing binding cannot stop the others, and neither can an ErrorHandler that throws, as
+    // reporting waits until every binding has run.
+    const failures: unknown[] = [];
+
+    for (const item of group.bindings) {
+      const outcome = item.outcome();
+
+      if (outcome === item.last) {
+        continue;
+      }
+
+      item.last = outcome;
+
+      if ('error' in outcome) {
+        failures.push(outcome.error);
+        continue;
+      }
+
+      try {
+        item.write(outcome.value);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+
+    const handlerFailures: unknown[] = [];
+
+    for (const error of failures) {
+      try {
+        errorHandler.handleError(error);
+      } catch (caught) {
+        handlerFailures.push(caught);
+      }
+    }
+
+    if (handlerFailures.length > 0) {
+      throw handlerFailures[0];
+    }
   });
 }
 

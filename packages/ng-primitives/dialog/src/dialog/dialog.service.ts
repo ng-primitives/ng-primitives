@@ -279,10 +279,13 @@ export class NgpDialogManager implements OnDestroy {
       if (restoreFocus && focusTarget) {
         // Its not great that we are relying on an internal API here, but we need to in order to
         // try and best determine the focus origin when it is programmatically closed by the user.
+        // `preventScroll`, like the other overlays: a page the user scrolled beside a non-modal
+        // dialog must not jump back to the trigger.
         this.focusRestoration.restore(focusTarget, () =>
           this.focusMonitor.focusVia(
             focusTarget,
             focusOrigin ?? (this.focusMonitor as any)._lastFocusOrigin,
+            { preventScroll: true },
           ),
         );
       }

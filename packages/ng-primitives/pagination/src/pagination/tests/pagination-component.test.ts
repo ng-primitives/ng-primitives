@@ -24,9 +24,9 @@ describe('Pagination (reusable component) — standalone', () => {
     await fixture.whenStable();
 
     expect(getByRole('navigation')).toHaveAttribute('data-page', '1');
-    expect(getByRole('button', { name: 'First Page' })).toHaveAttribute('disabled');
-    expect(getByRole('button', { name: 'Previous Page' })).toHaveAttribute('disabled');
-    expect(getByRole('button', { name: 'Next Page' })).not.toHaveAttribute('disabled');
+    expect(getByRole('button', { name: 'First Page' })).toHaveAttribute('aria-disabled', 'true');
+    expect(getByRole('button', { name: 'Previous Page' })).toHaveAttribute('aria-disabled', 'true');
+    expect(getByRole('button', { name: 'Next Page' })).not.toHaveAttribute('aria-disabled');
   });
 
   it('navigates to a specific page on click', async () => {
@@ -58,8 +58,8 @@ describe('Pagination (reusable component) — standalone', () => {
     fireEvent.click(getByRole('button', { name: 'Next Page' }));
     await fixture.whenStable();
     expect(getByRole('navigation')).toHaveAttribute('data-page', '3');
-    expect(getByRole('button', { name: 'Next Page' })).toHaveAttribute('disabled');
-    expect(getByRole('button', { name: 'Last Page' })).toHaveAttribute('disabled');
+    expect(getByRole('button', { name: 'Next Page' })).toHaveAttribute('aria-disabled', 'true');
+    expect(getByRole('button', { name: 'Last Page' })).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.click(getByRole('button', { name: 'Previous Page' }));
     await fixture.whenStable();
@@ -94,7 +94,7 @@ describe('Pagination (reusable component) — standalone', () => {
     await fixture.whenStable();
 
     expect(pageChange).not.toHaveBeenCalled();
-    expect(getByRole('button', { name: 'Page 3' })).toHaveAttribute('disabled');
+    expect(getByRole('button', { name: 'Page 3' })).toHaveAttribute('aria-disabled', 'true');
     expect(getByRole('navigation')).toHaveAttribute('data-page', '1');
   });
 });

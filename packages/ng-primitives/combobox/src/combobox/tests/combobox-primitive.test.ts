@@ -22,6 +22,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { userEvent } from '@testing-library/user-event';
 import { NgpDialog, NgpDialogContext, NgpDialogManager } from 'ng-primitives/dialog';
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
+import { userEvent as browserUserEvent } from 'vitest/browser';
 import { NgpComboboxButton } from '../../combobox-button/combobox-button';
 import { NgpComboboxDropdown } from '../../combobox-dropdown/combobox-dropdown';
 import { NgpComboboxInput } from '../../combobox-input/combobox-input';
@@ -702,6 +703,69 @@ describe('NgpCombobox', () => {
       expect(options[options.length - 1]).toHaveAttribute('data-active');
     });
 
+    it.each(['{ArrowDown}', '{ArrowUp}'])(
+      'should keep the active option on %s when typing disabled every option',
+      async key => {
+        @Component({
+          imports: [
+            NgpCombobox,
+            NgpComboboxDropdown,
+            NgpComboboxInput,
+            NgpComboboxOption,
+            NgpComboboxPortal,
+            CaptureComboboxStateDirective,
+          ],
+          template: `
+            <div captureComboboxState ngpCombobox>
+              <input (input)="loading.set(true)" ngpComboboxInput />
+
+              <div *ngpComboboxPortal ngpComboboxDropdown>
+                @for (option of ['Apple', 'Apricot', 'Avocado']; track option) {
+                  <div
+                    [ngpComboboxOptionValue]="option"
+                    [ngpComboboxOptionDisabled]="loading()"
+                    ngpComboboxOption
+                  >
+                    {{ option }}
+                  </div>
+                }
+              </div>
+            </div>
+          `,
+        })
+        class SearchComboboxComponent {
+          readonly loading = signal(false);
+          readonly comboboxState = viewChild.required(CaptureComboboxStateDirective);
+        }
+
+        const { fixture } = await render(SearchComboboxComponent);
+        const input = screen.getByRole('combobox');
+        input.focus();
+
+        // the arrow that opens the dropdown activates the option at its own end of the list
+        await browserUserEvent.keyboard(key);
+        await waitFor(() => expect(input).toHaveAttribute('aria-activedescendant'));
+        const activeId = input.getAttribute('aria-activedescendant');
+
+        await browserUserEvent.keyboard('a');
+        fixture.detectChanges();
+
+        // answer "enabled" after 300 calls, so an endless search fails the test, not the browser
+        let calls = 0;
+        for (const option of fixture.componentInstance.comboboxState().state().options()) {
+          const disabled = option.disabled;
+          Object.defineProperty(option, 'disabled', {
+            value: () => ++calls <= 300 && disabled(),
+          });
+        }
+
+        await browserUserEvent.keyboard(key);
+
+        expect(input).toHaveAttribute('aria-activedescendant', activeId);
+        expect(calls).toBe(3);
+      },
+    );
+
     it('should allow caret navigation with Home and End keys when dropdown is closed', async () => {
       const { fixture } = await render(TestComponent);
       const component = fixture.componentInstance;
@@ -717,6 +781,73 @@ describe('NgpCombobox', () => {
 
       await userEvent.keyboard('{End}');
       expect(input.selectionStart).toBe(4);
+    });
+  });
+
+  describe('keyboard focus ring', () => {
+    // the manager ignores the pointer for 200ms after a keyboard move, as the move may scroll
+    // an option under a resting cursor
+    const pointerIgnoreToLapse = () => new Promise(resolve => setTimeout(resolve, 250));
+
+    it('should set data-focus-visible on the option the keyboard makes active', async () => {
+      await render(TestComponent);
+
+      const input = screen.getByRole('combobox');
+      input.focus();
+      await userEvent.keyboard('{arrowdown}');
+      await waitFor(() => {
+        expect(screen.getByText('Apple')).toHaveAttribute('data-active');
+      });
+      expect(screen.getByText('Apple')).not.toHaveAttribute('data-focus-visible');
+
+      await userEvent.keyboard('{arrowdown}');
+      await waitFor(() => {
+        expect(screen.getByText('Banana')).toHaveAttribute('data-focus-visible');
+      });
+      expect(screen.getByText('Apple')).not.toHaveAttribute('data-focus-visible');
+
+      await userEvent.keyboard('{End}');
+      await waitFor(() => {
+        expect(screen.getByText('Elderberry')).toHaveAttribute('data-focus-visible');
+      });
+    });
+
+    it('should clear data-focus-visible when the pointer makes another option active', async () => {
+      await render(TestComponent);
+
+      const input = screen.getByRole('combobox');
+      input.focus();
+      await userEvent.keyboard('{arrowdown}{arrowdown}');
+      await waitFor(() => {
+        expect(screen.getByText('Banana')).toHaveAttribute('data-focus-visible');
+      });
+      await pointerIgnoreToLapse();
+
+      fireEvent.pointerEnter(screen.getByText('Cherry'));
+
+      await waitFor(() => {
+        expect(screen.getByText('Cherry')).toHaveAttribute('data-active');
+      });
+      expect(screen.getByText('Cherry')).not.toHaveAttribute('data-focus-visible');
+      expect(screen.getByText('Banana')).not.toHaveAttribute('data-focus-visible');
+    });
+
+    it('should set data-focus-visible again on a keyboard move after the pointer', async () => {
+      await render(TestComponent);
+
+      const input = screen.getByRole('combobox');
+      input.focus();
+      await userEvent.keyboard('{arrowdown}');
+      fireEvent.pointerEnter(await screen.findByText('Cherry'));
+      await waitFor(() => {
+        expect(screen.getByText('Cherry')).toHaveAttribute('data-active');
+      });
+
+      await userEvent.keyboard('{arrowup}');
+
+      await waitFor(() => {
+        expect(screen.getByText('Banana')).toHaveAttribute('data-focus-visible');
+      });
     });
   });
 

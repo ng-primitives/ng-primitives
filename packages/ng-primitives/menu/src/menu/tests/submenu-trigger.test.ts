@@ -11,6 +11,7 @@ import {
   injectSubmenuTriggerState,
 } from 'ng-primitives/menu';
 import { NgpOverlay } from 'ng-primitives/portal';
+import { NgpTooltip, NgpTooltipTrigger } from 'ng-primitives/tooltip';
 import { describe, expect, it, vi } from 'vitest';
 
 @Directive({ selector: '[captureSubmenuTrigger]' })
@@ -108,7 +109,59 @@ class DisableSubmenuComponent {
   onSubmenuInit?: () => void;
 }
 
+@Component({
+  template: `
+    <button [ngpMenuTrigger]="menu" data-testid="root-trigger">Open Menu</button>
+
+    <ng-template #menu>
+      <div ngpMenu>
+        <button
+          [ngpSubmenuTrigger]="submenu"
+          [ngpSubmenuTriggerDisabled]="disabled()"
+          [ngpTooltipTrigger]="tooltip"
+          ngpTooltipTriggerShowDelay="0"
+          ngpMenuItem
+          data-testid="submenu-trigger"
+        >
+          Open Submenu
+        </button>
+      </div>
+    </ng-template>
+
+    <ng-template #submenu>
+      <div ngpMenu data-testid="submenu">
+        <button ngpMenuItem data-testid="submenu-item">Submenu Item</button>
+      </div>
+    </ng-template>
+
+    <ng-template #tooltip>
+      <div ngpTooltip data-testid="tooltip">Tooltip</div>
+    </ng-template>
+  `,
+  imports: [NgpMenuTrigger, NgpMenu, NgpMenuItem, NgpSubmenuTrigger, NgpTooltip, NgpTooltipTrigger],
+})
+class SubmenuTriggerWithTooltipComponent {
+  readonly disabled = signal(false);
+}
+
 describe('NgpSubmenuTrigger disable transitions', () => {
+  it('does not open the tooltip of the trigger when it hands focus back', async () => {
+    const { fixture } = await render(SubmenuTriggerWithTooltipComponent);
+    fireEvent.click(screen.getByTestId('root-trigger'));
+    const element = await screen.findByTestId('submenu-trigger');
+    await waitFor(() => expect(element).toHaveFocus());
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() => expect(screen.getByTestId('submenu-item')).toHaveFocus());
+    await waitFor(() => expect(screen.queryByTestId('tooltip')).not.toBeInTheDocument());
+
+    fixture.componentInstance.disabled.set(true);
+    fixture.detectChanges();
+    await waitFor(() => expect(element).toHaveFocus());
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    expect(screen.queryByTestId('tooltip')).not.toBeInTheDocument();
+  });
+
   it.each(
     (['closed', 'scheduled', 'mounting', 'open', 'replacing', 'exiting'] as const).flatMap(phase =>
       [false, true].map(reenable => ({ phase, reenable })),

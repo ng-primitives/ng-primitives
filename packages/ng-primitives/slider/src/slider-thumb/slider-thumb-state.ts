@@ -12,6 +12,7 @@ import {
   styleBinding,
 } from 'ng-primitives/state';
 import { injectSliderState } from '../slider/slider-state';
+import { getGrabOffset } from '../utils';
 
 type SliderKey = 'ArrowLeft' | 'ArrowDown' | 'ArrowRight' | 'ArrowUp' | 'Home' | 'End';
 
@@ -59,6 +60,7 @@ export const [
 
     let dragging = false;
     let activePointerId: number | null = null;
+    let grabOffset = 0;
     let cleanupDocumentListeners: (() => void)[] = [];
 
     // aria-valuenow must stay within [min, max] even if the bound value is out of
@@ -92,7 +94,7 @@ export const [
     });
 
     // Register thumb with parent slider
-    slider().setThumb(elementRef);
+    slider().setThumb(elementRef, startDrag);
     onDestroy(() => slider().setThumb(undefined));
 
     // Pointer interactions
@@ -103,12 +105,19 @@ export const [
         return;
       }
 
+      focus(event.pointerType === 'touch' ? 'touch' : 'mouse');
+      startDrag(event, getGrabOffset(elementRef.nativeElement, event, slider().orientation()));
+    });
+
+    /**
+     * Follow the pointer until it is released. Also used by the track so a drag
+     * that starts there behaves like one that starts on the thumb.
+     */
+    function startDrag(event: PointerEvent, offset = 0): void {
       dragging = true;
       activePointerId = event.pointerId;
+      grabOffset = offset;
       onDragStart?.();
-
-      // Focus the thumb when clicked/dragged
-      focus(event.pointerType === 'touch' ? 'touch' : 'mouse');
 
       // Clean up any existing listeners
       cleanupDocumentListeners.forEach(cleanup => cleanup());
@@ -130,7 +139,7 @@ export const [
       });
 
       cleanupDocumentListeners = [pointerMoveCleanup, pointerUpCleanup, pointerCancelCleanup];
-    });
+    }
 
     function onPointerMove(event: PointerEvent): void {
       if (slider().disabled() || !dragging || event.pointerId !== activePointerId) {
@@ -145,8 +154,8 @@ export const [
 
       const percentage =
         slider().orientation() === 'horizontal'
-          ? (event.clientX - rect.left) / rect.width
-          : 1 - (event.clientY - rect.top) / rect.height;
+          ? (event.clientX - grabOffset - rect.left) / rect.width
+          : 1 - (event.clientY - grabOffset - rect.top) / rect.height;
 
       const value =
         slider().min() + (slider().max() - slider().min()) * Math.max(0, Math.min(1, percentage));
