@@ -558,6 +558,15 @@
       "contributions": [
         "code"
       ]
+    },
+    {
+      "login": "Paradoxicaly",
+      "name": "Derrick Kwan",
+      "avatar_url": "https://avatars.githubusercontent.com/u/91711641?v=4",
+      "profile": "https://derrick-kwan.com",
+      "contributions": [
+        "code"
+      ]
     }
   ],
   "contributorsPerLine": 7,
