@@ -88,7 +88,7 @@ export interface NgpActiveDescendantManagerState {
   /**
    * Ensure there is an active descendant, this is useful when the items in the group change.
    */
-  validate: () => void;
+  validate: (options?: Pick<ActivationOptions, 'scroll'>) => void;
   /**
    * Reset the active descendant group, clearing the active index.
    */
@@ -112,6 +112,8 @@ export function activeDescendantManager({
   const disposables = injectDisposables();
 
   const activeIndex = signal<number>(0);
+  // Target to restore in validate() when first()/last() or validation found no enabled items.
+  let pendingRecovery: { target: 'first' | 'last'; origin?: NgpActivationOrigin } | null = null;
   // the origin belongs to the item it was recorded for, so it follows that item across re-indexing
   const lastActivation = signal<{ origin: NgpActivationOrigin; id: string | undefined } | null>(
     null,
@@ -170,8 +172,8 @@ export function activeDescendantManager({
       return;
     }
 
-    // ensure any pointer interactions triggered via scrolling due to keyboard navigation are ignored
-    if (activationOrigin === 'keyboard') {
+    // ignore pointer interactions triggered by keyboard-driven scrolling
+    if (activationOrigin === 'keyboard' && scroll) {
       startIgnoringPointer();
     }
 
@@ -183,6 +185,7 @@ export function activeDescendantManager({
       lastActivation.set({ origin: activationOrigin ?? 'program', id: itemId });
     }
 
+    pendingRecovery = null;
     activeIndex.set(index);
 
     if (index < 0 || index >= count()) {
@@ -203,22 +206,47 @@ export function activeDescendantManager({
     }
   }
 
-  function first(options: ActivationOptions = {}): void {
+  function findEnabledIndex(target: 'first' | 'last'): number {
+    if (target === 'last') {
+      for (let i = count() - 1; i >= 0; i--) {
+        if (!isItemDisabled(i)) {
+          return i;
+        }
+      }
+      return -1;
+    }
+
     for (let i = 0; i < count(); i++) {
       if (!isItemDisabled(i)) {
-        activateByIndex(i, options);
-        return;
+        return i;
       }
+    }
+    return -1;
+  }
+
+  function activateBoundary(target: 'first' | 'last', options: ActivationOptions): void {
+    if (disabled() || (options.origin === 'pointer' && isIgnoringPointer)) {
+      return;
+    }
+
+    const index = findEnabledIndex(target);
+
+    if (index !== -1) {
+      activateByIndex(index, options);
+      return;
+    }
+
+    if (activeIndex() === -1) {
+      pendingRecovery = { target, origin: options.origin };
     }
   }
 
+  function first(options: ActivationOptions = {}): void {
+    activateBoundary('first', options);
+  }
+
   function last(options: ActivationOptions = {}): void {
-    for (let i = count() - 1; i >= 0; i--) {
-      if (!isItemDisabled(i)) {
-        activateByIndex(i, options);
-        return;
-      }
-    }
+    activateBoundary('last', options);
   }
 
   function next(options: ActivationOptions = {}): void {
@@ -263,20 +291,21 @@ export function activeDescendantManager({
   }
 
   // any time the item list changes, check if the active index is still valid
-  function validate(): void {
+  function validate({ scroll = true }: Pick<ActivationOptions, 'scroll'> = {}): void {
     const index = activeIndex();
 
-    // if the index is out of bounds, reset it
-    if (index >= count() || index < 0 || isItemDisabled(index)) {
-      // find the first enabled item
-      for (let i = 0; i < count(); i++) {
-        if (!isItemDisabled(i)) {
-          activateByIndex(i);
-          return;
-        }
+    if (index < 0 || index >= count() || isItemDisabled(index)) {
+      const recovery = pendingRecovery ?? { target: 'first' };
+      const nextIndex = findEnabledIndex(recovery.target);
+
+      if (nextIndex !== -1) {
+        activateByIndex(nextIndex, { scroll, origin: recovery.origin });
+        return;
       }
-      // if no enabled items, deactivate
-      activateByIndex(-1);
+
+      // preserve the pending target so it recovers once enabled items return
+      activateByIndex(-1, { scroll: false });
+      pendingRecovery = recovery;
     }
   }
 

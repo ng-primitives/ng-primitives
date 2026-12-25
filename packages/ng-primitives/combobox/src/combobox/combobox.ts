@@ -275,15 +275,37 @@ export class NgpCombobox {
   protected readonly state = comboboxState<NgpCombobox>(this);
 
   constructor() {
-    // When the visible (or virtual) options change while open, revalidate so the
-    // active index can't point at a removed option and leave a stale aria-activedescendant.
+    // When options change while open, revalidate. Keep a cleared (-1) index during virtual
+    // scrolling (only rendered rows changed), and defer scrolling until after the new rows render.
+    let previousAllOptions = untracked(() => this.state.allOptions());
+
     effect(() => {
       this.sortedOptions();
-      this.state.allOptions();
+      const currentAllOptions = this.state.allOptions();
 
-      if (this.open()) {
-        untracked(() => this.activeDescendantManager.validate());
+      if (!this.open()) {
+        previousAllOptions = currentAllOptions;
+        return;
       }
+
+      const isVirtualScroll =
+        currentAllOptions !== undefined && currentAllOptions === previousAllOptions;
+      previousAllOptions = currentAllOptions;
+
+      untracked(() => {
+        const previousIndex = this.activeDescendantManager.index();
+
+        if (isVirtualScroll && previousIndex === -1) {
+          return;
+        }
+
+        this.activeDescendantManager.validate({ scroll: false });
+
+        const nextIndex = this.activeDescendantManager.index();
+        if (!isVirtualScroll && nextIndex !== -1 && nextIndex !== previousIndex) {
+          this.deferScrollTo(nextIndex);
+        }
+      });
     });
 
     // The exit animation has ended once the overlay stops reporting itself open, so the
@@ -625,14 +647,18 @@ export class NgpCombobox {
       return;
     }
 
-    // if there is no active option, activate the first option
+    // if there is no active option, activate the selected option or the first enabled option
     if (this.activeDescendantManager.index() === -1) {
-      const selectedOption = options.findIndex(option => this.isOptionSelected(option.value()));
+      const selectedOption = options.findIndex(
+        option => this.isOptionSelected(option.value()) && !option.disabled(),
+      );
 
-      // if there is a selected option(s), set the active descendant to the first selected option
-      const targetOption = selectedOption !== -1 ? selectedOption : 0;
-
-      this.activeDescendantManager.activateByIndex(targetOption, { origin: 'keyboard' });
+      if (selectedOption !== -1) {
+        const targetIndex = options[selectedOption].index() ?? selectedOption;
+        this.activeDescendantManager.activateByIndex(targetIndex, { origin: 'keyboard' });
+      } else {
+        this.activeDescendantManager.first({ origin: 'keyboard' });
+      }
       return;
     }
 
@@ -653,12 +679,18 @@ export class NgpCombobox {
     if (options.length === 0) {
       return;
     }
-    // if there is no active option, activate the last option
+    // if there is no active option, activate the selected option or the last enabled option
     if (this.activeDescendantManager.index() === -1) {
-      const selectedOption = options.findIndex(option => this.isOptionSelected(option.value()));
-      // if there is a selected option(s), set the active descendant to the first selected option
-      const targetOption = selectedOption !== -1 ? selectedOption : options.length - 1;
-      this.activeDescendantManager.activateByIndex(targetOption, { origin: 'keyboard' });
+      const selectedOption = options.findIndex(
+        option => this.isOptionSelected(option.value()) && !option.disabled(),
+      );
+
+      if (selectedOption !== -1) {
+        const targetIndex = options[selectedOption].index() ?? selectedOption;
+        this.activeDescendantManager.activateByIndex(targetIndex, { origin: 'keyboard' });
+      } else {
+        this.activeDescendantManager.last({ origin: 'keyboard' });
+      }
       return;
     }
     // otherwise activate the previous option
@@ -934,7 +966,7 @@ export class NgpCombobox {
     afterNextRender(
       {
         write: () => {
-          if (this.open()) {
+          if (this.open() && this.activeDescendantManager.index() === index) {
             this.scrollTo(index);
           }
         },
