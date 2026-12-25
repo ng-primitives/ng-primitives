@@ -58,12 +58,12 @@ describe('ToggleGroup (reusable component) — signal forms', () => {
   it('reflects the disabled state from the field', async () => {
     const { getByRole, fixture } = await renderHost();
 
-    expect(getByRole('group')).not.toHaveAttribute('data-disabled');
+    expect(getByRole('radiogroup')).not.toHaveAttribute('data-disabled');
 
     fixture.componentInstance.isDisabled.set(true);
     await fixture.whenStable();
 
-    expect(getByRole('group')).toHaveAttribute('data-disabled');
+    expect(getByRole('radiogroup')).toHaveAttribute('data-disabled');
   });
 
   it('does not select while the field is disabled', async () => {
@@ -84,7 +84,7 @@ describe('ToggleGroup (reusable component) — signal forms', () => {
 
     expect(fixture.componentInstance.f.selection().touched()).toBe(false);
 
-    fireEvent.focusOut(getByRole('group'));
+    fireEvent.focusOut(getByRole('radiogroup'));
     await fixture.whenStable();
 
     expect(fixture.componentInstance.f.selection().touched()).toBe(true);
