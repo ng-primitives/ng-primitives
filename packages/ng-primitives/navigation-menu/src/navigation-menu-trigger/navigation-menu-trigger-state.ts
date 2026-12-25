@@ -112,6 +112,11 @@ export interface NgpNavigationMenuTriggerState {
   setContentId(id: string): void;
 
   /**
+   * Clear the content ID, once the content is removed.
+   */
+  clearContentId(): void;
+
+  /**
    * Set the container in which the content should be attached. Takes effect the
    * next time the content is opened; it does not move content that is already
    * open.
@@ -239,7 +244,7 @@ export const [
     attrBinding(element, 'id', id);
     attrBinding(element, 'aria-haspopup', 'menu');
     attrBinding(element, 'aria-expanded', open);
-    attrBinding(element, 'aria-controls', () => contentId() ?? null);
+    attrBinding(element, 'aria-controls', () => (open() ? (contentId() ?? null) : null));
     dataBinding(element, 'data-open', open);
     dataBinding(element, 'data-disabled', disabled);
 
@@ -539,6 +544,10 @@ export const [
       contentId.set(newId);
     }
 
+    function clearContentId(): void {
+      contentId.set(undefined);
+    }
+
     function setContainer(newContainer: HTMLElement | string | null): void {
       container.set(newContainer);
     }
@@ -582,6 +591,7 @@ export const [
       focusFirstContentItem,
       focusLastContentItem,
       setContentId,
+      clearContentId,
       setContainer,
       setPointerOverContent,
       setFocusInsideContent,
