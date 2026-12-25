@@ -1,4 +1,4 @@
-import { Directive } from '@angular/core';
+import { Directive, signal } from '@angular/core';
 import { fireEvent, render, waitFor } from '@testing-library/angular';
 import {
   NgpRovingFocusGroup,
@@ -7,6 +7,7 @@ import {
   provideRovingFocusGroupState,
 } from 'ng-primitives/roving-focus';
 import { describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 const imports = [NgpRovingFocusGroup, NgpRovingFocusItem];
 
@@ -27,6 +28,16 @@ class TestIsolatedGroup {
 class TestStandaloneGroup {
   constructor() {
     ngpRovingFocusGroup({ inherit: false });
+  }
+}
+
+@Directive({
+  selector: '[testTypeaheadGroup]',
+  providers: [provideRovingFocusGroupState({ inherit: false })],
+})
+class TestTypeaheadGroup {
+  constructor() {
+    ngpRovingFocusGroup({ inherit: false, typeahead: signal(true) });
   }
 }
 
@@ -248,6 +259,244 @@ describe('NgpRovingFocusGroup', () => {
       await waitFor(() => {
         expect(container.getByTestId('item-3')).toHaveAttribute('tabindex', '0');
       });
+    });
+
+    it('should not leave the tab stop on an item that becomes disabled', async () => {
+      const container = await render(
+        `<div ngpRovingFocusGroup>
+          <button ngpRovingFocusItem data-testid="item-1">One</button>
+          <button
+            ngpRovingFocusItem
+            [ngpRovingFocusItemDisabled]="off"
+            data-testid="item-2">Two</button>
+        </div>`,
+        { imports, componentProperties: { off: false } },
+      );
+
+      container.getByTestId('item-2').click();
+      await waitFor(() => expect(container.getByTestId('item-2')).toHaveAttribute('tabindex', '0'));
+
+      await container.rerender({ componentProperties: { off: true } });
+
+      // a disabled item is out of the tab order, so leaving the tab stop on it would take
+      // the whole group out of the tab sequence
+      await waitFor(() => {
+        expect(container.getByTestId('item-2')).toHaveAttribute('tabindex', '-1');
+        expect(container.getByTestId('item-1')).toHaveAttribute('tabindex', '0');
+      });
+    });
+
+    it('should return the tab stop when the item is enabled again', async () => {
+      const container = await render(
+        `<div ngpRovingFocusGroup>
+          <button ngpRovingFocusItem data-testid="item-1">One</button>
+          <button
+            ngpRovingFocusItem
+            [ngpRovingFocusItemDisabled]="off"
+            data-testid="item-2">Two</button>
+        </div>`,
+        { imports, componentProperties: { off: false } },
+      );
+
+      container.getByTestId('item-2').click();
+      await waitFor(() => expect(container.getByTestId('item-2')).toHaveAttribute('tabindex', '0'));
+
+      await container.rerender({ componentProperties: { off: true } });
+      await waitFor(() => expect(container.getByTestId('item-1')).toHaveAttribute('tabindex', '0'));
+
+      await container.rerender({ componentProperties: { off: false } });
+
+      await waitFor(() => {
+        expect(container.getByTestId('item-2')).toHaveAttribute('tabindex', '0');
+        expect(container.getByTestId('item-1')).toHaveAttribute('tabindex', '-1');
+      });
+    });
+
+    it('should leave no tab stop when every item is disabled', async () => {
+      const container = await render(
+        `<div ngpRovingFocusGroup>
+          <button ngpRovingFocusItem ngpRovingFocusItemDisabled data-testid="item-1">One</button>
+          <button ngpRovingFocusItem ngpRovingFocusItemDisabled data-testid="item-2">Two</button>
+        </div>`,
+        { imports },
+      );
+
+      expect(container.getByTestId('item-1')).toHaveAttribute('tabindex', '-1');
+      expect(container.getByTestId('item-2')).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should be reachable with Tab once items that all rendered disabled are enabled', async () => {
+      const container = await render(
+        `<button data-testid="before">Before</button>
+        <div ngpRovingFocusGroup>
+          <button ngpRovingFocusItem [ngpRovingFocusItemDisabled]="off" data-testid="item-1">One</button>
+          <button ngpRovingFocusItem [ngpRovingFocusItemDisabled]="off" data-testid="item-2">Two</button>
+        </div>`,
+        { imports, componentProperties: { off: true } },
+      );
+
+      await container.rerender({ componentProperties: { off: false } });
+      await waitFor(() => expect(container.getByTestId('item-1')).toHaveAttribute('tabindex', '0'));
+      container.getByTestId('before').focus();
+      await userEvent.tab();
+
+      expect(container.getByTestId('item-1')).toHaveFocus();
+    });
+
+    it.each([
+      { key: 'ArrowDown', expected: 'item-4' },
+      { key: 'ArrowUp', expected: 'item-2' },
+      { key: 'Home', expected: 'item-1' },
+      { key: 'End', expected: 'item-5' },
+    ])(
+      'should move focus with $key from a focused item that becomes disabled',
+      async ({ key, expected }) => {
+        const container = await render(
+          `<div ngpRovingFocusGroup>
+            <div ngpRovingFocusItem data-testid="item-1">One</div>
+            <div ngpRovingFocusItem data-testid="item-2">Two</div>
+            <div ngpRovingFocusItem [ngpRovingFocusItemDisabled]="off" data-testid="item-3">Three</div>
+            <div ngpRovingFocusItem data-testid="item-4">Four</div>
+            <div ngpRovingFocusItem data-testid="item-5">Five</div>
+          </div>`,
+          { imports, componentProperties: { off: false } },
+        );
+        container.getByTestId('item-3').focus();
+        await container.rerender({ componentProperties: { off: true } });
+
+        await userEvent.keyboard(`{${key}}`);
+
+        expect(container.getByTestId(expected)).toHaveFocus();
+      },
+    );
+
+    it('should move focus with an arrow key from an item disabled before it received focus', async () => {
+      const container = await render(
+        `<div ngpRovingFocusGroup>
+          <div ngpRovingFocusItem data-testid="item-1">One</div>
+          <div ngpRovingFocusItem data-testid="item-2">Two</div>
+          <div ngpRovingFocusItem ngpRovingFocusItemDisabled data-testid="item-3">Three</div>
+          <div ngpRovingFocusItem data-testid="item-4">Four</div>
+        </div>`,
+        { imports },
+      );
+      container.getByTestId('item-3').focus();
+
+      await userEvent.keyboard('{ArrowDown}');
+
+      expect(container.getByTestId('item-4')).toHaveFocus();
+    });
+
+    it('should move focus on a typed character from a focused item that becomes disabled', async () => {
+      const container = await render(
+        `<div testTypeaheadGroup>
+          <div ngpRovingFocusItem data-testid="item-1">One</div>
+          <div ngpRovingFocusItem data-testid="item-2">Two</div>
+          <div ngpRovingFocusItem [ngpRovingFocusItemDisabled]="off" data-testid="item-3">Three</div>
+          <div ngpRovingFocusItem data-testid="item-4">Ten</div>
+        </div>`,
+        {
+          imports: [TestTypeaheadGroup, NgpRovingFocusItem],
+          componentProperties: { off: false },
+        },
+      );
+      container.getByTestId('item-3').focus();
+      await container.rerender({ componentProperties: { off: true } });
+
+      await userEvent.keyboard('t');
+
+      expect(container.getByTestId('item-4')).toHaveFocus();
+    });
+  });
+
+  describe('registration order', () => {
+    it('should give the tab stop to the first item in document order', async () => {
+      // the @if blocks resolve back to front, so the items register in reverse document order
+      const container = await render(
+        `<div ngpRovingFocusGroup>
+          @if (showFirst) {
+            <button ngpRovingFocusItem data-testid="item-1">One</button>
+          }
+          @if (showSecond) {
+            <button ngpRovingFocusItem data-testid="item-2">Two</button>
+          }
+          <button ngpRovingFocusItem data-testid="item-3">Three</button>
+        </div>`,
+        { imports, componentProperties: { showFirst: false, showSecond: false } },
+      );
+
+      await container.rerender({ componentProperties: { showFirst: false, showSecond: true } });
+      await container.rerender({ componentProperties: { showFirst: true, showSecond: true } });
+      await container.fixture.whenStable();
+
+      expect(container.getByTestId('item-1')).toHaveAttribute('tabindex', '0');
+      expect(container.getByTestId('item-2')).toHaveAttribute('tabindex', '-1');
+      expect(container.getByTestId('item-3')).toHaveAttribute('tabindex', '-1');
+    });
+  });
+
+  describe('item removal', () => {
+    // each item is behind its own @if so they register in the reverse of document order,
+    // which is what projected or conditionally rendered content does in practice
+    const outOfOrder = `<div ngpRovingFocusGroup>
+      @if (showFirst) {
+        <button ngpRovingFocusItem data-testid="item-1">One</button>
+      }
+      @if (showSecond) {
+        <button ngpRovingFocusItem data-testid="item-2">Two</button>
+      }
+      @if (showThird) {
+        <button ngpRovingFocusItem data-testid="item-3">Three</button>
+      }
+    </div>`;
+
+    async function renderOutOfOrder() {
+      const container = await render(outOfOrder, {
+        imports,
+        componentProperties: { showFirst: false, showSecond: false, showThird: true },
+      });
+
+      await container.rerender({
+        componentProperties: { showFirst: false, showSecond: true, showThird: true },
+      });
+      await container.rerender({
+        componentProperties: { showFirst: true, showSecond: true, showThird: true },
+      });
+
+      container.getByTestId('item-3').click();
+      await container.fixture.whenStable();
+
+      return container;
+    }
+
+    it('should hand the tab stop to the first item in document order', async () => {
+      const container = await renderOutOfOrder();
+
+      await container.rerender({
+        componentProperties: { showFirst: true, showSecond: true, showThird: false },
+      });
+      await container.fixture.whenStable();
+
+      expect(container.getByTestId('item-1')).toHaveAttribute('tabindex', '0');
+      expect(container.getByTestId('item-2')).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should pick the same item whether or not focus has roved first', async () => {
+      const container = await renderOutOfOrder();
+
+      // navigating sorts the items, which must not change where the tab stop lands next
+      fireEvent.keyDown(container.getByTestId('item-3'), { key: 'ArrowUp' });
+      await container.fixture.whenStable();
+      container.getByTestId('item-3').click();
+      await container.fixture.whenStable();
+
+      await container.rerender({
+        componentProperties: { showFirst: true, showSecond: true, showThird: false },
+      });
+      await container.fixture.whenStable();
+
+      expect(container.getByTestId('item-1')).toHaveAttribute('tabindex', '0');
+      expect(container.getByTestId('item-2')).toHaveAttribute('tabindex', '-1');
     });
   });
 

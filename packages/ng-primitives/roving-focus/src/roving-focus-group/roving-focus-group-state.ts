@@ -1,10 +1,16 @@
 import { FocusOrigin } from '@angular/cdk/a11y';
 import { Directionality } from '@angular/cdk/bidi';
-import { FactoryProvider, inject, signal, Signal } from '@angular/core';
+import { computed, FactoryProvider, inject, signal, Signal } from '@angular/core';
 import { NgpOrientation } from 'ng-primitives/common';
 import { createTypeahead } from 'ng-primitives/internal';
 import { controlled, createPrimitive, injectInheritedState } from 'ng-primitives/state';
 import type { NgpRovingFocusItemState } from '../roving-focus-item/roving-focus-item-state';
+
+/**
+ * `Node.DOCUMENT_POSITION_FOLLOWING`, inlined because the tab stop is now resolved during
+ * render, where the `Node` global is not guaranteed - a server render has no browser globals.
+ */
+const DOCUMENT_POSITION_FOLLOWING = 4;
 
 export interface NgpRovingFocusGroupState {
   /**
@@ -148,21 +154,42 @@ export const [
      * Get the items in the roving focus group sorted by order.
      */
     function getSortedItems() {
-      return items().sort((a, b) => {
+      return [...items()].sort((a, b) => {
         // sort the items by their position in the document
         return a.element.nativeElement.compareDocumentPosition(b.element.nativeElement) &
-          Node.DOCUMENT_POSITION_FOLLOWING
+          DOCUMENT_POSITION_FOLLOWING
           ? -1
           : 1;
       });
     }
 
     /**
-     * Store the active item in the roving focus group. This is the single source
-     * of truth for the tab stop; items push to it via setActiveItem when they
-     * become active (e.g. the selected tab), and roving navigation updates it too.
+     * The item that has claimed the tab stop - roving navigation pushes here as focus moves,
+     * and items that declare themselves active (e.g. the checked radio) push via setTabStop.
+     * Read `activeItem` rather than this: a claim is a request, not the final answer.
      */
-    const activeItem = signal<string | null>(null);
+    const claimedItem = signal<string | null>(null);
+
+    /**
+     * The item that actually holds the tab stop. A disabled item is out of the tab order, so
+     * if the item that claimed the stop is disabled the group falls back to its first enabled
+     * item - otherwise the group as a whole drops out of the tab sequence.
+     */
+    const activeItem = computed(() => {
+      const claimed = claimedItem();
+
+      // the common case takes no sort - every roving keystroke lands here, and sorting by
+      // compareDocumentPosition on each one is measurable on a large group
+      if (items().some(item => item.id() === claimed && !item.disabled())) {
+        return claimed;
+      }
+
+      return (
+        getSortedItems()
+          .find(item => !item.disabled())
+          ?.id() ?? null
+      );
+    });
 
     /**
      * Activate an item in the roving focus group.
@@ -170,7 +197,7 @@ export const [
      * @param origin The origin of the focus change
      */
     function setActiveItem(id: string | null, origin: FocusOrigin = 'program'): void {
-      activeItem.set(id);
+      claimedItem.set(id);
       const item = items().find(i => i.id() === id) ?? null;
 
       if (item) {
@@ -180,7 +207,7 @@ export const [
 
     // set the tab stop without moving focus (see interface docs)
     function setTabStop(id: string | null): void {
-      activeItem.set(id);
+      claimedItem.set(id);
     }
 
     /**
@@ -220,20 +247,13 @@ export const [
 
     /**
      * Activate the next item in the roving focus group.
+     * @param from The id of the item to move on from
      * @param origin The origin of the focus change
      */
-    function activateNextItem(origin: FocusOrigin): void {
-      const currentActiveItem = activeItem();
-
-      // if there is no active item, activate the first item
-      if (!currentActiveItem) {
-        activateFirstItem(origin);
-        return;
-      }
-
-      // find the index of the active item
+    function activateNextItem(from: string | null, origin: FocusOrigin): void {
+      // find the index of the item to move on from
       const sortedItems = getSortedItems();
-      const index = sortedItems.findIndex(i => i.id() === currentActiveItem);
+      const index = sortedItems.findIndex(i => i.id() === from);
 
       // find the next item that is not disabled
       const item = sortedItems.slice(index + 1).find(i => !i.disabled()) ?? null;
@@ -255,20 +275,13 @@ export const [
 
     /**
      * Activate the previous item in the roving focus group.
+     * @param from The id of the item to move on from
      * @param origin The origin of the focus change
      */
-    function activatePreviousItem(origin: FocusOrigin): void {
-      const currentActiveItem = activeItem();
-
-      // if there is no active item, activate the last item
-      if (!currentActiveItem) {
-        activateLastItem(origin);
-        return;
-      }
-
-      // find the index of the active item
+    function activatePreviousItem(from: string | null, origin: FocusOrigin): void {
+      // find the index of the item to move on from
       const sortedItems = getSortedItems();
-      const index = sortedItems.findIndex(i => i.id() === currentActiveItem);
+      const index = sortedItems.findIndex(i => i.id() === from);
 
       // find the previous item that is not disabled
       const item =
@@ -301,17 +314,20 @@ export const [
         return;
       }
 
+      const item = items().find(i => i.element.nativeElement === event.currentTarget);
+      const from = item?.id() ?? activeItem();
+
       switch (event.key) {
         case 'ArrowUp':
           if (orientation() === 'vertical') {
             event.preventDefault();
-            activatePreviousItem('keyboard');
+            activatePreviousItem(from, 'keyboard');
           }
           break;
         case 'ArrowDown':
           if (orientation() === 'vertical') {
             event.preventDefault();
-            activateNextItem('keyboard');
+            activateNextItem(from, 'keyboard');
           }
           break;
         case 'ArrowLeft':
@@ -319,9 +335,9 @@ export const [
             event.preventDefault();
 
             if (directionality.value === 'ltr') {
-              activatePreviousItem('keyboard');
+              activatePreviousItem(from, 'keyboard');
             } else {
-              activateNextItem('keyboard');
+              activateNextItem(from, 'keyboard');
             }
           }
           break;
@@ -330,9 +346,9 @@ export const [
             event.preventDefault();
 
             if (directionality.value === 'ltr') {
-              activateNextItem('keyboard');
+              activateNextItem(from, 'keyboard');
             } else {
-              activatePreviousItem('keyboard');
+              activatePreviousItem(from, 'keyboard');
             }
           }
           break;
@@ -351,7 +367,7 @@ export const [
         default:
           if (typeahead() && isTypeaheadKey(event)) {
             event.preventDefault();
-            activateItemByTypeahead(event.key);
+            activateItemByTypeahead(event.key, from);
           }
       }
     }
@@ -369,12 +385,12 @@ export const [
       );
     }
 
-    function activateItemByTypeahead(key: string): void {
+    function activateItemByTypeahead(key: string, from: string | null): void {
       const sortedItems = getSortedItems();
       const index = typeaheadSearch.search(
         key,
         sortedItems.length,
-        sortedItems.findIndex(item => item.id() === activeItem()),
+        sortedItems.findIndex(item => item.id() === from),
         i => sortedItems[i].element.nativeElement.innerText,
         i => sortedItems[i].disabled(),
       );
@@ -385,16 +401,10 @@ export const [
     }
 
     function register(item: NgpRovingFocusItemState): void {
+      // no tab stop to seed - with nothing claimed, activeItem already resolves to the first
+      // enabled item in document order, which seeding by registration order got wrong when
+      // items arrive out of order (projected or conditionally rendered content).
       items.update(items => [...items, item]);
-
-      // seed the first non-disabled item as the tab stop; an active item (e.g. the
-      // selected tab) overrides this by pushing to setActiveItem once it registers.
-      if (item.disabled()) {
-        return;
-      }
-      if (!activeItem()) {
-        activeItem.set(item.id());
-      }
     }
 
     /**
@@ -405,10 +415,10 @@ export const [
     function unregister(item: NgpRovingFocusItemState): void {
       items.update(items => items.filter(i => i !== item));
 
-      // check if the unregistered item is the active item
-      if (activeItem() === item.id()) {
-        // if the active item is unregistered, activate the first item
-        activeItem.set(items()[0]?.id() ?? null);
+      // drop a claim on a removed item so activeItem resolves the tab stop to the first
+      // enabled item in document order rather than guessing from registration order
+      if (claimedItem() === item.id()) {
+        claimedItem.set(null);
       }
     }
 
