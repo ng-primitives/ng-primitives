@@ -63,6 +63,7 @@ export default defineConfig(({ mode }) => ({
     include: [
       '@analogjs/vitest-angular/setup-snapshots',
       '@angular/cdk/bidi',
+      '@angular/cdk/dialog',
       '@angular/core/testing',
       '@floating-ui/dom',
       '@testing-library/user-event',
