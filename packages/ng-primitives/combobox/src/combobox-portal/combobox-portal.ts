@@ -43,17 +43,19 @@ export class NgpComboboxPortal implements OnDestroy {
   }
 
   /**
+   * Whether `show()` would be accepted now, e.g. not from a popover that is closing.
+   * @internal
+   */
+  canShow(): boolean {
+    return this.getOverlay().canShow();
+  }
+
+  /**
    * Attach the portal.
    * @internal
    */
   show(): Promise<void> {
-    // Create the overlay if it doesn't exist yet
-    if (!this.overlay()) {
-      this.createOverlay();
-    }
-
-    // Show the overlay
-    return this.overlay()!.show();
+    return this.getOverlay().show();
   }
 
   /**
@@ -64,10 +66,15 @@ export class NgpComboboxPortal implements OnDestroy {
     this.overlay()?.hide();
   }
 
+  /** The overlay, created on first use. */
+  private getOverlay(): NgpOverlay<void> {
+    return this.overlay() ?? this.createOverlay();
+  }
+
   /**
    * Create the overlay that will contain the dropdown
    */
-  private createOverlay(): void {
+  private createOverlay(): NgpOverlay<void> {
     // Create config for the overlay
     const config: NgpOverlayConfig<void> = {
       content: this.templateRef,
@@ -85,6 +92,8 @@ export class NgpComboboxPortal implements OnDestroy {
       onClose: () => this.state().onOverlayClosed(),
     };
 
-    this.overlay.set(createOverlay(config));
+    const overlay = createOverlay(config);
+    this.overlay.set(overlay);
+    return overlay;
   }
 }
