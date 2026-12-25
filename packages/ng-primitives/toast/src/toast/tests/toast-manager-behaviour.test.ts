@@ -176,6 +176,7 @@ describe('NgpToastManager behaviour', () => {
         expect(container.parentElement).toBe(document.body);
         expect(container).toHaveAttribute('role', 'status');
         expect(container).toHaveAttribute('aria-live', 'polite');
+        expect(container).toHaveAttribute('aria-label', 'Notifications (F6)');
         expect(container.children).toHaveLength(0);
       }
     });
