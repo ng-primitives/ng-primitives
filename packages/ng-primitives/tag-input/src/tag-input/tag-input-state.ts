@@ -89,6 +89,11 @@ export interface NgpTagInputState {
    * @internal
    */
   lastItem(): NgpTagInputItemState | undefined;
+  /**
+   * The item before or after another on screen.
+   * @internal
+   */
+  itemNextTo(item: NgpTagInputItemState, step: -1 | 1): NgpTagInputItemState | undefined;
   /** @internal */
   registerItem(item: NgpTagInputItemState): void;
   /** @internal */
@@ -141,10 +146,11 @@ export interface NgpTagInputProps {
   readonly onRejected?: (tag: string) => void;
 }
 
-/** The tag that holds the tab stop, noted when a tag before it is removed. */
+/** The tag that holds focus or the tab stop, noted when a tag before it is removed. */
 interface Followed {
   readonly value: string;
-  readonly element: HTMLElement;
+  /** What had focus then. Focus found elsewhere afterwards was moved by a change handler. */
+  readonly active: Element | null;
   readonly focused: boolean;
 }
 
@@ -271,6 +277,17 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
         return itemsInOrder().at(-1);
       }
 
+      function itemNextTo(
+        item: NgpTagInputItemState,
+        step: -1 | 1,
+      ): NgpTagInputItemState | undefined {
+        const order = itemsInOrder();
+        const at = order.indexOf(item);
+
+        // a negative index would count from the end
+        return at === -1 || at + step < 0 ? undefined : order[at + step];
+      }
+
       function focus(): void {
         field?.focus();
       }
@@ -358,10 +375,14 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
         const hadTabStop = item.isTabStop() || inherited !== undefined;
 
         // A host that reuses its elements by position shows another tag in the element of
-        // every tag after this one. Focus and the tab stop stay with their tag.
+        // every tag after this one. Focus and the tab stop stay with their tag. Focus can be on
+        // a control inside a tag that does not hold the tab stop, and it comes first.
+        const holds = (tag: NgpTagInputItemState) =>
+          tag.element.nativeElement.contains(root.activeElement ?? null);
+        const focusedLater = order.find((tag, at) => tag !== item && at > rendered && holds(tag));
         const holder = moves.some(move => move.follows)
           ? undefined
-          : order.find(tag => tag !== item && tag.isTabStop());
+          : (focusedLater ?? order.find(tag => tag !== item && tag.isTabStop()));
         const holderRendered = holder ? order.indexOf(holder) : -1;
         const follow =
           holder && rendered !== -1 && holderRendered > rendered
@@ -371,8 +392,8 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
                   holderRendered - removed.filter(earlier => earlier < holderRendered).length,
                 follows: {
                   value: holder.value(),
-                  element: holder.element.nativeElement,
-                  focused: holder.element.nativeElement.contains(root.activeElement ?? null),
+                  active: root.activeElement ?? null,
+                  focused: holds(holder),
                 },
               }
             : null;
@@ -439,10 +460,10 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
                 const moved =
                   active !== null &&
                   active !== active.ownerDocument.body &&
-                  active !== follow.follows.element;
+                  active !== follow.follows.active;
 
                 if (follow.follows.focused && !moved) {
-                  if (target.element.nativeElement !== active) {
+                  if (!target.element.nativeElement.contains(active)) {
                     target.focus(origin);
                   }
                 } else {
@@ -469,7 +490,7 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
                 const moved =
                   active !== null &&
                   active !== active.ownerDocument.body &&
-                  active !== inherited?.element &&
+                  active !== inherited?.active &&
                   !item.element.nativeElement.contains(active);
 
                 if (!hadFocus || moved) {
@@ -543,6 +564,7 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
         addTags,
         removeItem,
         lastItem,
+        itemNextTo,
         registerItem,
         unregisterItem,
         registerField,

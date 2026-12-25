@@ -222,6 +222,7 @@ In the field:
 On a tag:
 
 - <kbd>Arrow Left</kbd> and <kbd>Arrow Right</kbd>: Move focus to the previous or next tag, and from the last tag to the field. The keys are mirrored in a right-to-left layout.
+- <kbd>Arrow Up</kbd> and <kbd>Arrow Down</kbd>: Move focus to the previous or next tag. They stay on the first and the last tag.
 - <kbd>Home</kbd>: Move focus to the first tag.
 - <kbd>End</kbd>: Move focus to the last tag.
 - <kbd>Delete</kbd> or <kbd>Backspace</kbd>: Remove the tag. Focus moves to the tag that takes its place, to the previous tag when the last one was removed, and to the field when none is left.

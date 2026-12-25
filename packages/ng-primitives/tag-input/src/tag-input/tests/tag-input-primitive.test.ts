@@ -200,6 +200,26 @@ describe('NgpTagInput', () => {
       expect(item('a')).not.toHaveAttribute('aria-describedby');
     });
 
+    it('should leave the description out when the configured text is empty', async () => {
+      const { item } = await renderTagInput({
+        tags: ['a'],
+        providers: [provideTagInputConfig({ removeDescription: '' })],
+      });
+      expect(item('a')).not.toHaveAttribute('aria-describedby');
+    });
+
+    it('should take the text of the description out of the page with its last tag', async () => {
+      const { fixture } = await renderTagInput({
+        tags: ['a'],
+        providers: [provideTagInputConfig({ removeDescription: 'Only while a tag is here.' })],
+      });
+      expect(document.body).toHaveTextContent('Only while a tag is here.');
+
+      fixture.destroy();
+
+      expect(document.body).not.toHaveTextContent('Only while a tag is here.');
+    });
+
     it('should keep one tab stop in the list', async () => {
       const { items } = await renderTagInput({ tags: ['a', 'b', 'c'] });
 
@@ -1055,6 +1075,49 @@ describe('NgpTagInput', () => {
       expect(field).toHaveFocus();
     });
 
+    it.each(['ltr', 'rtl'] as const)(
+      'should move to the previous tag on Arrow Up and to the next on Arrow Down, in a %s layout',
+      async dir => {
+        const { item, settle } = await renderTagInput({ tags: ['a', 'b', 'c'], dir });
+        item('b').focus();
+
+        const down = keydown(item('b'), { key: 'ArrowDown' });
+        await settle();
+
+        expect(down.defaultPrevented).toBe(true);
+        expect(item('c')).toHaveFocus();
+        expect(item('c')).toHaveAttribute('tabindex', '0');
+
+        keydown(item('c'), { key: 'ArrowUp' });
+        keydown(item('b'), { key: 'ArrowUp' });
+        await settle();
+
+        expect(item('a')).toHaveFocus();
+        expect(item('a')).toHaveAttribute('tabindex', '0');
+      },
+    );
+
+    it('should stay on the first tag on Arrow Up and on the last tag on Arrow Down', async () => {
+      const { field, item } = await renderTagInput({ tags: ['a', 'b'] });
+      item('a').focus();
+
+      keydown(item('a'), { key: 'ArrowUp' });
+      expect(item('a')).toHaveFocus();
+
+      item('b').focus();
+      keydown(item('b'), { key: 'ArrowDown' });
+      expect(item('b')).toHaveFocus();
+      expect(field).not.toHaveFocus();
+    });
+
+    it('should leave Arrow Up and Arrow Down to a control inside the tag', async () => {
+      const { removeButton } = await renderTagInput({ tags: ['a', 'b'] });
+      removeButton('a').focus();
+
+      expect(keydown(removeButton('a'), { key: 'ArrowDown' }).defaultPrevented).toBe(false);
+      expect(removeButton('a')).toHaveFocus();
+    });
+
     it('should mirror the arrow keys in a right-to-left layout', async () => {
       const { field, item } = await renderTagInput({ tags: ['a', 'b'], dir: 'rtl' });
       field.focus();
@@ -1239,6 +1302,36 @@ describe('NgpTagInput', () => {
       expect(item('c')).toHaveAttribute('tabindex', '0');
     });
 
+    it('should keep focus in its tag when it is on a control inside the tag and an earlier tag is removed with the mouse', async () => {
+      const { item, removeButton, settle } = await renderTagInput({
+        tags: ['a', 'b', 'c', 'd'],
+        track,
+      });
+      item('c').focus();
+      removeButton('c').focus();
+
+      fireEvent.click(removeButton('a'));
+      await settle();
+
+      expect(item('c').contains(document.activeElement)).toBe(true);
+      expect(item('c')).toHaveAttribute('tabindex', '0');
+      expect(item('d')).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should keep focus in its tag when another tag holds the tab stop and an earlier tag is removed with the mouse', async () => {
+      const { item, removeButton, settle } = await renderTagInput({
+        tags: ['a', 'b', 'c', 'd'],
+        track,
+      });
+      item('d').focus();
+      removeButton('c').focus();
+
+      fireEvent.click(removeButton('a'));
+      await settle();
+
+      expect(item('c').contains(document.activeElement)).toBe(true);
+    });
+
     it('should keep focus on a later tag when two earlier tags are removed in one step', async () => {
       let removedOne = false;
       const { item, removeButton, tags, settle } = await renderTagInput({
@@ -1274,6 +1367,7 @@ describe('NgpTagInput', () => {
 
       expect(tags()).toEqual(['a', 'b', 'c']);
       expect(item('c')).toHaveFocus();
+      expect(item('c')).toHaveAttribute('tabindex', '0');
     });
 
     it('should keep focus on a later tag when the change handler throws', async () => {
@@ -1331,15 +1425,6 @@ describe('NgpTagInput', () => {
       expect(item('d')).toHaveAttribute('tabindex', '0');
     });
 
-    it('should leave the description out when the configured text is empty', async () => {
-      const { item } = await renderTagInput({
-        tags: ['a'],
-        track,
-        providers: [provideTagInputConfig({ removeDescription: '' })],
-      });
-      expect(item('a')).not.toHaveAttribute('aria-describedby');
-    });
-
     it('should leave focus where the change handler moved it when an earlier tag is removed', async () => {
       const { field, item, removeButton, settle } = await renderTagInput({
         tags: ['a', 'b', 'c'],
@@ -1353,6 +1438,25 @@ describe('NgpTagInput', () => {
 
       expect(field).toHaveFocus();
       expect(item('c')).toHaveAttribute('tabindex', '0');
+    });
+
+    it('should leave focus on a control inside another tag when the change handler put it there', async () => {
+      let moveFocus = () => {};
+      const { fixture, item, removeButton, settle } = await renderTagInput({
+        tags: ['a', 'b', 'c', 'd'],
+        track,
+        afterChange: () => moveFocus(),
+      });
+      moveFocus = () => {
+        fixture.detectChanges();
+        removeButton('d').focus();
+      };
+      item('c').focus();
+
+      fireEvent.click(removeButton('a'));
+      await settle();
+
+      expect(removeButton('d')).toHaveFocus();
     });
 
     it('should leave focus where the change handler moved it', async () => {
@@ -1559,6 +1663,22 @@ describe('NgpTagInput', () => {
       expect(tags()).toEqual(['a', 'b']);
       expect(field).toHaveFocus();
       expect(item('b')).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should make the tag active on a press that follows a click on its remove button', async () => {
+      const { field, item, removeButton, settle } = await renderTagInput({
+        tags: ['a', 'b'],
+        writeBack: false,
+      });
+      field.focus();
+      fireEvent.click(removeButton('b'));
+      await settle();
+
+      fireEvent.click(item('b'));
+      await settle();
+
+      expect(item('b')).toHaveFocus();
+      expect(item('b')).toHaveAttribute('tabindex', '0');
     });
 
     it('should remove nothing for a tag that is not in the value', async () => {
@@ -1975,11 +2095,22 @@ describe('NgpTagInput', () => {
     });
 
     it('should leave an aria-labelledby on the button, which names it', async () => {
-      const { removeButton } = await renderTagInput({
-        tags: ['a'],
-        remove: `aria-labelledby="remove-label"`,
-      });
-      expect(removeButton('a')).toHaveAttribute('aria-labelledby', 'remove-label');
+      const label = document.createElement('span');
+      label.id = 'remove-label';
+      label.textContent = 'Delete tag';
+      document.body.append(label);
+
+      try {
+        const { removeButton } = await renderTagInput({
+          tags: ['a'],
+          remove: `aria-labelledby="remove-label"`,
+        });
+
+        expect(removeButton('a')).toHaveAttribute('aria-labelledby', 'remove-label');
+        expect(removeButton('a')).toHaveAccessibleName('Delete tag');
+      } finally {
+        label.remove();
+      }
     });
   });
 
@@ -2052,6 +2183,42 @@ describe('NgpTagInput', () => {
       fixture.detectChanges();
 
       expect(screen.getByRole('status').textContent).toBe('');
+    });
+
+    it('should not make a tag active when the remove button of a tag inside it is clicked', async () => {
+      const { fixture } = await render(
+        `<div ngpTagInput #outer="ngpTagInput" [ngpTagInputDefaultValue]="['a']">
+          <div ngpTagInputList aria-label="Outer">
+            @for (tag of outer.tags(); track $index) {
+              <span ngpTagInputItem [ngpTagInputItemValue]="tag">
+                <div ngpTagInput #inner="ngpTagInput" [ngpTagInputDefaultValue]="['b', 'c']">
+                  <output>{{ inner.tags().join(' ') }}</output>
+                  <div ngpTagInputList aria-label="Inner">
+                    @for (held of inner.tags(); track $index) {
+                      <span ngpTagInputItem [ngpTagInputItemValue]="held">
+                        {{ held }}
+                        <button ngpTagInputItemRemove [attr.data-testid]="'remove-' + held">×</button>
+                      </span>
+                    }
+                  </div>
+                </div>
+              </span>
+            }
+          </div>
+          <input ngpTagInputField aria-label="Field" />
+        </div>`,
+        { imports },
+      );
+      await fixture.whenStable();
+      const field = screen.getByLabelText('Field');
+      field.focus();
+
+      fireEvent.click(screen.getByTestId('remove-b'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(screen.getByRole('status')).toHaveTextContent('c');
+      expect(field).toHaveFocus();
     });
   });
 });

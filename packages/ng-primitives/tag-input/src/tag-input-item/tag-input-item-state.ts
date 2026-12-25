@@ -121,6 +121,16 @@ export const [
       return;
     }
 
+    // The tags are the rows of a grid, where these keys move between the rows. The roving focus
+    // group takes the horizontal keys only.
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      tagInput()
+        .itemNextTo(state, event.key === 'ArrowUp' ? -1 : 1)
+        ?.focus('keyboard');
+      return;
+    }
+
     const towardsField = directionality.value === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
 
     if (event.key === towardsField && tagInput().lastItem() === state) {

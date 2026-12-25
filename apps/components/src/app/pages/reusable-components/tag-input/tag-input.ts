@@ -82,7 +82,6 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
     [ngpTagInputItem] {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
       height: 1.5rem;
       padding: 0 2px 0 8px;
       border-radius: 9999px;
@@ -96,9 +95,10 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
       outline: none;
     }
 
-    /* the cell is there for the grid, and takes no part in the layout */
     [ngpTagInputItemCell] {
-      display: contents;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
 
     [ngpTagInputItem]:focus {
