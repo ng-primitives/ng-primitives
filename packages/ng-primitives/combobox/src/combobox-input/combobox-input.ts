@@ -75,7 +75,9 @@ export class NgpComboboxInput {
   @HostListener('keydown', ['$event'])
   protected handleKeydown(event: KeyboardEvent): void {
     // A key that belongs to an IME composition (for example the Enter that commits it) is the IME's.
-    if (isPartOfComposition(event)) {
+    // Android soft keyboards report every character as 'Unidentified' with keyCode 229; that only
+    // opens the dropdown further down and has no list action, so it is let through.
+    if (isPartOfComposition(event) && event.key !== 'Unidentified') {
       return;
     }
 

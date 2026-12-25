@@ -702,6 +702,26 @@ describe('NgpCombobox', () => {
       expect(component.value).toBe('Apple');
     });
 
+    it('should still open the dropdown on an Android soft keyboard keydown', async () => {
+      await render(TestComponent);
+
+      const input = screen.getByRole('combobox');
+      input.focus();
+      expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+      // Android soft keyboards report every character as 'Unidentified' with keyCode 229
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Unidentified',
+          keyCode: 229,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+
+      await vi.waitFor(() => expect(screen.queryAllByRole('option').length).toBeGreaterThan(0));
+    });
+
     it('should wrap keyboard navigation when reaching end of options', async () => {
       await render(TestComponent);
 
