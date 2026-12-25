@@ -44,3 +44,12 @@ export {
   type NgpTagInputFieldState,
   type NgpTagInputFieldProps,
 } from './tag-input-field/tag-input-field-state';
+export { NgpTagInputItemCell } from './tag-input-item-cell/tag-input-item-cell';
+export {
+  NgpTagInputItemCellStateToken,
+  ngpTagInputItemCell,
+  injectTagInputItemCellState,
+  provideTagInputItemCellState,
+  type NgpTagInputItemCellState,
+  type NgpTagInputItemCellProps,
+} from './tag-input-item-cell/tag-input-item-cell-state';

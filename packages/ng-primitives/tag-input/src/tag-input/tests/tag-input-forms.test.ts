@@ -192,6 +192,18 @@ describe('TagInput (reusable component) — reactive forms', () => {
     expect(formControl.value).toEqual([]);
   });
 
+  it('names the grid of tags with the aria-label given on the component', async () => {
+    await render(
+      `<app-tag-input aria-label="Skills" [formControl]="formControl"></app-tag-input>`,
+      {
+        imports: [TagInputFixture, ReactiveFormsModule],
+        componentProperties: { formControl: new FormControl(['a']) },
+      },
+    );
+
+    expect(screen.getByRole('grid', { name: 'Skills' })).toBeInTheDocument();
+  });
+
   it('names the field with the aria-label given on the component', async () => {
     const { container } = await render(
       `<app-tag-input aria-label="Skills" [formControl]="formControl"></app-tag-input>`,
@@ -445,6 +457,19 @@ describe('TagInput (reusable component) — touched', () => {
 
     expect(formControl.value).toEqual(['a', 'b']);
     expect(tag('b')).toHaveFocus();
+    expect(formControl.touched).toBe(false);
+  });
+
+  it('stays untouched when the mouse removes a tag before the focused last tag', async () => {
+    const formControl = new FormControl(['a', 'b', 'c']);
+    const { tag, fixture, user } = await renderControl(formControl);
+    tag('c').focus();
+
+    await user.click(tag('a').querySelector('button')!);
+    await fixture.whenStable();
+
+    expect(formControl.value).toEqual(['b', 'c']);
+    expect(tag('c')).toHaveFocus();
     expect(formControl.touched).toBe(false);
   });
 

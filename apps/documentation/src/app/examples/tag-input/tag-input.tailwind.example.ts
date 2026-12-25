@@ -6,6 +6,7 @@ import {
   NgpTagInput,
   NgpTagInputField,
   NgpTagInputItem,
+  NgpTagInputItemCell,
   NgpTagInputItemRemove,
   NgpTagInputList,
 } from 'ng-primitives/tag-input';
@@ -18,6 +19,7 @@ import {
     NgpTagInput,
     NgpTagInputList,
     NgpTagInputItem,
+    NgpTagInputItemCell,
     NgpTagInputItemRemove,
     NgpTagInputField,
     NgIcon,
@@ -45,13 +47,15 @@ import {
               [ngpTagInputItemValue]="tag"
               ngpTagInputItem
             >
-              {{ tag }}
-              <button
-                class="inline-flex size-5 cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-0 text-xs text-zinc-500 transition-colors duration-150 outline-none data-[hover]:bg-zinc-50 data-[hover]:text-zinc-900 data-[press]:bg-zinc-100 dark:text-zinc-400 dark:data-[hover]:bg-zinc-900 dark:data-[hover]:text-zinc-100 dark:data-[press]:bg-zinc-800"
-                ngpTagInputItemRemove
-              >
-                <ng-icon name="lucideX" />
-              </button>
+              <span class="contents" ngpTagInputItemCell>
+                {{ tag }}
+                <button
+                  class="inline-flex size-5 cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-0 text-xs text-zinc-500 transition-colors duration-150 outline-none data-[hover]:bg-zinc-50 data-[hover]:text-zinc-900 data-[press]:bg-zinc-100 dark:text-zinc-400 dark:data-[hover]:bg-zinc-900 dark:data-[hover]:text-zinc-100 dark:data-[press]:bg-zinc-800"
+                  ngpTagInputItemRemove
+                >
+                  <ng-icon name="lucideX" />
+                </button>
+              </span>
             </span>
           }
         </div>

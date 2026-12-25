@@ -7,6 +7,7 @@ import { NgpFormField, NgpLabel } from 'ng-primitives/form-field';
 import { describe, expect, it, vi } from 'vitest';
 import { provideTagInputConfig } from '../../config/tag-input-config';
 import { NgpTagInputField } from '../../tag-input-field/tag-input-field';
+import { NgpTagInputItemCell } from '../../tag-input-item-cell/tag-input-item-cell';
 import { NgpTagInputItemRemove } from '../../tag-input-item-remove/tag-input-item-remove';
 import { NgpTagInputItem } from '../../tag-input-item/tag-input-item';
 import { NgpTagInputList } from '../../tag-input-list/tag-input-list';
@@ -17,6 +18,7 @@ const imports = [
   NgpTagInput,
   NgpTagInputList,
   NgpTagInputItem,
+  NgpTagInputItemCell,
   NgpTagInputItemRemove,
   NgpTagInputField,
   Dir,
@@ -72,8 +74,10 @@ async function renderTagInput({
         <div ngpTagInputList data-testid="list">
           @for (tag of ${bound ? 'tags()' : 'tagInput.tags()'}; track ${track}) {
             <span ngpTagInputItem [ngpTagInputItemValue]="tag" [attr.data-tag]="tag">
-              {{ tag }}
-              <button ngpTagInputItemRemove ${remove}>×</button>
+              <span ngpTagInputItemCell>
+                {{ tag }}
+                <button ngpTagInputItemRemove ${remove}>×</button>
+              </span>
             </span>
           }
         </div>
@@ -140,12 +144,60 @@ function paste(element: HTMLElement, text: string): ClipboardEvent {
 
 describe('NgpTagInput', () => {
   describe('roles and attributes', () => {
-    it('should expose the tags as a list', async () => {
+    it('should expose the tags as the rows of a grid', async () => {
       const { items } = await renderTagInput({ tags: ['a', 'b'] });
 
-      expect(screen.getByTestId('list')).toHaveAttribute('role', 'list');
+      expect(screen.getByTestId('list')).toHaveAttribute('role', 'grid');
       expect(items()).toHaveLength(2);
-      items().forEach(item => expect(item).toHaveAttribute('role', 'listitem'));
+      items().forEach(item => {
+        expect(item).toHaveAttribute('role', 'row');
+        expect(item.firstElementChild).toHaveAttribute('role', 'gridcell');
+      });
+    });
+
+    it('should expose a list without tags as a group, since a grid needs a row', async () => {
+      const { field, user } = await renderTagInput();
+      expect(screen.getByTestId('list')).toHaveAttribute('role', 'group');
+
+      await user.type(field, 'a{Enter}');
+
+      expect(screen.getByTestId('list')).toHaveAttribute('role', 'grid');
+    });
+
+    it('should describe a tag by the keys that remove it', async () => {
+      const { item } = await renderTagInput({ tags: ['a'] });
+      expect(item('a')).toHaveAccessibleDescription('Press Delete or Backspace to remove.');
+    });
+
+    it('should use the description from the global configuration', async () => {
+      const { item } = await renderTagInput({
+        tags: ['a'],
+        providers: [provideTagInputConfig({ removeDescription: 'Entf entfernt das Tag.' })],
+      });
+      expect(item('a')).toHaveAccessibleDescription('Entf entfernt das Tag.');
+    });
+
+    it.each(['ngpTagInputDisabled', 'ngpTagInputReadonly'])(
+      'should not describe a tag that cannot be removed, with %s',
+      async root => {
+        const { item } = await renderTagInput({ tags: ['a'], root });
+        expect(item('a')).not.toHaveAttribute('aria-describedby');
+      },
+    );
+
+    it('should take the description away when the tag input becomes read-only', async () => {
+      const readonly = signal(false);
+      const { item, settle } = await renderTagInput({
+        tags: ['a'],
+        root: `[ngpTagInputReadonly]="readonly()"`,
+        properties: { readonly },
+      });
+      expect(item('a')).toHaveAttribute('aria-describedby');
+
+      readonly.set(true);
+      await settle();
+
+      expect(item('a')).not.toHaveAttribute('aria-describedby');
     });
 
     it('should keep one tab stop in the list', async () => {
@@ -1149,6 +1201,160 @@ describe('NgpTagInput', () => {
       expect(items()).toHaveLength(1);
     });
 
+    it.each([
+      { tags: ['a', 'b', 'c'], focused: 'c', tabindex: ['-1', '0'] },
+      { tags: ['a', 'b', 'c'], focused: 'b', tabindex: ['0', '-1'] },
+    ])(
+      'should keep focus on $focused when an earlier tag is removed with the mouse',
+      async ({ tags, focused, tabindex }) => {
+        const { item, removeButton, changes, settle, items } = await renderTagInput({
+          tags,
+          track,
+        });
+        item(focused).focus();
+
+        fireEvent.mouseDown(removeButton('a'));
+        fireEvent.click(removeButton('a'));
+        await settle();
+
+        expect(changes).toEqual([tags.slice(1)]);
+        expect(item(focused)).toHaveFocus();
+        expect(items().map(tag => tag.getAttribute('tabindex'))).toEqual(tabindex);
+      },
+    );
+
+    it('should keep the tab stop on its tag when an earlier tag is removed with the mouse', async () => {
+      const { field, item, removeButton, settle } = await renderTagInput({
+        tags: ['a', 'b', 'c'],
+        track,
+      });
+      item('c').focus();
+      field.focus();
+
+      fireEvent.click(removeButton('a'));
+      await settle();
+
+      expect(field).toHaveFocus();
+      expect(item('b')).toHaveAttribute('tabindex', '-1');
+      expect(item('c')).toHaveAttribute('tabindex', '0');
+    });
+
+    it('should keep focus on a later tag when two earlier tags are removed in one step', async () => {
+      let removedOne = false;
+      const { item, removeButton, tags, settle } = await renderTagInput({
+        tags: ['a', 'b', 'c', 'd'],
+        track,
+        afterChange: () => {
+          if (!removedOne) {
+            removedOne = true;
+            fireEvent.click(removeButton('b'));
+          }
+        },
+      });
+      item('d').focus();
+
+      fireEvent.click(removeButton('a'));
+      await settle();
+
+      expect(tags()).toEqual(['c', 'd']);
+      expect(item('d')).toHaveFocus();
+      expect(item('d')).toHaveAttribute('tabindex', '0');
+    });
+
+    it('should leave focus on its tag when the host keeps the tag removed with the mouse', async () => {
+      const { item, removeButton, tags, settle } = await renderTagInput({
+        tags: ['a', 'b', 'c'],
+        track,
+        writeBack: false,
+      });
+      item('c').focus();
+
+      fireEvent.click(removeButton('a'));
+      await settle();
+
+      expect(tags()).toEqual(['a', 'b', 'c']);
+      expect(item('c')).toHaveFocus();
+    });
+
+    it('should keep focus on a later tag when the change handler throws', async () => {
+      @Directive({
+        selector: '[throwingTagInput]',
+        exportAs: 'throwingTagInput',
+        providers: [provideTagInputState()],
+      })
+      class ThrowingTagInput {
+        private thrown = false;
+        readonly state = ngpTagInput({
+          defaultValue: signal(['a', 'b', 'c', 'd']),
+          onValueChange: () => {
+            if (!this.thrown) {
+              this.thrown = true;
+              throw new Error('thrown by the handler');
+            }
+          },
+        });
+      }
+      const { fixture, container } = await render(
+        `
+        <div throwingTagInput #host="throwingTagInput">
+          <div ngpTagInputList>
+            @for (tag of host.state.value(); track ${track}) {
+              <span ngpTagInputItem [ngpTagInputItemValue]="tag" [attr.data-tag]="tag">{{ tag }}</span>
+            }
+          </div>
+        </div>
+        `,
+        { imports: [ThrowingTagInput, NgpTagInputList, NgpTagInputItem] },
+      );
+      const item = (tag: string) => container.querySelector<HTMLElement>(`[data-tag="${tag}"]`)!;
+      const remove = (tag: string) =>
+        fixture.debugElement
+          .queryAll(By.directive(NgpTagInputItem))
+          .map(element => element.injector.get(NgpTagInputItem))
+          .find(directive => directive.value() === tag)
+          ?.remove();
+      const settle = async () => {
+        fixture.detectChanges();
+        await fixture.whenStable();
+      };
+      await settle();
+      item('d').focus();
+
+      expect(() => remove('a')).toThrow('thrown by the handler');
+      await settle();
+      expect(item('d')).toHaveFocus();
+
+      remove('b');
+      await settle();
+
+      expect(item('d')).toHaveFocus();
+      expect(item('d')).toHaveAttribute('tabindex', '0');
+    });
+
+    it('should leave the description out when the configured text is empty', async () => {
+      const { item } = await renderTagInput({
+        tags: ['a'],
+        track,
+        providers: [provideTagInputConfig({ removeDescription: '' })],
+      });
+      expect(item('a')).not.toHaveAttribute('aria-describedby');
+    });
+
+    it('should leave focus where the change handler moved it when an earlier tag is removed', async () => {
+      const { field, item, removeButton, settle } = await renderTagInput({
+        tags: ['a', 'b', 'c'],
+        track,
+        afterChange: () => field.focus(),
+      });
+      item('c').focus();
+
+      fireEvent.click(removeButton('a'));
+      await settle();
+
+      expect(field).toHaveFocus();
+      expect(item('c')).toHaveAttribute('tabindex', '0');
+    });
+
     it('should leave focus where the change handler moved it', async () => {
       const elsewhere = document.createElement('button');
       document.body.append(elsewhere);
@@ -1324,6 +1530,21 @@ describe('NgpTagInput', () => {
       expect(items().map(tag => tag.getAttribute('tabindex'))).toEqual(['-1', '0']);
     });
 
+    it('should let a click on the remove button reach the handlers around it', async () => {
+      const clicked = vi.fn();
+      const { removeButton, changes, settle } = await renderTagInput({
+        tags: ['a', 'b'],
+        root: `(click)="clicked()"`,
+        properties: { clicked },
+      });
+
+      fireEvent.click(removeButton('a'));
+      await settle();
+
+      expect(changes).toEqual([['b']]);
+      expect(clicked).toHaveBeenCalledTimes(1);
+    });
+
     it('should not make the tag active again when its remove button is clicked', async () => {
       const { field, item, removeButton, tags, settle } = await renderTagInput({
         tags: ['a', 'b'],
@@ -1338,6 +1559,57 @@ describe('NgpTagInput', () => {
       expect(tags()).toEqual(['a', 'b']);
       expect(field).toHaveFocus();
       expect(item('b')).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('should remove nothing for a tag that is not in the value', async () => {
+      const changes: string[][] = [];
+      await render(
+        `
+        <div ngpTagInput [ngpTagInputValue]="['a']" (ngpTagInputValueChange)="changes.push($event)">
+          <div ngpTagInputList>
+            <span ngpTagInputItem ngpTagInputItemValue="stray" data-testid="stray">stray</span>
+          </div>
+          <input ngpTagInputField aria-label="Tags" />
+        </div>
+        `,
+        { imports, componentProperties: { changes } },
+      );
+      screen.getByTestId('stray').focus();
+
+      keydown(screen.getByTestId('stray'), { key: 'Delete' });
+
+      expect(changes).toEqual([]);
+    });
+
+    it('should leave focus on the second of two equal tags when the host keeps the first', async () => {
+      const { items, tags, settle } = await renderTagInput({
+        tags: ['a', 'a'],
+        writeBack: false,
+      });
+      items()[1].focus();
+
+      fireEvent.click(items()[0].querySelector('button')!);
+      await settle();
+
+      expect(tags()).toEqual(['a', 'a']);
+      expect(items()[1]).toHaveFocus();
+    });
+
+    it('should leave focus on the second of two equal tags when the host writes back a copy of both', async () => {
+      let keep = () => {};
+      const { items, tags, settle } = await renderTagInput({
+        tags: ['a', 'a'],
+        writeBack: false,
+        afterChange: () => keep(),
+      });
+      keep = () => tags.set(['a', 'a']);
+      items()[1].focus();
+
+      fireEvent.click(items()[0].querySelector('button')!);
+      await settle();
+
+      expect(tags()).toEqual(['a', 'a']);
+      expect(items()[1]).toHaveFocus();
     });
 
     it('should remove the tag at the position of the item when two tags are equal', async () => {
@@ -1486,6 +1758,30 @@ describe('NgpTagInput', () => {
           expect(item(focused)).toHaveFocus();
         },
       );
+
+      it('should move focus to a tag left when the tag that kept focus is removed after the host rendered', async () => {
+        let render = () => {};
+        const { fixture, item, tags, settle } = await renderTagInput({
+          tags: ['a', 'b', 'c', 'd'],
+          track,
+          afterChange: () => render(),
+        });
+        render = () => fixture.changeDetectorRef.detectChanges();
+        const remove = (tag: string) =>
+          fixture.debugElement
+            .queryAll(By.directive(NgpTagInputItem))
+            .map(element => element.injector.get(NgpTagInputItem))
+            .find(directive => directive.value() === tag)
+            ?.remove();
+        item('d').focus();
+
+        remove('a');
+        remove('d');
+        await settle();
+
+        expect(tags()).toEqual(['b', 'c']);
+        expect(item('c')).toHaveFocus();
+      });
     });
   });
 
@@ -1670,88 +1966,20 @@ describe('NgpTagInput', () => {
       expect(removeButton('a')).toHaveAttribute('aria-label', 'Supprimer a');
     });
 
-    it('should keep an aria-label written on the button', async () => {
-      const { items, tags, settle } = await renderTagInput({
-        tags: ['a', 'b'],
+    it('should take the name from the label when an aria-label is written on the button', async () => {
+      const { removeButton } = await renderTagInput({
+        tags: ['a'],
         remove: `aria-label="Delete tag"`,
       });
-      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Delete tag');
-
-      tags.set(['b']);
-      await settle();
-
-      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Delete tag');
+      expect(removeButton('a')).toHaveAttribute('aria-label', 'Remove a');
     });
 
-    it('should add no aria-label to a button that is labelled by another element', async () => {
-      const { items, tags, settle } = await renderTagInput({
-        tags: ['a', 'b'],
+    it('should leave an aria-labelledby on the button, which names it', async () => {
+      const { removeButton } = await renderTagInput({
+        tags: ['a'],
         remove: `aria-labelledby="remove-label"`,
       });
-      expect(items()[0].querySelector('button')).not.toHaveAttribute('aria-label');
-
-      tags.set(['b']);
-      await settle();
-
-      expect(items()[0].querySelector('button')).not.toHaveAttribute('aria-label');
-      expect(items()[0].querySelector('button')).toHaveAttribute('aria-labelledby', 'remove-label');
-    });
-
-    it('should keep an aria-label bound on the button, and follow it', async () => {
-      const { items, tags, settle } = await renderTagInput({
-        tags: ['a', 'b'],
-        remove: `[attr.aria-label]="'Delete ' + tag"`,
-      });
-      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Delete a');
-      expect(items()[1].querySelector('button')).toHaveAttribute('aria-label', 'Delete b');
-
-      tags.set(['b']);
-      await settle();
-
-      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Delete b');
-    });
-
-    it('should follow the tag on a button that carries the default name already', async () => {
-      const { items, tags, settle } = await renderTagInput({
-        tags: ['a', 'b'],
-        remove: `aria-label="Remove a"`,
-      });
-
-      tags.set(['b']);
-      await settle();
-
-      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Remove b');
-    });
-
-    it('should keep a bound name that takes the place of the default one', async () => {
-      const { items, tags, settle } = await renderTagInput({
-        tags: ['a'],
-        remove: `[attr.aria-label]="tag === 'a' ? 'Remove a' : 'Delete ' + tag"`,
-      });
-      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Remove a');
-
-      tags.set(['b']);
-      await settle();
-
-      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Delete b');
-    });
-
-    it('should keep a bound name that is empty at first, from the time it has a value', async () => {
-      const named = signal(false);
-      const { items, tags, settle } = await renderTagInput({
-        tags: ['a'],
-        remove: `[attr.aria-label]="named() ? 'Delete ' + tag : null"`,
-        properties: { named },
-      });
-      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Remove a');
-
-      named.set(true);
-      await settle();
-      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Delete a');
-
-      tags.set(['b']);
-      await settle();
-      expect(items()[0].querySelector('button')).toHaveAttribute('aria-label', 'Delete b');
+      expect(removeButton('a')).toHaveAttribute('aria-labelledby', 'remove-label');
     });
   });
 

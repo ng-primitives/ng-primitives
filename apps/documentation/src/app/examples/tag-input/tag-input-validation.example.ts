@@ -6,6 +6,7 @@ import {
   NgpTagInput,
   NgpTagInputField,
   NgpTagInputItem,
+  NgpTagInputItemCell,
   NgpTagInputItemRemove,
   NgpTagInputList,
 } from 'ng-primitives/tag-input';
@@ -19,6 +20,7 @@ import {
     NgpTagInput,
     NgpTagInputList,
     NgpTagInputItem,
+    NgpTagInputItemCell,
     NgpTagInputItemRemove,
     NgpTagInputField,
     NgIcon,
@@ -41,10 +43,12 @@ import {
         <div ngpTagInputList aria-label="Keywords">
           @for (keyword of keywords(); track $index) {
             <span [ngpTagInputItemValue]="keyword" ngpTagInputItem>
-              {{ keyword }}
-              <button ngpTagInputItemRemove>
-                <ng-icon name="lucideX" />
-              </button>
+              <span ngpTagInputItemCell>
+                {{ keyword }}
+                <button ngpTagInputItemRemove>
+                  <ng-icon name="lucideX" />
+                </button>
+              </span>
             </span>
           }
         </div>
@@ -120,6 +124,11 @@ import {
       letter-spacing: -0.006em;
       white-space: nowrap;
       outline: none;
+    }
+
+    /* the cell is there for the grid, and takes no part in the layout */
+    [ngpTagInputItemCell] {
+      display: contents;
     }
 
     [ngpTagInputItem]:focus {

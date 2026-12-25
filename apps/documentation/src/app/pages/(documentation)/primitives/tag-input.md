@@ -19,6 +19,7 @@ import {
   NgpTagInput,
   NgpTagInputList,
   NgpTagInputItem,
+  NgpTagInputItemCell,
   NgpTagInputItemRemove,
   NgpTagInputField,
 } from 'ng-primitives/tag-input';
@@ -33,14 +34,18 @@ Assemble the tag-input directives in your template. `ngpTagInputField` is a comp
   <div ngpTagInputList aria-label="Tags">
     @for (tag of tags(); track $index) {
     <span ngpTagInputItem [ngpTagInputItemValue]="tag">
-      {{ tag }}
-      <button ngpTagInputItemRemove>×</button>
+      <span ngpTagInputItemCell>
+        {{ tag }}
+        <button ngpTagInputItemRemove>×</button>
+      </span>
     </span>
     }
   </div>
   <input ngpTagInputField aria-label="Add a tag" />
 </div>
 ```
+
+The tags are the rows of a grid, and a row needs a cell: put the content of each tag and its remove button inside `ngpTagInputItemCell`.
 
 The same tag can be added more than once unless `ngpTagInputValidate` refuses it, so track the loop by `$index`: tracking by the tag itself fails as soon as two tags are equal.
 
@@ -51,8 +56,10 @@ Without a bound value the tag input keeps the tags itself. Render them from the 
   <div ngpTagInputList aria-label="Tags">
     @for (tag of tagInput.tags(); track $index) {
     <span ngpTagInputItem [ngpTagInputItemValue]="tag">
-      {{ tag }}
-      <button ngpTagInputItemRemove>×</button>
+      <span ngpTagInputItemCell>
+        {{ tag }}
+        <button ngpTagInputItemRemove>×</button>
+      </span>
     </span>
     }
   </div>
@@ -142,6 +149,10 @@ The directive is exported as `ngpTagInput`. A template variable such as `#tagInp
   <api-attribute name="data-focus-visible" description="Applied when the tag is focused with the keyboard." />
 </api-reference-attributes>
 
+### NgpTagInputItemCell
+
+<api-docs name="NgpTagInputItemCell"></api-docs>
+
 ### NgpTagInputItemRemove
 
 <api-docs name="NgpTagInputItemRemove"></api-docs>
@@ -179,6 +190,7 @@ bootstrapApplication(AppComponent, {
   providers: [
     provideTagInputConfig({
       removeLabel: tag => `Remove ${tag}`,
+      removeDescription: 'Press Delete or Backspace to remove.',
     }),
   ],
 });
@@ -190,9 +202,11 @@ bootstrapApplication(AppComponent, {
 
 ## Accessibility
 
-The tags are exposed as a list, and share one tab stop: <kbd>Tab</kbd> reaches the list once and then the field. The list has no accessible name of its own; give it one with `aria-label` or `aria-labelledby`. The field is named by the label of a form field around it, or by an `aria-label` of its own.
+The tags are exposed as the rows of a grid, so a screen reader hands the arrow keys, <kbd>Delete</kbd> and <kbd>Backspace</kbd> over to them. They share one tab stop: <kbd>Tab</kbd> reaches the tags once and then the field. While there is no tag, the list is a group. The list has no accessible name of its own; give it one with `aria-label` or `aria-labelledby`. The field is named by the label of a form field around it, or by an `aria-label` of its own.
 
-Each remove button is named after its tag, "Remove Angular" by default. Change the wording for one button with `ngpTagInputItemRemoveLabel`, or for the application with `provideTagInputConfig`. A button that has an `aria-label` or `aria-labelledby` attribute of its own, written or bound, keeps it. A name that is the same as the default one is taken as the default: it follows the tag until a binding replaces it. A bound name that is taken away again leaves the button with only its content as a name until its tag or its `ngpTagInputItemRemoveLabel` changes. The buttons are left out of the tab order, because <kbd>Delete</kbd> or <kbd>Backspace</kbd> on a tag does the same.
+Each tag that can be removed is described by "Press Delete or Backspace to remove.". Change the wording for the application with `provideTagInputConfig`; an empty text leaves the description out.
+
+Each remove button is named after its tag, "Remove Angular" by default. Change the wording for one button with `ngpTagInputItemRemoveLabel`, or for the application with `provideTagInputConfig`. The primitive writes the `aria-label` of the button, so set the name through these and not with an `aria-label` of your own. The buttons are left out of the tab order, because <kbd>Delete</kbd> or <kbd>Backspace</kbd> on a tag does the same.
 
 Text that is being composed with an input method is never turned into a tag before the composition ends.
 

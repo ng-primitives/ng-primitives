@@ -31,7 +31,9 @@ export const [
     inherit: false,
   });
 
-  attrBinding(element, 'role', 'list');
+  // The tags are a widget, so a screen reader hands the keys over to them. A grid needs a row,
+  // and a list without tags is a group, which can still carry the name of the list.
+  attrBinding(element, 'role', () => (tagInput().value().length ? 'grid' : 'group'));
 
   return {} satisfies NgpTagInputListState;
 });

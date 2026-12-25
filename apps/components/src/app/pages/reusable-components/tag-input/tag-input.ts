@@ -8,6 +8,7 @@ import {
   NgpTagInput,
   NgpTagInputField,
   NgpTagInputItem,
+  NgpTagInputItemCell,
   NgpTagInputItemRemove,
   NgpTagInputList,
 } from 'ng-primitives/tag-input';
@@ -29,16 +30,25 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
       outputs: ['ngpTagInputValueChange:valueChange', 'ngpTagInputRejected:rejected'],
     },
   ],
-  imports: [NgIcon, NgpTagInputList, NgpTagInputItem, NgpTagInputItemRemove, NgpTagInputField],
+  imports: [
+    NgIcon,
+    NgpTagInputList,
+    NgpTagInputItem,
+    NgpTagInputItemCell,
+    NgpTagInputItemRemove,
+    NgpTagInputField,
+  ],
   providers: [provideValueAccessor(TagInput), provideIcons({ lucideX })],
   template: `
-    <div ngpTagInputList>
+    <div [attr.aria-label]="ariaLabel()" ngpTagInputList>
       @for (tag of state().value(); track $index) {
         <span [ngpTagInputItemValue]="tag" ngpTagInputItem>
-          {{ tag }}
-          <button ngpTagInputItemRemove>
-            <ng-icon name="lucideX" />
-          </button>
+          <span ngpTagInputItemCell>
+            {{ tag }}
+            <button ngpTagInputItemRemove>
+              <ng-icon name="lucideX" />
+            </button>
+          </span>
         </span>
       }
     </div>
@@ -84,6 +94,11 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
       letter-spacing: -0.006em;
       white-space: nowrap;
       outline: none;
+    }
+
+    /* the cell is there for the grid, and takes no part in the layout */
+    [ngpTagInputItemCell] {
+      display: contents;
     }
 
     [ngpTagInputItem]:focus {
@@ -173,7 +188,7 @@ export class TagInput implements ControlValueAccessor {
   /** The placeholder of the field. */
   readonly placeholder = input<string>('');
 
-  /** Forward the aria-label to the field. */
+  /** Forward the aria-label to the field and to the tags, which need a name as a grid. */
   readonly ariaLabel = input<string | null>(null, { alias: 'aria-label' });
 
   /** The onChange callback function. */

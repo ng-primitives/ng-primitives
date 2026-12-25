@@ -6,6 +6,7 @@ import {
   NgpTagInput,
   NgpTagInputField,
   NgpTagInputItem,
+  NgpTagInputItemCell,
   NgpTagInputItemRemove,
   NgpTagInputList,
 } from 'ng-primitives/tag-input';
@@ -31,14 +32,22 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
       outputs: ['ngpTagInputValueChange:valueChange', 'ngpTagInputRejected:rejected'],
     },
   ],
-  imports: [NgpTagInputList, NgpTagInputItem, NgpTagInputItemRemove, NgpTagInputField],
+  imports: [
+    NgpTagInputList,
+    NgpTagInputItem,
+    NgpTagInputItemCell,
+    NgpTagInputItemRemove,
+    NgpTagInputField,
+  ],
   providers: [provideValueAccessor(TagInputFixture)],
   template: `
-    <div ngpTagInputList>
+    <div [attr.aria-label]="ariaLabel()" ngpTagInputList>
       @for (tag of state().value(); track $index) {
         <span [ngpTagInputItemValue]="tag" [attr.data-tag]="tag" ngpTagInputItem>
-          {{ tag }}
-          <button ngpTagInputItemRemove>×</button>
+          <span ngpTagInputItemCell>
+            {{ tag }}
+            <button ngpTagInputItemRemove>×</button>
+          </span>
         </span>
       }
     </div>

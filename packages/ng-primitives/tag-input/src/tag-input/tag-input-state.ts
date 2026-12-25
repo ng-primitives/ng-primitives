@@ -141,6 +141,13 @@ export interface NgpTagInputProps {
   readonly onRejected?: (tag: string) => void;
 }
 
+/** The tag that holds the tab stop, noted when a tag before it is removed. */
+interface Followed {
+  readonly value: string;
+  readonly element: HTMLElement;
+  readonly focused: boolean;
+}
+
 export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTagInputState] =
   createPrimitive(
     'NgpTagInput',
@@ -186,7 +193,7 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
       let emitting = false;
       const queued: string[][] = [];
       // focus moves that wait for the host to render, by where their tag was on screen
-      const moves: { rendered: number; position: number }[] = [];
+      const moves: { rendered: number; position: number; follows?: Followed }[] = [];
 
       dataBinding(element, 'data-disabled', disabled);
       dataBinding(element, 'data-readonly', readonly);
@@ -317,7 +324,8 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
           return;
         }
 
-        const rendered = itemsInOrder().indexOf(item);
+        const order = itemsInOrder();
+        const rendered = order.indexOf(item);
 
         // removed already, and still on screen until the host renders
         if (removed.includes(rendered)) {
@@ -337,8 +345,44 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
         // the root node's active element, since the document's is retargeted to a shadow host
         const root = item.element.nativeElement.getRootNode() as Node &
           Partial<DocumentOrShadowRoot>;
-        const hadFocus = item.element.nativeElement.contains(root.activeElement ?? null);
-        const hadTabStop = item.isTabStop();
+        const activeElement = (): Element | null =>
+          // a shadow root has no active element once focus has left it, and the document does
+          root.activeElement ?? item.element.nativeElement.ownerDocument.activeElement;
+        // A tag that was followed and is removed in turn held the tab stop, and focus if its
+        // element did. A host that has rendered since has left both on another element.
+        const followed = moves.findIndex(move => move.follows && move.rendered === rendered);
+        const inherited = followed === -1 ? undefined : moves.splice(followed, 1)[0].follows;
+        const hadFocus =
+          item.element.nativeElement.contains(root.activeElement ?? null) ||
+          inherited?.focused === true;
+        const hadTabStop = item.isTabStop() || inherited !== undefined;
+
+        // A host that reuses its elements by position shows another tag in the element of
+        // every tag after this one. Focus and the tab stop stay with their tag.
+        const holder = moves.some(move => move.follows)
+          ? undefined
+          : order.find(tag => tag !== item && tag.isTabStop());
+        const holderRendered = holder ? order.indexOf(holder) : -1;
+        const follow =
+          holder && rendered !== -1 && holderRendered > rendered
+            ? {
+                rendered: holderRendered,
+                position:
+                  holderRendered - removed.filter(earlier => earlier < holderRendered).length,
+                follows: {
+                  value: holder.value(),
+                  element: holder.element.nativeElement,
+                  focused: holder.element.nativeElement.contains(root.activeElement ?? null),
+                },
+              }
+            : null;
+
+        // a host that keeps a tag holds the same tags afterwards, in the same array or a copy
+        const before = value();
+
+        if (follow) {
+          moves.push(follow);
+        }
 
         if (rendered !== -1) {
           removed.push(rendered);
@@ -358,42 +402,90 @@ export const [NgpTagInputStateToken, ngpTagInput, injectTagInputState, provideTa
           moves.push(move);
         }
 
-        change(tags.filter((_, i) => i !== index));
+        try {
+          change(tags.filter((_, i) => i !== index));
+        } finally {
+          // also when a handler throws: the moves noted are taken back out at the next render
+          if (follow) {
+            afterNextRender(
+              () => {
+                const waiting = moves.indexOf(follow);
 
-        if (!move) {
-          return;
+                // its tag was removed in turn
+                if (waiting === -1) {
+                  return;
+                }
+
+                moves.splice(waiting, 1);
+
+                const remaining = itemsInOrder();
+                const target = remaining[follow.position];
+
+                const after = value();
+
+                // A host that kept the tag has moved nothing. Two tags can be equal, so the
+                // tags it holds say so, and not the tag found at the position.
+                if (
+                  (after.length === before.length &&
+                    after.every((tag, at) => tag === before[at])) ||
+                  target?.value() !== follow.follows.value
+                ) {
+                  return;
+                }
+
+                const active = activeElement();
+                // Focus that is where it was, or that fell to the page with the last element, is
+                // the tag input's. A change handler may have moved it, and it stays where it was put.
+                const moved =
+                  active !== null &&
+                  active !== active.ownerDocument.body &&
+                  active !== follow.follows.element;
+
+                if (follow.follows.focused && !moved) {
+                  if (target.element.nativeElement !== active) {
+                    target.focus(origin);
+                  }
+                } else {
+                  const focused = remaining.find(tag => tag.element.nativeElement.contains(active));
+                  (focused ?? target).setTabStop();
+                }
+              },
+              { injector },
+            );
+          }
+
+          // The neighbour is only known once the host has rendered the new value. Roving focus
+          // falls back to the item it created first, which need not be the first on screen.
+          if (move) {
+            afterNextRender(
+              () => {
+                moves.splice(moves.indexOf(move), 1);
+
+                const remaining = itemsInOrder();
+                const neighbour = remaining[move.position] ?? remaining.at(-1);
+                // A change handler may have moved focus, and it stays where it was put. Focus that
+                // is still on the tag removed, or that fell to the page with it, is the tag input's.
+                const active = activeElement();
+                const moved =
+                  active !== null &&
+                  active !== active.ownerDocument.body &&
+                  active !== inherited?.element &&
+                  !item.element.nativeElement.contains(active);
+
+                if (!hadFocus || moved) {
+                  // Tab comes back to the tag that holds focus, if one does
+                  const focused = remaining.find(tag => tag.element.nativeElement.contains(active));
+                  (focused ?? neighbour)?.setTabStop();
+                } else if (neighbour) {
+                  neighbour.focus(origin);
+                } else {
+                  focus();
+                }
+              },
+              { injector },
+            );
+          }
         }
-
-        // The neighbour is only known once the host has rendered the new value. Roving focus
-        // falls back to the item it created first, which need not be the first on screen.
-        afterNextRender(
-          () => {
-            moves.splice(moves.indexOf(move), 1);
-
-            const remaining = itemsInOrder();
-            const neighbour = remaining[move.position] ?? remaining.at(-1);
-            // A change handler may have moved focus, and it stays where it was put. Focus that
-            // is still on the tag removed, or that fell to the page with it, is the tag input's.
-            // a shadow root has no active element once focus has left it, and the document does
-            const active =
-              root.activeElement ?? item.element.nativeElement.ownerDocument.activeElement;
-            const moved =
-              active !== null &&
-              active !== active.ownerDocument.body &&
-              !item.element.nativeElement.contains(active);
-
-            if (!hadFocus || moved) {
-              // Tab comes back to the tag that holds focus, if one does
-              const focused = remaining.find(tag => tag.element.nativeElement.contains(active));
-              (focused ?? neighbour)?.setTabStop();
-            } else if (neighbour) {
-              neighbour.focus(origin);
-            } else {
-              focus();
-            }
-          },
-          { injector },
-        );
       }
 
       function setDisabled(isDisabled: boolean): void {

@@ -1,6 +1,6 @@
-import { FocusOrigin } from '@angular/cdk/a11y';
+import { AriaDescriber, FocusOrigin } from '@angular/cdk/a11y';
 import { Directionality } from '@angular/cdk/bidi';
-import { ElementRef, inject, Signal, signal } from '@angular/core';
+import { effect, ElementRef, inject, Signal, signal } from '@angular/core';
 import { ngpInteractions } from 'ng-primitives/interactions';
 import { injectElementRef } from 'ng-primitives/internal';
 import { injectRovingFocusGroupState, ngpRovingFocusItem } from 'ng-primitives/roving-focus';
@@ -11,6 +11,7 @@ import {
   listener,
   onDestroy,
 } from 'ng-primitives/state';
+import { injectTagInputConfig } from '../config/tag-input-config';
 import { injectTagInputState } from '../tag-input/tag-input-state';
 
 /**
@@ -29,6 +30,11 @@ export interface NgpTagInputItemState {
   readonly element: ElementRef<HTMLElement>;
   /** @internal */
   focus(origin: FocusOrigin): void;
+  /**
+   * Tell the tag that a click belongs to its remove button, so it is not a press on the tag.
+   * @internal
+   */
+  claimClick(event: Event): void;
   /**
    * Whether the item is the tab stop of the list.
    * @internal
@@ -51,6 +57,9 @@ export interface NgpTagInputItemProps {
   readonly value: Signal<string>;
 }
 
+// the clicks that belong to a remove button, for every tag they pass on their way up
+const claimedClicks = new WeakSet<Event>();
+
 export const [
   NgpTagInputItemStateToken,
   ngpTagInputItem,
@@ -61,16 +70,33 @@ export const [
   const tagInput = injectTagInputState();
   const group = injectRovingFocusGroupState();
   const directionality = inject(Directionality);
+  const describer = inject(AriaDescriber);
+  const description = injectTagInputConfig().removeDescription;
   const disabled = tagInput().disabled;
 
   // The group is disabled with the tag input, and the item is not disabled on its own: the
-  // group gives no tab stop to an item that is disabled when it registers.
-  const rovingItem = ngpRovingFocusItem({ disabled: signal(false) });
+  // group gives no tab stop to an item that is disabled when it registers. A click on the remove
+  // button is not a press on the tag: the roving item's click listener runs between these two,
+  // and takes the tag as disabled for that click.
+  const ignoresClick = signal(false);
+  listener(element, 'click', event => ignoresClick.set(claimedClicks.has(event)));
+  const rovingItem = ngpRovingFocusItem({ disabled: ignoresClick });
+  listener(element, 'click', () => ignoresClick.set(false));
   ngpInteractions({ hover: true, focusVisible: true, disabled });
 
-  attrBinding(element, 'role', 'listitem');
+  attrBinding(element, 'role', 'row');
   attrBinding(element, 'aria-disabled', () => (disabled() ? 'true' : null));
   dataBinding(element, 'data-disabled', disabled);
+
+  // nothing on a tag says that a key removes it, so its description does
+  effect(onCleanup => {
+    if (disabled() || tagInput().readonly()) {
+      return;
+    }
+
+    describer.describe(element.nativeElement, description);
+    onCleanup(() => describer.removeDescription(element.nativeElement, description));
+  });
 
   // A press would focus a disabled tag: the roving tabindex keeps it out of the Tab order
   // only.
@@ -111,6 +137,7 @@ export const [
     remove,
     element,
     focus: rovingItem.focus,
+    claimClick: event => claimedClicks.add(event),
     isTabStop: () => rovingItem.tabindex() === 0,
     setTabStop: () => group()?.setTabStop(rovingItem.id()),
   };
