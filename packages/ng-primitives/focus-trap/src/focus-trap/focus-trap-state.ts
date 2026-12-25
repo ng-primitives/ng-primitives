@@ -161,7 +161,8 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
         armed = true;
         focusTrapStack.add(focusTrap);
 
-        mutationObserver = new MutationObserver(handleMutations);
+        // zone.js binds an observer's callback to the zone it is constructed in
+        mutationObserver = ngZone.runOutsideAngular(() => new MutationObserver(handleMutations));
 
         // Setup event listeners
         ngZone.runOutsideAngular(() => {
