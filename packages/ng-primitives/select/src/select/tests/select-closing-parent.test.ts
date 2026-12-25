@@ -1,7 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, viewChild } from '@angular/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { NgpPopover, NgpPopoverTrigger } from 'ng-primitives/popover';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { NgpSelect, NgpSelectDropdown, NgpSelectOption, NgpSelectPortal } from '../../index';
 
 @Component({
@@ -29,6 +29,7 @@ import { NgpSelect, NgpSelectDropdown, NgpSelectOption, NgpSelectPortal } from '
 })
 class SelectInPopover {
   readonly changes: boolean[] = [];
+  readonly popover = viewChild.required(NgpPopoverTrigger);
 }
 
 /** Lets a cancelled open settle: its timer has run, and so have the promises behind it. */
@@ -41,6 +42,7 @@ describe('NgpSelect in a popover that closes', () => {
     const popover = await screen.findByTestId('popover');
     const exit = popover.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 100_000 });
     exit.pause();
+    onTestFinished(() => exit.finish());
     return { changes: fixture.componentInstance.changes, exit, fixture, popover };
   }
 
@@ -71,6 +73,23 @@ describe('NgpSelect in a popover that closes', () => {
     await waitFor(() => expect(popover).not.toBeInTheDocument());
   });
 
+  it('keeps the report of an open that replaces a cancelled one', async () => {
+    const { changes, fixture } = await setup();
+    const popover = fixture.componentInstance.popover();
+
+    fireEvent.click(screen.getByTestId('select'));
+    popover.hide();
+    void popover.show();
+    fireEvent.click(screen.getByTestId('select'));
+    await screen.findByTestId('dropdown');
+    await settle();
+
+    expect(changes).toEqual([true]);
+    fireEvent.click(screen.getByTestId('select'));
+    await waitFor(() => expect(screen.queryByTestId('dropdown')).not.toBeInTheDocument());
+    expect(changes).toEqual([true, false]);
+  });
+
   it('opens and closes with one report each', async () => {
     const { changes } = await setup();
 
@@ -91,12 +110,12 @@ describe('NgpSelect in a popover that closes', () => {
       errors.push(event.reason);
     };
     window.addEventListener('unhandledrejection', onRejection);
+    onTestFinished(() => window.removeEventListener('unhandledrejection', onRejection));
 
     fireEvent.click(screen.getByTestId('select'));
     fixture.destroy();
     await settle();
 
-    window.removeEventListener('unhandledrejection', onRejection);
     expect(errors).toEqual([]);
     expect(changes).toEqual([true]);
   });
