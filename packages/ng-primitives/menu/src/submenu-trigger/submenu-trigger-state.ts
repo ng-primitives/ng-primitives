@@ -14,6 +14,7 @@ import {
   createHoverBridge,
   createHoverTransitDecline,
   injectElementRef,
+  NgpFocusRestoration,
 } from 'ng-primitives/internal';
 import {
   createOverlay,
@@ -203,6 +204,7 @@ export const [
     const parentMenu = injectMenuState({ optional: true });
     const parentOverlay = inject(NgpOverlay, { optional: true });
     const focusMonitor = inject(FocusMonitor);
+    const focusRestoration = inject(NgpFocusRestoration);
     const interactivityChecker = inject(InteractivityChecker);
     const disposables = injectDisposables();
 
@@ -570,7 +572,7 @@ export const [
         currentOverlay.hide({ immediate: true, restoreFocus: false });
       }
       if (restoreFocus) {
-        focus('program');
+        focusRestoration.restore(element.nativeElement, () => focus('program'));
       }
     }
 
