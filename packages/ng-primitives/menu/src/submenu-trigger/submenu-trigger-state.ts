@@ -213,9 +213,8 @@ export const [
     // Controlled properties
     const menu = controlled(_menu);
     const disabled = controlled(_disabled);
-    const activationDisabled = computed(
-      () => disabled() || (menuItem?.()?.activationDisabled() ?? false),
-    );
+    // The item can be disabled, or soft-disabled, on its own.
+    const activationDisabled = computed(() => disabled() || !!menuItem?.()?.disabled());
     const placement = controlled(_placement);
     const flip = controlled(_flip);
     const offset = controlled(_offset);

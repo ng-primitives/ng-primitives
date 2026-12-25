@@ -9,10 +9,10 @@ import { NgpSubmenuTrigger } from '../submenu-trigger/submenu-trigger';
 
 export interface NgpMenuItemState {
   /**
-   * Whether activation is blocked. Used by a trigger on the same element.
+   * The disabled state of the item. Used by a submenu trigger on the same element.
    * @internal
    */
-  readonly activationDisabled?: Signal<boolean>;
+  readonly disabled: Signal<boolean | 'soft'>;
 
   /**
    * Add an element that describes the item, such as its shortcut.
@@ -32,12 +32,10 @@ export interface NgpMenuItemState {
 
 export interface NgpMenuItemProps {
   /**
-   * Whether the menu item is disabled.
+   * Whether the menu item is disabled. A `'soft'` disabled item cannot be selected or open a
+   * submenu, but keeps its keyboard and hover focus behavior.
    */
-  readonly disabled?: Signal<boolean>;
-
-  /** Whether the item is disabled but stays in the menu's focus order. */
-  readonly softDisabled?: Signal<boolean>;
+  readonly disabled?: Signal<boolean | 'soft'>;
 
   /**
    * Whether the menu should close when this item is selected.
@@ -56,8 +54,7 @@ export const [NgpMenuItemStateToken, ngpMenuItem, injectMenuItemState, provideMe
   createPrimitive(
     'NgpMenuItem',
     ({
-      disabled = signal(false),
-      softDisabled = signal(false),
+      disabled = signal<boolean | 'soft'>(false),
       closeOnSelect = signal(true),
       role = 'menuitem',
     }: NgpMenuItemProps) => {
@@ -66,10 +63,7 @@ export const [NgpMenuItemStateToken, ngpMenuItem, injectMenuItemState, provideMe
       const parentMenu = injectMenuState({ optional: true });
       const focusMonitor = inject(FocusMonitor);
 
-      const activationDisabled = computed(() => disabled() || softDisabled());
-      ngpButton({
-        disabled: computed(() => disabled() || (softDisabled() ? 'soft' : false)),
-      });
+      ngpButton({ disabled });
 
       const describedBy = signal<string[]>([]);
       const keyShortcuts = signal<string[]>([]);
@@ -87,7 +81,8 @@ export const [NgpMenuItemStateToken, ngpMenuItem, injectMenuItemState, provideMe
 
       // Methods
       function onClick(event: MouseEvent): void {
-        if (activationDisabled()) {
+        // Disabled items are inert - they must not activate or close the menu.
+        if (disabled()) {
           return;
         }
 
@@ -104,8 +99,9 @@ export const [NgpMenuItemStateToken, ngpMenuItem, injectMenuItemState, provideMe
       }
 
       function handleArrowKey(event: Event): void {
-        // disabled items are inert - they must not respond to keyboard navigation
-        if (disabled()) {
+        // disabled items are inert - they must not respond to keyboard navigation. A soft-disabled
+        // item has focus, so the arrow that leaves the submenu has to work on it.
+        if (disabled() === true) {
           return;
         }
 
@@ -145,7 +141,7 @@ export const [NgpMenuItemStateToken, ngpMenuItem, injectMenuItemState, provideMe
         if (
           event.pointerType === 'touch' ||
           (event.movementX === 0 && event.movementY === 0) ||
-          disabled() ||
+          disabled() === true ||
           focused === element.nativeElement ||
           // an open submenu keeps focus, and so does a field the user is typing in
           element.nativeElement.getAttribute('aria-expanded') === 'true' ||
@@ -181,7 +177,7 @@ export const [NgpMenuItemStateToken, ngpMenuItem, injectMenuItemState, provideMe
       }
 
       return {
-        activationDisabled,
+        disabled,
         addDescribedBy,
         removeDescribedBy,
         addKeyShortcuts,

@@ -1,5 +1,5 @@
 import { BooleanInput } from '@angular/cdk/coercion';
-import { booleanAttribute, Directive, input, output } from '@angular/core';
+import { booleanAttribute, computed, Directive, input, output } from '@angular/core';
 import {
   ngpMenuItemCheckbox,
   provideMenuItemCheckboxState,
@@ -31,10 +31,13 @@ export class NgpContextMenuItemCheckbox {
     alias: 'ngpContextMenuItemCheckboxCheckedChange',
   });
 
-  /** Whether the menu item checkbox is disabled */
-  readonly disabled = input<boolean, BooleanInput>(false, {
+  /**
+   * Whether the menu item checkbox is disabled. Use `'soft'` for an item that stays in the arrow-key order but
+   * cannot be selected; events still fire, so guard your handlers.
+   */
+  readonly disabled = input<boolean | 'soft', BooleanInput>(false, {
     alias: 'ngpContextMenuItemCheckboxDisabled',
-    transform: booleanAttribute,
+    transform: v => (v === 'soft' ? 'soft' : booleanAttribute(v)),
   });
 
   constructor() {
@@ -43,6 +46,6 @@ export class NgpContextMenuItemCheckbox {
       disabled: this.disabled,
       onCheckedChange: value => this.checkedChange.emit(value),
     });
-    ngpRovingFocusItem({ disabled: this.disabled });
+    ngpRovingFocusItem({ disabled: computed(() => this.disabled() === true) });
   }
 }

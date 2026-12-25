@@ -1,10 +1,19 @@
-import { Component, Directive, inject, signal } from '@angular/core';
+import { Component, Directive, Type, inject, signal } from '@angular/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { userEvent } from '@testing-library/user-event';
+import {
+  NgpContextMenuItem,
+  NgpContextMenuItemCheckbox,
+  NgpContextMenuItemRadio,
+  NgpContextMenuItemRadioGroup,
+} from 'ng-primitives/context-menu';
 import { HOVER_BRIDGE_TIMEOUT_MS } from 'ng-primitives/internal';
 import {
   NgpMenu,
   NgpMenuItem,
+  NgpMenuItemCheckbox,
+  NgpMenuItemRadio,
+  NgpMenuItemRadioGroup,
   NgpMenuTrigger,
   NgpSubmenuTrigger,
   injectMenuState,
@@ -34,10 +43,9 @@ class RecordSubmenuMountDirective {
     <ng-template #menu>
       <div ngpMenu data-testid="root-menu">
         <button ngpMenuItem data-testid="first">First</button>
-        <button ngpMenuItem ngpMenuItemSoftDisabled data-testid="soft-item">Soft item</button>
+        <button ngpMenuItem ngpMenuItemDisabled="soft" data-testid="soft-item">Soft item</button>
         <button
-          [ngpMenuItemDisabled]="disabled()"
-          [ngpMenuItemSoftDisabled]="softDisabled()"
+          [ngpMenuItemDisabled]="disabled() || (softDisabled() && 'soft')"
           [ngpSubmenuTrigger]="submenu"
           captureSoftDisabledTrigger
           ngpMenuItem
@@ -51,7 +59,7 @@ class RecordSubmenuMountDirective {
 
     <ng-template #submenu>
       <div ngpMenu recordSubmenuMount data-testid="submenu">
-        <button ngpMenuItem ngpMenuItemSoftDisabled data-testid="submenu-item">Child</button>
+        <button ngpMenuItem ngpMenuItemDisabled="soft" data-testid="submenu-item">Child</button>
         <button [ngpSubmenuTrigger]="grandchild" ngpMenuItem data-testid="nested-trigger">
           Open grandchild
         </button>
@@ -81,8 +89,10 @@ class SoftDisabledMenuComponent {
   submenuMounts = 0;
 }
 
-async function openMenu() {
-  const { fixture } = await render(SoftDisabledMenuComponent);
+async function openMenu<T = SoftDisabledMenuComponent>(
+  component: Type<T> = SoftDisabledMenuComponent as Type<T>,
+) {
+  const { fixture } = await render(component);
   const button = screen.getByTestId('root-trigger');
   button.focus();
   await userEvent.keyboard('{Enter}');
@@ -325,18 +335,148 @@ describe('soft-disabled menu items', () => {
     });
   });
 
-  it('gives hard disable precedence over soft disable', async () => {
-    const fixture = await openMenu();
-    const { disabled, softDisabled, trigger } = fixture.componentInstance;
-    disabled.set(true);
-    softDisabled.set(true);
-    fixture.detectChanges();
+  it.each(['hover', 'click', 'show'] as const)(
+    'does not open the submenu of a fully disabled item on %s',
+    async method => {
+      const fixture = await openMenu();
+      const { disabled, trigger } = fixture.componentInstance;
+      const element = screen.getByTestId('submenu-trigger');
+      const activate = {
+        hover: () => fireEvent.pointerEnter(element, { pointerType: 'mouse' }),
+        click: () => fireEvent.click(element),
+        show: () => trigger().show(),
+      }[method];
 
+      disabled.set(true);
+      fixture.detectChanges();
+      expect(element).toBeDisabled();
+      activate();
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      expect(fixture.componentInstance.submenuMounts).toBe(0);
+
+      disabled.set(false);
+      fixture.detectChanges();
+      activate();
+      await waitFor(() => expect(fixture.componentInstance.submenuMounts).toBe(1));
+    },
+  );
+
+  it('leaves the submenu with the arrow key from a soft-disabled item', async () => {
+    await openMenu();
     const element = screen.getByTestId('submenu-trigger');
-    expect(element).toBeDisabled();
-    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    element.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() => expect(screen.getByTestId('submenu-item')).toHaveFocus());
+
+    await userEvent.keyboard('{ArrowLeft}');
+    await waitFor(() => expect(element).toHaveFocus());
+    expect(element).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+@Component({
+  template: `
+    <button [ngpMenuTrigger]="menu" data-testid="root-trigger">Open menu</button>
+    <ng-template #menu>
+      <div ngpMenu>
+        <button ngpMenuItem data-testid="first">First</button>
+        <button
+          [ngpMenuItemCheckboxDisabled]="disabled()"
+          (ngpMenuItemCheckboxCheckedChange)="changes.push($event)"
+          ngpMenuItemCheckbox
+          data-testid="checkbox"
+        >
+          Checkbox
+        </button>
+        <div (ngpMenuItemRadioGroupValueChange)="changes.push($event)" ngpMenuItemRadioGroup>
+          <button
+            [ngpMenuItemRadioDisabled]="disabled()"
+            ngpMenuItemRadio
+            ngpMenuItemRadioValue="a"
+            data-testid="radio"
+          >
+            Radio
+          </button>
+        </div>
+        <button
+          [ngpContextMenuItemDisabled]="disabled()"
+          ngpContextMenuItem
+          data-testid="context-item"
+        >
+          Context item
+        </button>
+        <button
+          [ngpContextMenuItemCheckboxDisabled]="disabled()"
+          (ngpContextMenuItemCheckboxCheckedChange)="changes.push($event)"
+          ngpContextMenuItemCheckbox
+          data-testid="context-checkbox"
+        >
+          Context checkbox
+        </button>
+        <div
+          (ngpContextMenuItemRadioGroupValueChange)="changes.push($event)"
+          ngpContextMenuItemRadioGroup
+        >
+          <button
+            [ngpContextMenuItemRadioDisabled]="disabled()"
+            ngpContextMenuItemRadio
+            ngpContextMenuItemRadioValue="b"
+            data-testid="context-radio"
+          >
+            Context radio
+          </button>
+        </div>
+        <button ngpMenuItem data-testid="last">Last</button>
+      </div>
+    </ng-template>
+  `,
+  imports: [
+    NgpMenuTrigger,
+    NgpMenu,
+    NgpMenuItem,
+    NgpMenuItemCheckbox,
+    NgpMenuItemRadioGroup,
+    NgpMenuItemRadio,
+    NgpContextMenuItem,
+    NgpContextMenuItemCheckbox,
+    NgpContextMenuItemRadioGroup,
+    NgpContextMenuItemRadio,
+  ],
+})
+class ItemKindsComponent {
+  readonly disabled = signal<boolean | 'soft'>('soft');
+  readonly changes: unknown[] = [];
+}
+
+describe('soft-disabled item kinds', () => {
+  const kinds = ['checkbox', 'radio', 'context-item', 'context-checkbox', 'context-radio'] as const;
+
+  it('keeps every kind of item in the arrow-key order without selecting it', async () => {
+    const fixture = await openMenu(ItemKindsComponent);
+
+    for (const kind of kinds) {
+      await userEvent.keyboard('{ArrowDown}');
+      const item = screen.getByTestId(kind);
+      expect(item).toHaveFocus();
+      expect(item).toHaveAttribute('aria-disabled', 'true');
+      expect(item).toHaveAttribute('data-disabled', 'soft');
+      expect(item).not.toBeDisabled();
+      await userEvent.keyboard('{Enter}');
+      await userEvent.click(item);
+    }
+
+    expect(fixture.componentInstance.changes).toEqual([]);
+  });
+
+  it('skips every kind of item when fully disabled', async () => {
+    const fixture = await openMenu(ItemKindsComponent);
+    fixture.componentInstance.disabled.set(true);
+    fixture.detectChanges();
+    for (const kind of kinds) {
+      expect(screen.getByTestId(kind)).toBeDisabled();
+    }
+
+    await userEvent.keyboard('{ArrowDown}');
     expect(screen.getByTestId('last')).toHaveFocus();
-    trigger().show();
-    expect(trigger().open()).toBe(false);
   });
 });
