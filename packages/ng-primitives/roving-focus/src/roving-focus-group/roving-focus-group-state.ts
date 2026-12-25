@@ -315,13 +315,7 @@ export const [
       }
 
       const item = items().find(i => i.element.nativeElement === event.currentTarget);
-
-      // an item disabled while it holds the tab stop keeps its claim, so the keys move on from it
-      if (item?.disabled() && item.id() !== claimedItem()) {
-        return;
-      }
-
-      const from = item?.disabled() ? item.id() : activeItem();
+      const from = item?.id() ?? activeItem();
 
       switch (event.key) {
         case 'ArrowUp':
@@ -373,7 +367,7 @@ export const [
         default:
           if (typeahead() && isTypeaheadKey(event)) {
             event.preventDefault();
-            activateItemByTypeahead(event.key);
+            activateItemByTypeahead(event.key, from);
           }
       }
     }
@@ -387,16 +381,16 @@ export const [
         ((!event.ctrlKey && !event.altKey) || event.getModifierState('AltGraph')) &&
         !event.metaKey &&
         // a key typed in a field inside an item belongs to the field
-        items().some(item => item.element.nativeElement === event.target && !item.disabled())
+        items().some(item => item.element.nativeElement === event.target)
       );
     }
 
-    function activateItemByTypeahead(key: string): void {
+    function activateItemByTypeahead(key: string, from: string | null): void {
       const sortedItems = getSortedItems();
       const index = typeaheadSearch.search(
         key,
         sortedItems.length,
-        sortedItems.findIndex(item => item.id() === activeItem()),
+        sortedItems.findIndex(item => item.id() === from),
         i => sortedItems[i].element.nativeElement.innerText,
         i => sortedItems[i].disabled(),
       );

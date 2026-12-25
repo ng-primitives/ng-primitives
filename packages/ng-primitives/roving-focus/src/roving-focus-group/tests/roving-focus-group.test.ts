@@ -370,7 +370,7 @@ describe('NgpRovingFocusGroup', () => {
       },
     );
 
-    it('should not move focus with an arrow key from an item disabled before it received focus', async () => {
+    it('should move focus with an arrow key from an item disabled before it received focus', async () => {
       const container = await render(
         `<div ngpRovingFocusGroup>
           <div ngpRovingFocusItem data-testid="item-1">One</div>
@@ -384,26 +384,28 @@ describe('NgpRovingFocusGroup', () => {
 
       await userEvent.keyboard('{ArrowDown}');
 
-      expect(container.getByTestId('item-3')).toHaveFocus();
+      expect(container.getByTestId('item-4')).toHaveFocus();
     });
 
-    it('should not move focus on a typed character from a focused item that becomes disabled', async () => {
+    it('should move focus on a typed character from a focused item that becomes disabled', async () => {
       const container = await render(
         `<div testTypeaheadGroup>
-          <div ngpRovingFocusItem [ngpRovingFocusItemDisabled]="off" data-testid="item-1">One</div>
+          <div ngpRovingFocusItem data-testid="item-1">One</div>
           <div ngpRovingFocusItem data-testid="item-2">Two</div>
+          <div ngpRovingFocusItem [ngpRovingFocusItemDisabled]="off" data-testid="item-3">Three</div>
+          <div ngpRovingFocusItem data-testid="item-4">Ten</div>
         </div>`,
         {
           imports: [TestTypeaheadGroup, NgpRovingFocusItem],
           componentProperties: { off: false },
         },
       );
-      container.getByTestId('item-1').focus();
+      container.getByTestId('item-3').focus();
       await container.rerender({ componentProperties: { off: true } });
 
       await userEvent.keyboard('t');
 
-      expect(container.getByTestId('item-1')).toHaveFocus();
+      expect(container.getByTestId('item-4')).toHaveFocus();
     });
   });
 
