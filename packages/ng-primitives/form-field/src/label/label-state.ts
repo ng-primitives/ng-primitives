@@ -1,8 +1,7 @@
 import { Signal, computed } from '@angular/core';
-import { injectElementRef } from 'ng-primitives/internal';
+import { injectElementRef, keepIdRegistered } from 'ng-primitives/internal';
 import { attrBinding, createPrimitive, dataBinding, listener } from 'ng-primitives/state';
 import { injectFormFieldState } from '../form-field/form-field-state';
-import { keepIdRegistered } from '../form-field/keep-id-registered';
 
 /**
  * The state interface for the Label primitive.

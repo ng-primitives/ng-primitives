@@ -1,6 +1,6 @@
-import { Component, signal } from '@angular/core';
+import { Component, Directive, signal, viewChild } from '@angular/core';
 import { render, screen, waitFor } from '@testing-library/angular';
-import { NgpListboxHeader, NgpListboxSection } from 'ng-primitives/listbox';
+import { NgpListboxHeader, NgpListboxSection, ngpListboxHeader } from 'ng-primitives/listbox';
 import { describe, expect, it } from 'vitest';
 
 describe('NgpListboxSection', () => {
@@ -75,5 +75,73 @@ describe('NgpListboxSection', () => {
     await fixture.whenStable();
 
     expect(section).not.toHaveAttribute('aria-labelledby');
+  });
+
+  it('should remove the registered id when the header is destroyed before an id change is seen', async () => {
+    @Directive({ selector: '[appListboxHeader]' })
+    class AppListboxHeader {
+      readonly id = signal('header-first');
+
+      constructor() {
+        ngpListboxHeader({ id: this.id });
+      }
+    }
+
+    @Component({
+      template: `
+        <div ngpListboxSection data-testid="section">
+          @if (showHeader()) {
+            <div appListboxHeader>Fruits</div>
+          }
+        </div>
+      `,
+      imports: [NgpListboxSection, AppListboxHeader],
+    })
+    class TestHost {
+      readonly showHeader = signal(true);
+      readonly header = viewChild(AppListboxHeader);
+    }
+
+    const { fixture } = await render(TestHost);
+    const section = screen.getByTestId('section');
+    expect(section).toHaveAttribute('aria-labelledby', 'header-first');
+
+    fixture.componentInstance.header()!.id.set('header-second');
+    fixture.componentInstance.showHeader.set(false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(section).not.toHaveAttribute('aria-labelledby');
+  });
+
+  it('should follow the header id when it changes', async () => {
+    @Directive({ selector: '[appListboxHeader]' })
+    class AppListboxHeader {
+      readonly id = signal('header-first');
+
+      constructor() {
+        ngpListboxHeader({ id: this.id });
+      }
+    }
+
+    @Component({
+      template: `
+        <div ngpListboxSection data-testid="section">
+          <div appListboxHeader>Fruits</div>
+        </div>
+      `,
+      imports: [NgpListboxSection, AppListboxHeader],
+    })
+    class TestHost {
+      readonly header = viewChild.required(AppListboxHeader);
+    }
+
+    const { fixture } = await render(TestHost);
+
+    fixture.componentInstance.header().id.set('header-second');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(screen.getByTestId('section')).toHaveAttribute('aria-labelledby', 'header-second');
   });
 });

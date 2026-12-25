@@ -1,3 +1,4 @@
+import { Component, Directive, signal, viewChild } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { render } from '@testing-library/angular';
 import {
@@ -10,6 +11,7 @@ import {
   NgpDatePickerNextMonth,
   NgpDatePickerPreviousMonth,
   NgpDatePickerRowRender,
+  ngpDatePickerLabel,
 } from 'ng-primitives/date-picker';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -157,6 +159,77 @@ describe('NgpDatePicker', () => {
       const label = container.querySelector('[ngpDatePickerLabel]') as HTMLElement;
       expect(label.id).toBeTruthy();
       expect(grid).toHaveAttribute('aria-labelledby', label.id);
+    });
+
+    it('should remove the registered label id when destroyed before an id change is seen', async () => {
+      @Directive({ selector: '[appDatePickerLabel]' })
+      class AppDatePickerLabel {
+        readonly id = signal('date-picker-first');
+
+        constructor() {
+          ngpDatePickerLabel({ id: this.id });
+        }
+      }
+
+      @Component({
+        imports: [NgpDatePicker, NgpDatePickerGrid, AppDatePickerLabel],
+        template: `
+          <div ngpDatePicker>
+            @if (showLabel()) {
+              <h2 appDatePickerLabel>label</h2>
+            }
+            <table ngpDatePickerGrid></table>
+          </div>
+        `,
+      })
+      class TestComponent {
+        readonly showLabel = signal(true);
+        readonly label = viewChild(AppDatePickerLabel);
+      }
+
+      const { container, fixture } = await render(TestComponent);
+      const grid = container.querySelector('[ngpDatePickerGrid]');
+      expect(grid).toHaveAttribute('aria-labelledby', 'date-picker-first');
+
+      fixture.componentInstance.label()!.id.set('date-picker-second');
+      fixture.componentInstance.showLabel.set(false);
+      fixture.detectChanges();
+
+      expect(grid).not.toHaveAttribute('aria-labelledby');
+    });
+
+    it('should follow the label id when it changes', async () => {
+      @Directive({ selector: '[appDatePickerLabel]' })
+      class AppDatePickerLabel {
+        readonly id = signal('date-picker-first');
+
+        constructor() {
+          ngpDatePickerLabel({ id: this.id });
+        }
+      }
+
+      @Component({
+        imports: [NgpDatePicker, NgpDatePickerGrid, AppDatePickerLabel],
+        template: `
+          <div ngpDatePicker>
+            <h2 appDatePickerLabel>label</h2>
+            <table ngpDatePickerGrid></table>
+          </div>
+        `,
+      })
+      class TestComponent {
+        readonly label = viewChild.required(AppDatePickerLabel);
+      }
+
+      const { container, fixture } = await render(TestComponent);
+
+      fixture.componentInstance.label().id.set('date-picker-second');
+      fixture.detectChanges();
+
+      expect(container.querySelector('[ngpDatePickerGrid]')).toHaveAttribute(
+        'aria-labelledby',
+        'date-picker-second',
+      );
     });
 
     it('should render each week as a row', async () => {

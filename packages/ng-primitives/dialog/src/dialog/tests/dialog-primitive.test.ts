@@ -1,4 +1,12 @@
-import { Component, TemplateRef, ViewContainerRef, inject, viewChild } from '@angular/core';
+import {
+  Component,
+  Directive,
+  TemplateRef,
+  ViewContainerRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, waitFor } from '@testing-library/angular';
 import {
@@ -10,6 +18,8 @@ import {
   NgpDialogOverlay,
   NgpDialogTitle,
   NgpDialogTrigger,
+  ngpDialogDescription,
+  ngpDialogTitle,
 } from 'ng-primitives/dialog';
 import { NgpMenu, NgpMenuItem, NgpMenuTrigger } from 'ng-primitives/menu';
 import { NgpPopover, NgpPopoverTrigger } from 'ng-primitives/popover';
@@ -114,6 +124,47 @@ class AutofocusDialogHost {
   readonly viewContainerRef = inject(ViewContainerRef);
 }
 
+@Directive({ selector: '[appDialogTitle]' })
+class AppDialogTitle {
+  readonly id = signal('dialog-title-first');
+
+  constructor() {
+    ngpDialogTitle({ id: this.id });
+  }
+}
+
+@Directive({ selector: '[appDialogDescription]' })
+class AppDialogDescription {
+  readonly id = signal('dialog-description-first');
+
+  constructor() {
+    ngpDialogDescription({ id: this.id });
+  }
+}
+
+@Component({
+  template: `
+    <ng-template #dialogTemplate>
+      <div ngpDialogOverlay>
+        <div ngpDialog data-testid="dialog">
+          @if (showParts()) {
+            <h2 appDialogTitle>Dialog Title</h2>
+            <p appDialogDescription>Dialog Description</p>
+          }
+        </div>
+      </div>
+    </ng-template>
+  `,
+  imports: [NgpDialog, NgpDialogOverlay, AppDialogTitle, AppDialogDescription],
+})
+class ComposedPartsDialogHost {
+  readonly dialogTemplate = viewChild.required<TemplateRef<NgpDialogContext>>('dialogTemplate');
+  readonly viewContainerRef = inject(ViewContainerRef);
+  readonly showParts = signal(true);
+  readonly title = viewChild(AppDialogTitle);
+  readonly description = viewChild(AppDialogDescription);
+}
+
 describe('NgpDialog', () => {
   let dialogManager: NgpDialogManager | undefined;
 
@@ -151,6 +202,17 @@ describe('NgpDialog', () => {
     });
     await view.fixture.whenStable();
     return { view, ref };
+  }
+
+  async function openComposedPartsDialog() {
+    const view = await render(ComposedPartsDialogHost);
+    dialogManager = TestBed.inject(NgpDialogManager);
+    const component = view.fixture.componentInstance;
+    dialogManager.open(component.dialogTemplate(), {
+      viewContainerRef: component.viewContainerRef,
+    });
+    await view.fixture.whenStable();
+    return view;
   }
 
   function dispatchPointerDown(element: HTMLElement): void {
@@ -238,6 +300,42 @@ describe('NgpDialog', () => {
       await openBareDialog();
       const dialog = document.querySelector('[data-testid="dialog"]');
       expect(dialog?.hasAttribute('aria-describedby')).toBe(false);
+    });
+
+    it('should remove the registered title id when destroyed before an id change is seen', async () => {
+      const { fixture } = await openComposedPartsDialog();
+      const dialog = document.querySelector('[data-testid="dialog"]');
+      expect(dialog).toHaveAttribute('aria-labelledby', 'dialog-title-first');
+
+      fixture.componentInstance.title()!.id.set('dialog-title-second');
+      fixture.componentInstance.showParts.set(false);
+      fixture.detectChanges();
+
+      expect(dialog).not.toHaveAttribute('aria-labelledby');
+    });
+
+    it('should remove the registered description id when destroyed before an id change is seen', async () => {
+      const { fixture } = await openComposedPartsDialog();
+      const dialog = document.querySelector('[data-testid="dialog"]');
+      expect(dialog).toHaveAttribute('aria-describedby', 'dialog-description-first');
+
+      fixture.componentInstance.description()!.id.set('dialog-description-second');
+      fixture.componentInstance.showParts.set(false);
+      fixture.detectChanges();
+
+      expect(dialog).not.toHaveAttribute('aria-describedby');
+    });
+
+    it('should follow the title and description ids when they change', async () => {
+      const { fixture } = await openComposedPartsDialog();
+      const dialog = document.querySelector('[data-testid="dialog"]');
+
+      fixture.componentInstance.title()!.id.set('dialog-title-second');
+      fixture.componentInstance.description()!.id.set('dialog-description-second');
+      fixture.detectChanges();
+
+      expect(dialog).toHaveAttribute('aria-labelledby', 'dialog-title-second');
+      expect(dialog).toHaveAttribute('aria-describedby', 'dialog-description-second');
     });
   });
 
