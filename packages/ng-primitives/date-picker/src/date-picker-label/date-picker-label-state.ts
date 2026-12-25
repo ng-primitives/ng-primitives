@@ -1,7 +1,7 @@
-import { signal, Signal } from '@angular/core';
-import { injectElementRef } from 'ng-primitives/internal';
-import { attrBinding, createPrimitive, dataBinding, onDestroy } from 'ng-primitives/state';
-import { onChange, uniqueId } from 'ng-primitives/utils';
+import { computed, signal, Signal } from '@angular/core';
+import { injectElementRef, keepIdRegistered } from 'ng-primitives/internal';
+import { attrBinding, createPrimitive, dataBinding } from 'ng-primitives/state';
+import { uniqueId } from 'ng-primitives/utils';
 import { injectDateControllerState } from '../date-picker/date-picker-state';
 
 export interface NgpDatePickerLabelState {
@@ -43,16 +43,12 @@ export const [
 
     // Register the label id with the containing picker so the grid can reflect
     // it on `aria-labelledby`; re-register on change and deregister on teardown.
-    onChange(id, (current, previous) => {
-      if (previous) {
-        state().removeLabel(previous);
-      }
-      if (current) {
-        state().setLabel(current);
-      }
+    keepIdRegistered({
+      id,
+      active: computed(() => !!id()),
+      add: labelId => state().setLabel(labelId),
+      remove: labelId => state().removeLabel(labelId),
     });
-
-    onDestroy(() => state().removeLabel(id()));
 
     return { id } satisfies NgpDatePickerLabelState;
   },

@@ -38,6 +38,7 @@ export * from './utilities/element-ref';
 export * from './utilities/escape-key-claims';
 export * from './utilities/focus-on-press';
 export * from './utilities/focus-restoration';
+export * from './utilities/keep-id-registered';
 export * from './utilities/labelled-by-trigger';
 export { fromMutationObserver } from './utilities/mutation-observer';
 export { renderList, type NgpRenderListOptions } from './utilities/render-list';

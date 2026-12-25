@@ -1,7 +1,6 @@
-import { Signal, signal } from '@angular/core';
-import { injectElementRef } from 'ng-primitives/internal';
-import { attrBinding, createPrimitive, onDestroy } from 'ng-primitives/state';
-import { onChange } from 'ng-primitives/utils';
+import { computed, Signal, signal } from '@angular/core';
+import { injectElementRef, keepIdRegistered } from 'ng-primitives/internal';
+import { attrBinding, createPrimitive } from 'ng-primitives/state';
 import { injectDialogState } from '../dialog/dialog-state';
 
 export interface NgpDialogTitleState {
@@ -27,17 +26,12 @@ export const [
   attrBinding(elementRef, 'id', id);
 
   // Effects
-  onChange(id, (id, prevId) => {
-    if (prevId) {
-      dialogState().removeLabelledBy(prevId);
-    }
-
-    if (id) {
-      dialogState().setLabelledBy(id);
-    }
+  keepIdRegistered({
+    id,
+    active: computed(() => !!id()),
+    add: labelId => dialogState().setLabelledBy(labelId),
+    remove: labelId => dialogState().removeLabelledBy(labelId),
   });
-
-  onDestroy(() => dialogState().removeLabelledBy(id()));
 
   return { id } satisfies NgpDialogTitleState;
 });

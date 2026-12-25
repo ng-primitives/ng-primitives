@@ -196,7 +196,7 @@ A part that feeds something back to its container - a label id, a focusable item
 an option - does so by calling a **dedicated function on the parent state**, never
 by mutating a signal the parent returned. Expose a paired `setX`/`removeX` (or
 `register`/`unregister`) on the parent, keep the backing signal private to the
-factory, and register/deregister from the child with `onChange` + `onDestroy`:
+factory, and register/deregister from the child with `keepIdRegistered` (ng-primitives/internal), not with `onChange` + `onDestroy`:
 
 ```ts
 // parent -state.ts — labelId stays private; only the functions are returned
@@ -214,14 +214,14 @@ function removeLabel(id: string): void {
 attrBinding(element, 'aria-labelledby', () => labelId() ?? null);
 return { setLabel, removeLabel } satisfies NgpXState;
 
-// child -state.ts — register reactively, and always deregister on teardown
-onChange(id, (current, previous) => {
-  if (previous) {
-    state().removeLabel(previous);
-  }
-  state().setLabel(current);
+// child -state.ts — register reactively, and always deregister on teardown.
+// keepIdRegistered (ng-primitives/internal) remembers the id it added and removes
+// that one, so a teardown before an id change is seen cannot leave a stale id behind.
+keepIdRegistered({
+  id,
+  add: labelId => state().setLabel(labelId),
+  remove: labelId => state().removeLabel(labelId),
 });
-onDestroy(() => state().removeLabel(id()));
 ```
 
 A child that pokes `state().labelId.set(...)` directly bypasses the guard and
@@ -229,7 +229,7 @@ forgets to deregister, leaving a stale `aria-labelledby`/`aria-describedby`
 pointing at DOM that has been removed. `dialog` (`setLabelledBy`/`removeLabelledBy`),
 `roving-focus` (`register`/`unregister`) and `select` (`registerOption`/
 `unregisterOption`) all follow this. `onChange` fires with the initial value **and**
-every change; `onDestroy` (from `ng-primitives/state`) handles teardown.
+every change; `keepIdRegistered` handles both the change and teardown. Do not hand-roll `onChange` + `onDestroy` for this.
 
 ## `@internal`
 
