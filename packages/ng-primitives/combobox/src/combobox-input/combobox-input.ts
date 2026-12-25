@@ -4,6 +4,7 @@ import { ngpInteractions } from 'ng-primitives/interactions';
 import { injectElementRef } from 'ng-primitives/internal';
 import { uniqueId } from 'ng-primitives/utils';
 import { injectComboboxState } from '../combobox/combobox-state';
+import { isPartOfComposition } from '../utils';
 
 @Directive({
   selector: 'input[ngpComboboxInput]',
@@ -73,6 +74,13 @@ export class NgpComboboxInput {
   /** Handle keydown events for accessibility. */
   @HostListener('keydown', ['$event'])
   protected handleKeydown(event: KeyboardEvent): void {
+    // A key that belongs to an IME composition (for example the Enter that commits it) is the IME's.
+    // Android soft keyboards report every character as 'Unidentified' with keyCode 229; that only
+    // opens the dropdown further down and has no list action, so it is let through.
+    if (isPartOfComposition(event) && event.key !== 'Unidentified') {
+      return;
+    }
+
     switch (event.key) {
       case 'ArrowDown':
         if (this.state().open()) {
