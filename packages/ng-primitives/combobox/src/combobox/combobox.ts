@@ -218,7 +218,7 @@ export class NgpCombobox {
   /** Whether the last open was reported and not yet taken back or closed. */
   private announcedOpen = false;
 
-  private destroyed = false;
+  private readonly destroyRef = inject(DestroyRef);
 
   /**
    * The open state of the combobox. A dropdown that is closing counts as closed, so
@@ -281,8 +281,6 @@ export class NgpCombobox {
   protected readonly state = comboboxState<NgpCombobox>(this);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
-
     // When the visible (or virtual) options change while open, revalidate so the
     // active index can't point at a removed option and leave a stale aria-activedescendant.
     effect(() => {
@@ -344,7 +342,7 @@ export class NgpCombobox {
 
     if (!this.open()) {
       // The open was cancelled before the dropdown mounted, so nothing closes to report it.
-      if (this.announcedOpen && !this.destroyed) {
+      if (this.announcedOpen && !this.destroyRef.destroyed) {
         this.announcedOpen = false;
         this.openChange.emit(false);
       }

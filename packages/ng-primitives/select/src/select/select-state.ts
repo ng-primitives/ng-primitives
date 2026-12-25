@@ -419,8 +419,7 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
 
       // Whether the last open was reported and not yet taken back or closed.
       let announcedOpen = false;
-      let destroyed = false;
-      inject(DestroyRef).onDestroy(() => (destroyed = true));
+      const destroyRef = inject(DestroyRef);
 
       const portal = signal<NgpSelectPortalState | undefined>(undefined);
       const dropdown = signal<NgpSelectDropdownState | undefined>(undefined);
@@ -540,7 +539,7 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
 
         if (!open()) {
           // The open was cancelled before the dropdown mounted, so nothing closes to report it.
-          if (announcedOpen && !destroyed) {
+          if (announcedOpen && !destroyRef.destroyed) {
             announcedOpen = false;
             onOpenChange?.(false);
           }
