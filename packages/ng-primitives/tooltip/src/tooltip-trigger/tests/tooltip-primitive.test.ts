@@ -1301,6 +1301,42 @@ describe('NgpTooltipTrigger (primitive)', () => {
   });
 
   describe('cooldown', () => {
+    it('should show a second tooltip instantly (data-instant) while another tooltip is active', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+
+      const { getByTestId } = await render(
+        `
+          <button data-testid="trigger-a" [ngpTooltipTrigger]="contentA" ngpTooltipTriggerShowDelay="300"></button>
+          <button data-testid="trigger-b" [ngpTooltipTrigger]="contentB" ngpTooltipTriggerShowDelay="300"></button>
+
+          <ng-template #contentA>
+            <div ngpTooltip data-testid="tooltip-a">Tooltip A</div>
+          </ng-template>
+          <ng-template #contentB>
+            <div ngpTooltip data-testid="tooltip-b">Tooltip B</div>
+          </ng-template>
+        `,
+        { imports: [NgpTooltipTrigger, NgpTooltip] },
+      );
+
+      // Show the first tooltip, which respects its own 300ms show delay.
+      fireEvent.mouseEnter(getByTestId('trigger-a'));
+      vi.advanceTimersByTime(300);
+      await waitFor(() => {
+        expect(document.querySelector('[data-testid="tooltip-a"]')).toBeInTheDocument();
+      });
+
+      // With a tooltip already active, hovering the second trigger shows it
+      // instantly - the 300ms delay is skipped and data-instant is applied.
+      fireEvent.mouseEnter(getByTestId('trigger-b'));
+      vi.advanceTimersByTime(1);
+      await waitFor(() => {
+        const tooltipB = document.querySelector('[data-testid="tooltip-b"]');
+        expect(tooltipB).toBeInTheDocument();
+        expect(tooltipB).toHaveAttribute('data-instant');
+      });
+    });
+
     it('should show a second tooltip instantly (data-instant) after the active tooltip swaps content', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
 
