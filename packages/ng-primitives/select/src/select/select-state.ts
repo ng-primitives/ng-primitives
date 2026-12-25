@@ -1,7 +1,9 @@
 import {
   computed,
+  DestroyRef,
   effect,
   ElementRef,
+  inject,
   Signal,
   signal,
   untracked,
@@ -415,6 +417,11 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         disabled,
       });
 
+      // Whether the last open was reported and not yet taken back or closed.
+      let announcedOpen = false;
+      let destroyed = false;
+      inject(DestroyRef).onDestroy(() => (destroyed = true));
+
       const portal = signal<NgpSelectPortalState | undefined>(undefined);
       const dropdown = signal<NgpSelectDropdownState | undefined>(undefined);
       const input = signal<NgpSelectInputState | undefined>(undefined);
@@ -521,8 +528,24 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           return;
         }
 
-        onOpenChange?.(true);
+        if (!portal()?.canShow()) {
+          return;
+        }
+
+        if (!announcedOpen) {
+          announcedOpen = true;
+          onOpenChange?.(true);
+        }
         await portal()?.show();
+
+        if (!open()) {
+          // The open was cancelled before the dropdown mounted, so nothing closes to report it.
+          if (announcedOpen && !destroyed) {
+            announcedOpen = false;
+            onOpenChange?.(false);
+          }
+          return;
+        }
 
         input()?.focus();
 
@@ -595,6 +618,7 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
        * @internal
        */
       function onOverlayClose(): void {
+        announcedOpen = false;
         onOpenChange?.(false);
         activeDescendantManagerInstance.reset();
       }
