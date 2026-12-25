@@ -584,6 +584,49 @@ describe('NgpRangeSlider', () => {
 
       expect(component.low()).toBe(10);
     });
+
+    it('should set the value from the bottom edge of the vertical track when dragging a thumb', async () => {
+      const { fixture } = await render(VerticalTestComponent);
+      const component = fixture.componentInstance;
+
+      const lowThumb = screen.getByTestId('vertical-low-thumb');
+      const track = screen.getByTestId('vertical-slider-track');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(verticalRect);
+      // low thumb (30) is drawn at 70% from the top
+      vi.spyOn(lowThumb, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ x: 0, y: 65, width: 20, height: 10 }),
+      );
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // Grab the thumb at its centre
+      lowThumb.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          clientX: 10,
+          clientY: 70,
+        }),
+      );
+
+      // Drag to 50% from the top, which is the value 50
+      document.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          clientX: 10,
+          clientY: 50,
+        }),
+      );
+      expect(component.low()).toBe(50);
+
+      document.dispatchEvent(
+        new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }),
+      );
+    });
   });
 
   describe('disabled', () => {
@@ -862,6 +905,64 @@ describe('NgpRangeSlider', () => {
       expect(component.high()).toBe(70);
     });
 
+    it('should respect step value when setting low value via pointer in RTL', async () => {
+      const { fixture } = await render(TestComponent);
+      const component = fixture.componentInstance;
+
+      // apply RTL to the slider so getComputedStyle().direction resolves to 'rtl'
+      screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+
+      component.low.set(20);
+      component.high.set(80);
+      component.step.set(10);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const track = screen.getByTestId('slider-track');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(horizontalRect);
+
+      // Click at 67% from the left, which is 33% from the right (closer to low thumb at 20%) - snaps to 30 with step=10
+      track.dispatchEvent(
+        new MouseEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 67,
+          clientY: 10,
+        }),
+      );
+
+      expect(component.low()).toBe(30);
+    });
+
+    it('should respect step value when setting high value via pointer in RTL', async () => {
+      const { fixture } = await render(TestComponent);
+      const component = fixture.componentInstance;
+
+      // apply RTL to the slider so getComputedStyle().direction resolves to 'rtl'
+      screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+
+      component.low.set(20);
+      component.high.set(80);
+      component.step.set(10);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const track = screen.getByTestId('slider-track');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(horizontalRect);
+
+      // Click at 27% from the left, which is 73% from the right (closer to high thumb at 80%) - snaps to 70 with step=10
+      track.dispatchEvent(
+        new MouseEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 27,
+          clientY: 10,
+        }),
+      );
+
+      expect(component.high()).toBe(70);
+    });
+
     describe('dragging from the track', () => {
       function pointer(type: string, clientX: number, pointerId = 1): PointerEvent {
         return new PointerEvent(type, {
@@ -906,6 +1007,34 @@ describe('NgpRangeSlider', () => {
         expect(component.low()).toBe(20);
 
         document.dispatchEvent(pointer('pointerup', 90));
+      });
+
+      it('should move the low thumb with the pointer after pressing near it in RTL', async () => {
+        const { component, track } = await setup();
+        screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+
+        track.dispatchEvent(pointer('pointerdown', 75));
+        expect(component.low()).toBe(25);
+
+        document.dispatchEvent(pointer('pointermove', 60));
+        expect(component.low()).toBe(40);
+        expect(component.high()).toBe(80);
+
+        document.dispatchEvent(pointer('pointerup', 60));
+      });
+
+      it('should move the high thumb with the pointer after pressing near it in RTL', async () => {
+        const { component, track } = await setup();
+        screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+
+        track.dispatchEvent(pointer('pointerdown', 25));
+        expect(component.high()).toBe(75);
+
+        document.dispatchEvent(pointer('pointermove', 40));
+        expect(component.high()).toBe(60);
+        expect(component.low()).toBe(20);
+
+        document.dispatchEvent(pointer('pointerup', 40));
       });
 
       it('should stop following the pointer after pointerup', async () => {
@@ -1142,6 +1271,157 @@ describe('NgpRangeSlider', () => {
         new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }),
       );
     });
+
+    it('should set the value from the left edge of the track when dragging in LTR', async () => {
+      const { fixture } = await render(TestComponent);
+      const component = fixture.componentInstance;
+
+      const lowThumb = screen.getByTestId('low-thumb');
+      const track = screen.getByTestId('slider-track');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(horizontalRect);
+      // low thumb centred on its value (20)
+      vi.spyOn(lowThumb, 'getBoundingClientRect').mockReturnValue(thumbRectAt(20));
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // Grab the thumb at its centre
+      lowThumb.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          clientX: 20,
+        }),
+      );
+
+      // Drag to 30% from the left edge
+      document.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          clientX: 30,
+          clientY: 10,
+        }),
+      );
+      expect(component.low()).toBe(30);
+
+      document.dispatchEvent(
+        new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }),
+      );
+    });
+
+    it('should set the value from the right edge of the track when dragging in RTL', async () => {
+      const { fixture } = await render(TestComponent);
+      const component = fixture.componentInstance;
+
+      // apply RTL to the slider so getComputedStyle().direction resolves to 'rtl'
+      screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+
+      const lowThumb = screen.getByTestId('low-thumb');
+      const track = screen.getByTestId('slider-track');
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(horizontalRect);
+      // low thumb (20) is drawn at 80 from the left in RTL
+      vi.spyOn(lowThumb, 'getBoundingClientRect').mockReturnValue(thumbRectAt(80));
+
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // Grab the thumb at its centre
+      lowThumb.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          clientX: 80,
+        }),
+      );
+
+      // Drag to 70% from the left edge, which is 30% from the right edge (min side in RTL)
+      document.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          clientX: 70,
+          clientY: 10,
+        }),
+      );
+      expect(component.low()).toBe(30);
+
+      document.dispatchEvent(
+        new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }),
+      );
+    });
+
+    describe('thumb direction differs from track direction', () => {
+      const offsetRect = {
+        ...horizontalRect,
+        left: 20,
+        right: 120,
+        x: 20,
+      } as DOMRect;
+
+      // renders a range slider where the slider (and therefore its track) are RTL, but the thumbs are LTR
+      async function renderMixedDirections() {
+        const view = await render(TestComponent);
+        screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+        screen.getByTestId('low-thumb').setAttribute('dir', 'ltr');
+        screen.getByTestId('high-thumb').setAttribute('dir', 'ltr');
+        vi.spyOn(screen.getByTestId('slider-track'), 'getBoundingClientRect').mockReturnValue(
+          offsetRect,
+        );
+        // high thumb (80) is drawn at x=100 on a track from 20 to 120
+        vi.spyOn(screen.getByTestId('high-thumb'), 'getBoundingClientRect').mockReturnValue(
+          thumbRectAt(100),
+        );
+        view.fixture.detectChanges();
+        await view.fixture.whenStable();
+        return view.fixture.componentInstance;
+      }
+
+      it('should map a track click using the direction of the thumb', async () => {
+        const component = await renderMixedDirections();
+
+        screen
+          .getByTestId('slider-track')
+          .dispatchEvent(
+            new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 95 }),
+          );
+
+        // LTR thumb: x=95 on a track from 20 to 120 is 75%
+        expect(component.high()).toBe(75);
+      });
+
+      it('should map a thumb drag using the direction of the thumb', async () => {
+        const component = await renderMixedDirections();
+
+        screen.getByTestId('high-thumb').dispatchEvent(
+          new PointerEvent('pointerdown', {
+            bubbles: true,
+            cancelable: true,
+            pointerId: 1,
+            clientX: 100,
+          }),
+        );
+        document.dispatchEvent(
+          new PointerEvent('pointermove', {
+            bubbles: true,
+            cancelable: true,
+            pointerId: 1,
+            clientX: 95,
+            clientY: 10,
+          }),
+        );
+        document.dispatchEvent(
+          new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1 }),
+        );
+
+        // LTR thumb: x=95 on a track from 20 to 120 is 75%
+        expect(component.high()).toBe(75);
+      });
+    });
   });
 
   describe('grabbing a thumb', () => {
@@ -1184,6 +1464,22 @@ describe('NgpRangeSlider', () => {
       expect(component.low()).toBe(30);
 
       document.dispatchEvent(pointer('pointerup', 33));
+    });
+
+    it('should keep the point where the thumb was grabbed under the pointer in RTL', async () => {
+      const { component, lowThumb } = await setup(20, 80);
+      screen.getByTestId('range-slider').setAttribute('dir', 'rtl');
+      // in RTL the low thumb (20) is drawn at 80 from the left
+      vi.spyOn(lowThumb, 'getBoundingClientRect').mockReturnValue(thumbRectAt(80));
+
+      // grab 3px right of centre, then move 10px right (towards min in RTL)
+      lowThumb.dispatchEvent(pointer('pointerdown', 83));
+      expect(component.low()).toBe(20);
+
+      document.dispatchEvent(pointer('pointermove', 93));
+      expect(component.low()).toBe(10);
+
+      document.dispatchEvent(pointer('pointerup', 93));
     });
 
     it('should drag the low thumb when pressing thumbs stacked at the maximum', async () => {
