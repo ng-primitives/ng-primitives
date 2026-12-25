@@ -1,30 +1,39 @@
-import { Component, signal } from '@angular/core';
+import { Component, Directive, signal, viewChild } from '@angular/core';
 import { render } from '@testing-library/angular';
-import { NgpProgress, NgpProgressLabel } from 'ng-primitives/progress';
+import { NgpProgress, NgpProgressLabel, ngpProgressLabel } from 'ng-primitives/progress';
 import { describe, expect, it } from 'vitest';
 
 describe('NgpProgressLabel stale id', () => {
-  it('should remove the current id when destroyed after an id change', async () => {
+  it('should remove the registered id when destroyed before an id change is seen', async () => {
+    @Directive({ selector: '[appProgressLabel]' })
+    class AppProgressLabel {
+      readonly id = signal('first-label');
+
+      constructor() {
+        ngpProgressLabel({ id: this.id });
+      }
+    }
+
     @Component({
-      imports: [NgpProgress, NgpProgressLabel],
+      imports: [NgpProgress, AppProgressLabel],
       template: `
         <div ngpProgress ngpProgressValue="50" data-testid="progress">
           @if (showLabel()) {
-            <label [id]="labelId()" ngpProgressLabel>Label</label>
+            <span appProgressLabel></span>
           }
         </div>
       `,
     })
     class TestComponent {
-      readonly labelId = signal('first-label');
       readonly showLabel = signal(true);
+      readonly label = viewChild(AppProgressLabel);
     }
 
     const { getByTestId, fixture } = await render(TestComponent);
     const progress = getByTestId('progress');
     expect(progress).toHaveAttribute('aria-labelledby', 'first-label');
 
-    fixture.componentInstance.labelId.set('second-label');
+    fixture.componentInstance.label()!.id.set('second-label');
     fixture.componentInstance.showLabel.set(false);
     fixture.detectChanges();
 

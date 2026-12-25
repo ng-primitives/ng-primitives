@@ -196,7 +196,7 @@ A part that feeds something back to its container - a label id, a focusable item
 an option - does so by calling a **dedicated function on the parent state**, never
 by mutating a signal the parent returned. Expose a paired `setX`/`removeX` (or
 `register`/`unregister`) on the parent, keep the backing signal private to the
-factory, and register/deregister from the child with `onChange` + `onDestroy`:
+factory, and register/deregister from the child with `keepIdRegistered` (ng-primitives/internal), not with `onChange` + `onDestroy`:
 
 ```ts
 // parent -state.ts — labelId stays private; only the functions are returned
