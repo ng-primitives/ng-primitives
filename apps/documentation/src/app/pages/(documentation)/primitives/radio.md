@@ -110,9 +110,9 @@ Adheres to the [Radio Group WAI-ARIA design pattern](https://www.w3.org/WAI/ARIA
 
 ### Keyboard Interaction
 
-- <kbd>Tab</kbd> - Moves focus to the checked radio button, or the first enabled radio button when none is checked. Clearing the value leaves the tab stop where it was, so focus returns to the radio button that held it.
-- <kbd>Arrow Down</kbd> - Moves focus to the next radio button (vertical orientation).
-- <kbd>Arrow Up</kbd> - Moves focus to the previous radio button (vertical orientation).
-- <kbd>Arrow Right</kbd> - Moves focus to the next radio button (horizontal orientation).
-- <kbd>Arrow Left</kbd> - Moves focus to the previous radio button (horizontal orientation).
+- <kbd>Tab</kbd> - Moves focus to the checked radio button, or the first enabled radio button when none is checked. It never changes the value. Clearing the value leaves the tab stop where it was, so focus returns to the radio button that held it.
+- <kbd>Arrow Down</kbd> - Moves focus to the next radio button and checks it (vertical orientation).
+- <kbd>Arrow Up</kbd> - Moves focus to the previous radio button and checks it (vertical orientation).
+- <kbd>Arrow Right</kbd> - Moves focus to the next radio button and checks it (horizontal orientation).
+- <kbd>Arrow Left</kbd> - Moves focus to the previous radio button and checks it (horizontal orientation).
 - <kbd>Space</kbd> - Selects the focused radio button if not already selected.

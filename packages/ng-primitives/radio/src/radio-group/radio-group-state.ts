@@ -10,6 +10,7 @@ import {
   createPrimitive,
   dataBinding,
   deprecatedSetter,
+  listener,
   SetterOptions,
   StateInjectionOptions,
 } from 'ng-primitives/state';
@@ -66,7 +67,14 @@ export interface NgpRadioGroupState<T> {
    * Set the orientation of the radio group.
    */
   setOrientation(value: NgpOrientation): void;
+  /**
+   * Whether the group is handling a key that moves focus between its items.
+   * @internal
+   */
+  isNavigating(): boolean;
 }
+
+const navigationKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
 
 /**
  * Inputs for configuring the RadioGroup primitive.
@@ -145,6 +153,19 @@ export const [
     dataBinding(element, 'data-orientation', orientation);
     dataBinding(element, 'data-disabled', disabled);
 
+    // Capture sees the key before the items move focus.
+    let lastKeydown: KeyboardEvent | null = null;
+    listener(element, 'keydown', event => (lastKeydown = event), { config: { capture: true } });
+
+    function isNavigating(): boolean {
+      // The phase goes back to NONE once the event was handled, even if its propagation was stopped.
+      return (
+        lastKeydown !== null &&
+        lastKeydown.eventPhase !== Event.NONE &&
+        navigationKeys.includes(lastKeydown.key)
+      );
+    }
+
     function setValue(newValue: T | null, options?: SetterOptions): void {
       setValueInternal(newValue, options);
     }
@@ -180,6 +201,7 @@ export const [
       setDefaultValue: defaultValue.set,
       setDisabled,
       setOrientation,
+      isNavigating,
     } satisfies NgpRadioGroupState<T>;
   },
 );

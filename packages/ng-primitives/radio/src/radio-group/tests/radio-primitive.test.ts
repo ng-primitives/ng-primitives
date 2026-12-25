@@ -1,11 +1,34 @@
 import { Dir } from '@angular/cdk/bidi';
+import { Component, input, ViewEncapsulation } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { fireEvent, render } from '@testing-library/angular';
+import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { NgpRadioIndicator } from '../../radio-indicator/radio-indicator';
 import { NgpRadioItem } from '../../radio-item/radio-item';
 import { NgpRadioGroup } from '../radio-group';
 import { NgpRadioGroupStateToken } from '../radio-group-state';
+
+@Component({
+  selector: 'app-shadow-radio',
+  imports: [NgpRadioItem],
+  template: `
+    <div [ngpRadioItemValue]="value()" ngpRadioItem>{{ value() }}</div>
+  `,
+  encapsulation: ViewEncapsulation.ShadowDom,
+})
+class ShadowRadio {
+  readonly value = input.required<string>();
+}
+
+@Component({
+  selector: 'app-shadow-field',
+  template: `
+    <input />
+  `,
+  encapsulation: ViewEncapsulation.ShadowDom,
+})
+class ShadowField {}
 
 describe('NgpRadioGroup', () => {
   describe('roles & attributes', () => {
@@ -285,25 +308,197 @@ describe('NgpRadioGroup', () => {
   });
 
   describe('focus behaviour', () => {
-    it('should select an item when it receives focus', async () => {
+    const template = `
+      <button>Before</button>
+      <div ngpRadioGroup [ngpRadioGroupDefaultValue]="defaultValue" (ngpRadioGroupValueChange)="valueChange($event)">
+        <div ngpRadioItem ngpRadioItemValue="1">One</div>
+        <div ngpRadioItem ngpRadioItemValue="2" [ngpRadioItemDisabled]="twoDisabled">Two</div>
+        <div ngpRadioItem ngpRadioItemValue="3">Three</div>
+      </div>
+      <button>After</button>
+    `;
+
+    async function renderGroup({ defaultValue = null as string | null, twoDisabled = false } = {}) {
       const valueChange = vi.fn();
-      const { getByRole, detectChanges } = await render(
+      const { getByRole } = await render(template, {
+        imports: [NgpRadioGroup, NgpRadioItem],
+        componentProperties: { valueChange, defaultValue, twoDisabled },
+      });
+      const radio = (name: string) => getByRole('radio', { name });
+      const button = (name: string) => getByRole('button', { name });
+      return { valueChange, radio, button };
+    }
+
+    it.each([
+      ['Tab', 'Before', '{Tab}'],
+      ['Shift+Tab', 'After', '{Shift>}{Tab}{/Shift}'],
+    ])('should not check an item when %s enters a group without a value', async (_, from, keys) => {
+      const { valueChange, radio, button } = await renderGroup();
+
+      button(from).focus();
+      await userEvent.keyboard(keys);
+
+      expect(radio('One')).toHaveFocus();
+      expect(radio('One')).toHaveAttribute('aria-checked', 'false');
+      expect(valueChange).not.toHaveBeenCalled();
+    });
+
+    it('should keep the value of a disabled checked item when Tab enters the group', async () => {
+      const { valueChange, radio, button } = await renderGroup({
+        defaultValue: '2',
+        twoDisabled: true,
+      });
+
+      button('Before').focus();
+      await userEvent.keyboard('{Tab}');
+
+      expect(radio('One')).toHaveFocus();
+      expect(radio('Two')).toHaveAttribute('aria-checked', 'true');
+      expect(valueChange).not.toHaveBeenCalled();
+    });
+
+    it.each(['div', 'button'])(
+      'should keep the value when Tab moves on from a disabled checked %s that was clicked',
+      async tag => {
+        const valueChange = vi.fn();
+        const { getByRole } = await render(
+          `<div ngpRadioGroup ngpRadioGroupDefaultValue="1" (ngpRadioGroupValueChange)="valueChange($event)">
+            <${tag} ngpRadioItem ngpRadioItemValue="1" ngpRadioItemDisabled>One</${tag}>
+            <${tag} ngpRadioItem ngpRadioItemValue="2">Two</${tag}>
+          </div>`,
+          { imports: [NgpRadioGroup, NgpRadioItem], componentProperties: { valueChange } },
+        );
+
+        await userEvent.click(getByRole('radio', { name: 'One' }));
+        expect(getByRole('radio', { name: 'One' })).toHaveFocus();
+        await userEvent.keyboard('{Tab}');
+
+        expect(getByRole('radio', { name: 'Two' })).toHaveFocus();
+        expect(getByRole('radio', { name: 'One' })).toHaveAttribute('aria-checked', 'true');
+        expect(valueChange).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should not check an item when Shift+Tab returns to it from a field inside it', async () => {
+      const valueChange = vi.fn();
+      const { getByRole } = await render(
         `<div ngpRadioGroup (ngpRadioGroupValueChange)="valueChange($event)">
-          <div ngpRadioItem ngpRadioItemValue="1">One</div>
-          <div ngpRadioItem ngpRadioItemValue="2">Two</div>
+          <div ngpRadioItem ngpRadioItemValue="1" aria-label="Other"><input /></div>
+        </div>`,
+        { imports: [NgpRadioGroup, NgpRadioItem], componentProperties: { valueChange } },
+      );
+
+      getByRole('textbox').focus();
+      await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+
+      expect(getByRole('radio')).toHaveFocus();
+      expect(valueChange).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['outside the group', 'Before'],
+      ['another item', 'One'],
+    ])('should not check an item a script focuses from %s', async (_, from) => {
+      const { valueChange, radio, button } = await renderGroup();
+
+      (from === 'Before' ? button(from) : radio(from)).focus();
+      radio('Two').focus();
+
+      expect(radio('Two')).toHaveFocus();
+      expect(radio('Two')).toHaveAttribute('aria-checked', 'false');
+      expect(valueChange).not.toHaveBeenCalled();
+    });
+
+    it('should not check an item a script focuses while another key is pressed', async () => {
+      const { valueChange, radio } = await renderGroup();
+
+      radio('One').focus();
+      radio('One').addEventListener('keydown', () => radio('Two').focus());
+      await userEvent.keyboard('{Enter}');
+
+      expect(radio('Two')).toHaveFocus();
+      expect(valueChange).not.toHaveBeenCalled();
+    });
+
+    it('should check the item an arrow key lands on when each item has its own shadow root', async () => {
+      const valueChange = vi.fn();
+      const { container } = await render(
+        `<div ngpRadioGroup (ngpRadioGroupValueChange)="valueChange($event)">
+          <app-shadow-radio value="1" />
+          <app-shadow-radio value="2" />
+        </div>`,
+        { imports: [NgpRadioGroup, ShadowRadio], componentProperties: { valueChange } },
+      );
+      const [one, two] = Array.from(
+        container.querySelectorAll('app-shadow-radio'),
+        host => host.shadowRoot!.querySelector<HTMLElement>('[role="radio"]')!,
+      );
+
+      one.focus();
+      fireEvent.keyDown(one, { key: 'ArrowRight', composed: true });
+
+      expect(two.matches(':focus')).toBe(true);
+      expect(valueChange).toHaveBeenCalledExactlyOnceWith('2');
+    });
+
+    it('should check the focused item with Space', async () => {
+      const { valueChange, radio, button } = await renderGroup();
+
+      button('Before').focus();
+      await userEvent.keyboard('{Tab} ');
+
+      expect(radio('One')).toHaveAttribute('aria-checked', 'true');
+      expect(valueChange).toHaveBeenCalledExactlyOnceWith('1');
+    });
+
+    it('should leave Space to a field in the shadow root of the item', async () => {
+      const valueChange = vi.fn();
+      const { getByRole } = await render(
+        `<div ngpRadioGroup (ngpRadioGroupValueChange)="valueChange($event)">
+          <app-shadow-field ngpRadioItem ngpRadioItemValue="1" />
         </div>`,
         {
-          imports: [NgpRadioGroup, NgpRadioItem],
+          imports: [NgpRadioGroup, NgpRadioItem, ShadowField],
           componentProperties: { valueChange },
         },
       );
+      const field = getByRole('radio').shadowRoot!.querySelector('input')!;
 
-      const radioTwo = getByRole('radio', { name: 'Two' });
-      radioTwo.focus();
-      detectChanges();
+      field.focus();
+      await userEvent.keyboard('x y');
 
-      expect(valueChange).toHaveBeenCalledWith('2');
-      expect(radioTwo).toHaveAttribute('data-checked', '');
+      expect(field).toHaveValue('x y');
+      expect(valueChange).not.toHaveBeenCalled();
+    });
+
+    it('should check the item an arrow key lands on after entering without a value', async () => {
+      const { valueChange, radio, button } = await renderGroup();
+
+      button('Before').focus();
+      await userEvent.keyboard('{Tab}{ArrowRight}');
+
+      expect(radio('Two')).toHaveFocus();
+      expect(radio('Two')).toHaveAttribute('aria-checked', 'true');
+      expect(valueChange).toHaveBeenCalledExactlyOnceWith('2');
+    });
+
+    it('should not check an item when focus comes from another group', async () => {
+      const valueChange = vi.fn();
+      const { getByRole } = await render(
+        `<div ngpRadioGroup>
+          <div ngpRadioItem ngpRadioItemValue="a">A</div>
+        </div>
+        <div ngpRadioGroup (ngpRadioGroupValueChange)="valueChange($event)">
+          <div ngpRadioItem ngpRadioItemValue="b">B</div>
+        </div>`,
+        { imports: [NgpRadioGroup, NgpRadioItem], componentProperties: { valueChange } },
+      );
+
+      getByRole('radio', { name: 'A' }).focus();
+      await userEvent.keyboard('{Tab}');
+
+      expect(getByRole('radio', { name: 'B' })).toHaveFocus();
+      expect(valueChange).not.toHaveBeenCalled();
     });
 
     it('should not select a disabled item when it receives focus', async () => {
@@ -792,8 +987,6 @@ describe('NgpRadioGroup', () => {
       );
       detectChanges();
 
-      // tabbing into the group lands on whichever item holds the tab stop, and a
-      // radio group selects on focus, so the tab stop must already be the checked item
       const tabStop = getAllByRole('radio').find(
         item => item.getAttribute('tabindex') === '0',
       ) as HTMLElement;
