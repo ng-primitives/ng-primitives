@@ -197,21 +197,145 @@ describe('NgpOverlay attach lifecycle', () => {
     expect(screen.queryByTestId('panel')).not.toBeInTheDocument();
   });
 
-  it('does not open a child while its kept-mounted parent is still waiting to show', async () => {
-    const { create, other } = await setup();
-    let showDelay = 0;
-    const parent = create({ keepMounted: signal(true), showDelay: () => showDelay });
+  it('does not open from a trigger in a kept-mounted panel that is still waiting to show', async () => {
+    const { create } = await setup();
+    const showDelay = signal(0);
+    const parent = create({ keepMounted: signal(true), showDelay });
     await parent.show();
-    const child = create({ triggerElement: other, injector: BasePanel.latest!.injector });
+    const child = create({
+      content: signal(Panel),
+      triggerElement: screen.getByTestId('base'),
+      injector: BasePanel.latest!.injector,
+    });
     parent.hideImmediate();
     await waitFor(() => expect(parent.isOpen()).toBe(false));
 
-    showDelay = 100;
+    await child.show();
+    expect(child.isOpen()).toBe(false);
+
+    showDelay.set(10_000);
     void parent.show();
     await child.show();
-    parent.hide();
 
     expect(child.isOpen()).toBe(false);
+  });
+
+  describe('from a trigger outside the panel of the injected parent', () => {
+    /** A child that injects the parent, as content of a dialog opened from a menu item does. */
+    async function setupOutside(config: Partial<NgpOverlayConfig<unknown>> = {}) {
+      const { create, fixture, other } = await setup();
+      const parent = create(config);
+      await parent.show();
+      const injector = Injector.create({
+        parent: fixture.componentInstance.injector,
+        providers: [{ provide: NgpOverlay, useValue: parent }],
+      });
+      const child = create({ content: signal(Panel), triggerElement: other, injector });
+      return { child, create, fixture, injector, other, parent };
+    }
+
+    it('opens once the parent has closed', async () => {
+      const { child, parent } = await setupOutside();
+      parent.hideImmediate();
+      await waitFor(() => expect(parent.isOpen()).toBe(false));
+
+      await child.show();
+
+      expect(child.isOpen()).toBe(true);
+    });
+
+    it('opens once the parent has been destroyed', async () => {
+      const { child, parent } = await setupOutside();
+      parent.destroy();
+      await waitFor(() => expect(parent.isOpen()).toBe(false));
+
+      await child.show();
+
+      expect(child.isOpen()).toBe(true);
+    });
+
+    it('opens while the parent is waiting to show again', async () => {
+      const showDelay = signal(0);
+      const { child, parent } = await setupOutside({ showDelay });
+      parent.hideImmediate();
+      await waitFor(() => expect(parent.isOpen()).toBe(false));
+      showDelay.set(10_000);
+      void parent.show();
+
+      await child.show();
+
+      expect(parent.isOpen()).toBe(false);
+      expect(child.isOpen()).toBe(true);
+    });
+
+    it('opens during the exit animation of the parent and stays open after it', async () => {
+      const { child, parent } = await setupOutside();
+      const root = parent.getElements()[0];
+      const exit = heldAnimation();
+      root.getAnimations = () => [exit.animation];
+      parent.hide();
+      await waitFor(() => expect(root).toHaveAttribute('data-exit'));
+
+      await child.show();
+      expect(child.isOpen()).toBe(true);
+
+      exit.finish();
+      await waitFor(() => expect(parent.isOpen()).toBe(false));
+      expect(child.isOpen()).toBe(true);
+    });
+
+    it('opens when the parent closes before the show delay is over', async () => {
+      const { child, parent } = await setupOutside();
+      const opened = child.show();
+      parent.hideImmediate();
+
+      await opened;
+
+      expect(child.isOpen()).toBe(true);
+    });
+
+    it('opens when requested while the content of the parent is swapped', async () => {
+      const content = signal<NgpOverlayContent<unknown>>(BasePanel);
+      const { child, fixture, parent } = await setupOutside({ content });
+      let opened: Promise<void> | undefined;
+      BasePanel.onDestroy = () => (opened = child.show());
+
+      content.set(Panel);
+      fixture.detectChanges();
+      await waitFor(() => expect(opened).toBeDefined());
+      await opened;
+
+      expect(parent.isOpen()).toBe(true);
+      expect(child.isOpen()).toBe(true);
+    });
+
+    it('closes with the parent when that has been opened again', async () => {
+      const { child, parent } = await setupOutside();
+      parent.hideImmediate();
+      await waitFor(() => expect(parent.isOpen()).toBe(false));
+      await parent.show();
+
+      await child.show();
+      expect(child.isOpen()).toBe(true);
+
+      parent.hideImmediate();
+      await waitFor(() => expect(child.isOpen()).toBe(false));
+    });
+
+    it('opens when the trigger only enters the document after the request', async () => {
+      const { create, injector, other, parent } = await setupOutside();
+      parent.hideImmediate();
+      await waitFor(() => expect(parent.isOpen()).toBe(false));
+      const triggerElement = document.createElement('button');
+      const child = create({ content: signal(Panel), triggerElement, injector });
+
+      const opened = child.show();
+      other.after(triggerElement);
+      await opened;
+
+      expect(child.isOpen()).toBe(true);
+      triggerElement.remove();
+    });
   });
 
   it('returns focus when a child that is still mounting closes its parent', async () => {

@@ -186,7 +186,10 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
             {
               write: () => {
                 initialFocusRender = undefined;
-                if (isCurrent?.() === false) {
+                // Content of a dialog opened from a menu item injects the menu without being in it.
+                const isInOverlay =
+                  overlayRegistry.findPanelOwner(element.nativeElement)?.overlay === overlay;
+                if (isInOverlay && isCurrent?.() === false) {
                   return;
                 }
                 if (!focusAutofocusElement() && !focusInitialElement()) {
