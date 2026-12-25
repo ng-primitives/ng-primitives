@@ -335,6 +335,24 @@ describe('soft-disabled menu items', () => {
     });
   });
 
+  it('closes when the item is fully disabled and stays closed when enabled again', async () => {
+    const fixture = await openMenu();
+    const { disabled, trigger } = fixture.componentInstance;
+    const element = screen.getByTestId('submenu-trigger');
+    trigger().show();
+    await screen.findByTestId('submenu');
+
+    disabled.set(true);
+    await waitFor(() => expect(screen.queryByTestId('submenu')).not.toBeInTheDocument());
+    expect(element).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('root-menu')).toBeInTheDocument();
+
+    disabled.set(false);
+    fixture.detectChanges();
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    expect(screen.queryByTestId('submenu')).not.toBeInTheDocument();
+  });
+
   it.each(['hover', 'click', 'show'] as const)(
     'does not open the submenu of a fully disabled item on %s',
     async method => {
