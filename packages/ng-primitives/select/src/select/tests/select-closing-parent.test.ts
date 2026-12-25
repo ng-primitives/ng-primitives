@@ -1,13 +1,28 @@
-import { Component, viewChild } from '@angular/core';
+import { Component, Directive, input, OnInit, viewChild } from '@angular/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { NgpPopover, NgpPopoverTrigger } from 'ng-primitives/popover';
+import { injectOverlay, NgpOverlay } from 'ng-primitives/portal';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { NgpSelect, NgpSelectDropdown, NgpSelectOption, NgpSelectPortal } from '../../index';
+
+type MountHook = (overlay: NgpOverlay<unknown>) => void;
+
+/** Runs a hook while the dropdown it sits in is still mounting. */
+@Directive({ selector: '[mountHook]' })
+class RunOnMount implements OnInit {
+  readonly mountHook = input<MountHook>();
+  private readonly overlay = injectOverlay();
+
+  ngOnInit(): void {
+    this.mountHook()?.(this.overlay);
+  }
+}
 
 @Component({
   imports: [
     NgpPopover,
     NgpPopoverTrigger,
+    RunOnMount,
     NgpSelect,
     NgpSelectDropdown,
     NgpSelectOption,
@@ -17,9 +32,9 @@ import { NgpSelect, NgpSelectDropdown, NgpSelectOption, NgpSelectPortal } from '
     <button [ngpPopoverTrigger]="popover" data-testid="popover-trigger">Popover</button>
     <ng-template #popover>
       <div ngpPopover data-testid="popover">
-        <div (ngpSelectOpenChange)="changes.push($event)" ngpSelect data-testid="select">
+        <div (ngpSelectOpenChange)="report($event)" ngpSelect data-testid="select">
           Pick one
-          <div *ngpSelectPortal ngpSelectDropdown data-testid="dropdown">
+          <div *ngpSelectPortal [mountHook]="onMount" ngpSelectDropdown data-testid="dropdown">
             <div ngpSelectOption ngpSelectOptionValue="Apple">Apple</div>
           </div>
         </div>
@@ -30,6 +45,13 @@ import { NgpSelect, NgpSelectDropdown, NgpSelectOption, NgpSelectPortal } from '
 class SelectInPopover {
   readonly changes: boolean[] = [];
   readonly popover = viewChild.required(NgpPopoverTrigger);
+  onMount?: MountHook;
+  onReport?: (open: boolean) => void;
+
+  report(open: boolean): void {
+    this.changes.push(open);
+    this.onReport?.(open);
+  }
 }
 
 /** Lets a cancelled open settle: its timer has run, and so have the promises behind it. */
@@ -88,6 +110,28 @@ describe('NgpSelect in a popover that closes', () => {
     fireEvent.click(screen.getByTestId('select'));
     await waitFor(() => expect(screen.queryByTestId('dropdown')).not.toBeInTheDocument());
     expect(changes).toEqual([true, false]);
+  });
+
+  it('keeps the report of an open requested from the report of a close', async () => {
+    const { changes, fixture } = await setup();
+    const host = fixture.componentInstance;
+    host.onMount = overlay => {
+      host.onMount = undefined;
+      overlay.hide();
+    };
+    host.onReport = open => {
+      if (!open) {
+        host.onReport = undefined;
+        fireEvent.click(screen.getByTestId('select'));
+      }
+    };
+    fixture.detectChanges();
+
+    fireEvent.click(screen.getByTestId('select'));
+    await screen.findByTestId('dropdown');
+    await settle();
+
+    expect(changes).toEqual([true, false, true]);
   });
 
   it('opens and closes with one report each', async () => {
