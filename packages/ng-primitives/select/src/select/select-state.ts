@@ -539,7 +539,9 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
 
         if (!open()) {
           // The open was cancelled before the dropdown mounted, so nothing closes to report it.
-          if (announcedOpen && !destroyRef.destroyed) {
+          // The report stands when another open has taken its place.
+          const replaced = overlay()?.isOpenPending() ?? false;
+          if (announcedOpen && !replaced && !destroyRef.destroyed) {
             announcedOpen = false;
             onOpenChange?.(false);
           }

@@ -342,7 +342,9 @@ export class NgpCombobox {
 
     if (!this.open()) {
       // The open was cancelled before the dropdown mounted, so nothing closes to report it.
-      if (this.announcedOpen && !this.destroyRef.destroyed) {
+      // The report stands when another open has taken its place.
+      const replaced = this.overlay()?.isOpenPending() ?? false;
+      if (this.announcedOpen && !replaced && !this.destroyRef.destroyed) {
         this.announcedOpen = false;
         this.openChange.emit(false);
       }
