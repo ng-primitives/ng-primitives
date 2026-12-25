@@ -2263,11 +2263,14 @@ describe('NgpPopover', () => {
     );
 
     it('should restore focus when replacement content closes during initialization', async () => {
+      let mounted = false;
+
       @Directive({ selector: '[closeOnInit]' })
       class CloseOnInit implements OnInit {
         private readonly overlay = injectOverlay();
 
         ngOnInit(): void {
+          mounted = true;
           this.overlay?.hide({ restoreFocus: true });
         }
       }
@@ -2299,6 +2302,7 @@ describe('NgpPopover', () => {
       fixture.detectChanges();
 
       await waitFor(() => {
+        expect(mounted).toBe(true);
         expect(trigger).toHaveFocus();
         expect(trigger).toHaveAttribute('aria-expanded', 'false');
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
