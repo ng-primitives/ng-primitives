@@ -838,6 +838,15 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   }
 
   /**
+   * Whether a requested open has yet to mount. A `show()` that was cancelled can settle after
+   * another one has taken its place.
+   * @internal
+   */
+  isOpenPending(): boolean {
+    return this.opening !== null;
+  }
+
+  /**
    * Whether the overlay may open, and a check whether that still holds when it is about to.
    *
    * The panel the trigger sits in has to stay open. The injected parent alone does not decide:
@@ -2001,7 +2010,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    */
   private async destroyOverlay({
     immediate,
-    forceDestroy,
+    // A close deferred by an attach can run after `destroy()` was called.
+    forceDestroy = this.forceDestroyed,
   }: OverlayDestroyOptions = {}): Promise<void> {
     const portal = this.portal();
 
