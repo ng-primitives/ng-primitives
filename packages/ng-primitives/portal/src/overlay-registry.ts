@@ -102,7 +102,10 @@ export interface NgpOverlayEntry {
   cascadeClose?: boolean;
 }
 
-type NgpPanelOwner = Pick<NgpOverlayEntry, 'id' | 'overlay' | 'getElements'>;
+type NgpPanelOwner = Pick<
+  NgpOverlayEntry,
+  'id' | 'parentId' | 'overlay' | 'getElements' | 'cascadeClose'
+>;
 
 /**
  * Minimal overlay reference needed by the registry.
@@ -219,25 +222,14 @@ export class NgpOverlayRegistry {
     }
   }
 
-  /**
-   * Whether `element` is in a descendant of `id` that closes with it, open or still animating
-   * out.
-   * @internal
-   */
-  containsDescendant(id: string, element: Element): boolean {
-    return this.getCascadingDescendants(id, true).some(entry =>
-      entry.getElements().some(root => root.contains(element)),
-    );
-  }
-
   /** Forget an overlay `deregister()` kept as closing, once its exit animation has ended. */
   releaseClosing(id: string): void {
     this.closing.delete(id);
   }
 
   /**
-   * Whether `element` is in an overlay that closes with `ancestorId`, open or still animating
-   * out. The overlay whose element sits innermost around it decides, so a closing child
+   * Whether `element` is in an overlay that closes with `ancestorId`, open, still mounting or
+   * still animating out. The overlay whose element sits innermost around it decides, so a closing child
    * rendered inside an unrelated open overlay is still judged by its own parent chain.
    */
   isInDescendant(element: Element, ancestorId: string): boolean {
@@ -250,27 +242,29 @@ export class NgpOverlayRegistry {
       }
     }
 
-    let closing: { id: string; host: Element } | null = null;
-    for (const [id, entry] of this.closing) {
+    let unsettled: { id: string; host: Element } | null = null;
+    for (const [id, entry] of [...this.closing, ...this.transitioningPanels]) {
       const host = entry.getElements().find(el => el.contains(element));
-      if (host && (!closing || closing.host.contains(host))) {
-        closing = { id, host };
+      if (host && (!unsettled || unsettled.host.contains(host))) {
+        unsettled = { id, host };
       }
     }
 
-    if (closing && (!open || open.host.contains(closing.host))) {
-      return this.cascadesTo(closing.id, ancestorId);
+    if (unsettled && (!open || open.host.contains(unsettled.host))) {
+      return this.cascadesTo(unsettled.id, ancestorId);
     }
     return open !== null && this.cascadesTo(open.id, ancestorId);
   }
 
-  /** Whether `id` closes with `ancestorId`, walking parents through open and closing overlays. */
+  /** Whether `id` closes with `ancestorId`, walking parents through all tracked overlays. */
   private cascadesTo(id: string, ancestorId: string): boolean {
     const visited = new Set<string>();
     for (let currentId: string | null = id; currentId && !visited.has(currentId); ) {
       visited.add(currentId);
       const entry: Pick<NgpOverlayEntry, 'parentId' | 'cascadeClose'> | undefined =
-        this.entries.find(e => e.id === currentId) ?? this.closing.get(currentId);
+        this.entries.find(e => e.id === currentId) ??
+        this.closing.get(currentId) ??
+        this.transitioningPanels.get(currentId);
       if (!entry || entry.cascadeClose === false) {
         return false;
       }
@@ -306,9 +300,8 @@ export class NgpOverlayRegistry {
    * Descendants of `id` that close along with it. The walk stops at an entry that opted
    * out, leaving its own subtree open too.
    */
-  private getCascadingDescendants(id: string, includeExiting = false): NgpOverlayEntry[] {
-    const entries = includeExiting ? [...this.entries, ...this.closing.values()] : this.entries;
-    return this.collectDescendants(id, entry => entry.cascadeClose !== false, entries);
+  private getCascadingDescendants(id: string): NgpOverlayEntry[] {
+    return this.collectDescendants(id, entry => entry.cascadeClose !== false);
   }
 
   /**
@@ -318,11 +311,10 @@ export class NgpOverlayRegistry {
   private collectDescendants(
     id: string,
     include: (entry: NgpOverlayEntry) => boolean = () => true,
-    entries = this.entries,
   ): NgpOverlayEntry[] {
     const childrenByParent = new Map<string, NgpOverlayEntry[]>();
 
-    for (const entry of entries) {
+    for (const entry of this.entries) {
       if (entry.parentId === null) {
         continue;
       }
@@ -382,23 +374,15 @@ export class NgpOverlayRegistry {
 
   /** @internal */
   findPanelOwner(element: HTMLElement): NgpPanelOwner | null {
-    // The innermost panel around the element owns it, whatever its lifetime, so a trigger in
-    // a closing panel rendered inside an open one is still judged by the closing panel.
-    // Later candidates win a tie: transitioning over open, newer over older, open over closing.
-    let owner: NgpPanelOwner | null = null;
-    let ownerRoot: HTMLElement | null = null;
-    for (const candidate of [
-      ...this.closing.values(),
-      ...this.entries,
-      ...this.transitioningPanels.values(),
-    ]) {
-      const root = candidate.getElements().find(el => el.contains(element));
-      if (root && (!ownerRoot || ownerRoot.contains(root))) {
-        owner = candidate;
-        ownerRoot = root;
-      }
-    }
-    return owner;
+    const contains = (owner: NgpPanelOwner) =>
+      owner.getElements().some(root => root.contains(element));
+
+    return (
+      [...this.transitioningPanels.values()].reverse().find(contains) ??
+      this.findContainingEntry(element) ??
+      [...this.closing.values()].find(contains) ??
+      null
+    );
   }
 
   private findContainingEntry(element: HTMLElement): NgpOverlayEntry | null {

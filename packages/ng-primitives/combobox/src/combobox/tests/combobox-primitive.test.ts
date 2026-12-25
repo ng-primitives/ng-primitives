@@ -22,6 +22,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { userEvent } from '@testing-library/user-event';
 import { NgpDialog, NgpDialogContext, NgpDialogManager } from 'ng-primitives/dialog';
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
+import { userEvent as browserUserEvent } from 'vitest/browser';
 import { NgpComboboxButton } from '../../combobox-button/combobox-button';
 import { NgpComboboxDropdown } from '../../combobox-dropdown/combobox-dropdown';
 import { NgpComboboxInput } from '../../combobox-input/combobox-input';
@@ -701,6 +702,69 @@ describe('NgpCombobox', () => {
       await userEvent.keyboard('{arrowup}');
       expect(options[options.length - 1]).toHaveAttribute('data-active');
     });
+
+    it.each(['{ArrowDown}', '{ArrowUp}'])(
+      'should keep the active option on %s when typing disabled every option',
+      async key => {
+        @Component({
+          imports: [
+            NgpCombobox,
+            NgpComboboxDropdown,
+            NgpComboboxInput,
+            NgpComboboxOption,
+            NgpComboboxPortal,
+            CaptureComboboxStateDirective,
+          ],
+          template: `
+            <div captureComboboxState ngpCombobox>
+              <input (input)="loading.set(true)" ngpComboboxInput />
+
+              <div *ngpComboboxPortal ngpComboboxDropdown>
+                @for (option of ['Apple', 'Apricot', 'Avocado']; track option) {
+                  <div
+                    [ngpComboboxOptionValue]="option"
+                    [ngpComboboxOptionDisabled]="loading()"
+                    ngpComboboxOption
+                  >
+                    {{ option }}
+                  </div>
+                }
+              </div>
+            </div>
+          `,
+        })
+        class SearchComboboxComponent {
+          readonly loading = signal(false);
+          readonly comboboxState = viewChild.required(CaptureComboboxStateDirective);
+        }
+
+        const { fixture } = await render(SearchComboboxComponent);
+        const input = screen.getByRole('combobox');
+        input.focus();
+
+        // the arrow that opens the dropdown activates the option at its own end of the list
+        await browserUserEvent.keyboard(key);
+        await waitFor(() => expect(input).toHaveAttribute('aria-activedescendant'));
+        const activeId = input.getAttribute('aria-activedescendant');
+
+        await browserUserEvent.keyboard('a');
+        fixture.detectChanges();
+
+        // answer "enabled" after 300 calls, so an endless search fails the test, not the browser
+        let calls = 0;
+        for (const option of fixture.componentInstance.comboboxState().state().options()) {
+          const disabled = option.disabled;
+          Object.defineProperty(option, 'disabled', {
+            value: () => ++calls <= 300 && disabled(),
+          });
+        }
+
+        await browserUserEvent.keyboard(key);
+
+        expect(input).toHaveAttribute('aria-activedescendant', activeId);
+        expect(calls).toBe(3);
+      },
+    );
 
     it('should allow caret navigation with Home and End keys when dropdown is closed', async () => {
       const { fixture } = await render(TestComponent);

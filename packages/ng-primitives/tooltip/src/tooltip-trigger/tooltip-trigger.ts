@@ -74,7 +74,8 @@ export class NgpTooltipTrigger<T = null> {
   });
 
   /**
-   * Define the delay before the tooltip is displayed.
+   * Define the delay before the tooltip is displayed on hover or by `show()`. Keyboard,
+   * screen-reader and programmatic focus skip it.
    * @default 500
    */
   readonly showDelay = input<number, NumberInput>(this.config.showDelay, {
@@ -226,9 +227,10 @@ export class NgpTooltipTrigger<T = null> {
 
   /**
    * Show the tooltip programmatically (skips cooldown so multiple tooltips can coexist).
+   * @param immediate Skip the show delay.
    */
-  show(): void {
-    return this.state.show();
+  show(immediate = false): void {
+    return this.state.show(immediate);
   }
 
   /**

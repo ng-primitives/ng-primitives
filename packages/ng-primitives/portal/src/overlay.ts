@@ -309,9 +309,23 @@ export type NgpOverlayTemplateContext<T> = {
   $implicit: T;
 };
 
-interface OverlayAttachment {
+interface NgpPanelParent {
+  id: string;
+  overlay: NgpOverlayRef;
+}
+
+/** A view that `keepMounted` keeps alive while the overlay is closed. */
+interface KeptMountedView<T> {
+  portal: NgpPortal;
+  content: NgpOverlayContent<T>;
+  outletElement: HTMLElement | null;
+}
+
+interface OverlayAttachment<T> {
   isCurrent: () => boolean;
   portal?: NgpPortal;
+  /** The kept-mounted view being put back, if this attach reuses one. */
+  reused?: KeptMountedView<T>;
   releaseOwner?: () => void;
   close?: () => void;
 }
@@ -407,7 +421,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
   // The same request owns the show delay and the synchronous portal attach.
   private opening: OverlayOpenRequest | null = null;
-  private attaching: OverlayAttachment | null = null;
+  private attaching: OverlayAttachment<T> | null = null;
 
   // While swapping content, the overlay stays open even though neither portal is mounted.
   private readonly replacement = signal<{ previousPortal: NgpPortal; hadFocus: boolean } | null>(
@@ -429,11 +443,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    * The registered outlet is kept too: the reused view does not construct its directive
    * again, so nothing would re-register it.
    */
-  private keptMounted: {
-    portal: NgpPortal;
-    content: NgpOverlayContent<T>;
-    outletElement: HTMLElement | null;
-  } | null = null;
+  private keptMounted: KeptMountedView<T> | null = null;
 
   /**
    * The container the current open attached into. A content swap while open re-attaches
@@ -717,11 +727,13 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    * trigger the place to return focus to even when the browser did not focus it.
    * @param options.pressTarget Where in the trigger the press that opened it landed: focus returns
    * to the element that press would focus, if any.
+   * @param options.immediate Whether to skip the show delay.
    */
   show(options?: {
     skipCooldown?: boolean;
     fromTriggerPress?: boolean;
     pressTarget?: Element;
+    immediate?: boolean;
   }): Promise<void> {
     return new Promise<void>(resolve => {
       const canOpen = this.config.captureOpenGuard?.();
@@ -755,15 +767,22 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
         return;
       }
 
-      if (this.opening?.isCurrent()) {
-        this.opening.press = this.pressOf(options) ?? this.opening.press;
-        this.opening.resolvers.push(resolve);
+      // An open is already scheduled: join it rather than starting a second one, so this
+      // caller settles when that open completes (or when it is cancelled).
+      const scheduled = this.opening?.isCurrent() ? this.opening : null;
+      const canReschedule = options?.immediate && scheduled?.cancelTimer !== undefined;
+      if (scheduled && !canReschedule) {
+        scheduled.press = this.pressOf(options) ?? scheduled.press;
+        scheduled.resolvers.push(resolve);
         return;
       }
+
+      // An immediate show reschedules it without the delay, keeping whoever already waits.
+      const waiting = scheduled?.resolvers.splice(0) ?? [];
       this.cancelOpening();
 
       // Use the provided delay or fall back to config
-      let delay = readOption(this.config.showDelay) ?? 0;
+      let delay = options?.immediate ? 0 : (readOption(this.config.showDelay) ?? 0);
       let isInstantDueToCooldown = false;
 
       // Check cooldown regardless of delay value - we need to detect instant transitions
@@ -790,9 +809,9 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
           this.opening === request &&
           (canOpen?.() ?? true) &&
           (parentIsCurrent?.() ?? true) &&
-          (!parent || this.resolveParent()?.id === parent.id),
-        press: this.pressOf(options),
-        resolvers: [resolve],
+          this.canOpenFrom(parent),
+        press: this.pressOf(options) ?? scheduled?.press ?? null,
+        resolvers: [...waiting, resolve],
       };
       this.opening = request;
       request.cancelTimer = this.disposables.setTimeout(() => {
@@ -810,6 +829,16 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
         }
       }, delay);
     });
+  }
+
+  /** Whether the trigger is still in the panel it was in, or was put into one that is open. */
+  private canOpenFrom(parent: NgpPanelParent | null): boolean {
+    const current = this.resolveParent();
+
+    if (parent || !current) {
+      return current?.id === parent?.id;
+    }
+    return !(current.overlay instanceof NgpOverlay) || current.overlay.captureOpenCycle()();
   }
 
   private cancelOpening(): void {
@@ -851,7 +880,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       !this.closeRequested() &&
       !this.forceDestroyed &&
       !this.isClosing() &&
-      (this.isOpen() || this.opening !== null) &&
+      (this.isOpen() || this.attaching !== null) &&
       (canOpen?.() ?? true);
     return isCurrent() ? isCurrent : () => false;
   }
@@ -1200,14 +1229,16 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     if (includeTransitioning) {
       // CDK runs view hooks before attach returns the portal's root elements.
       const replacement = this.replacement();
-      return (
+      const contained =
         (element === this.document.body && replacement?.hadFocus === true) ||
         (replacement?.previousPortal.getElements().some(root => root.contains(element)) ?? false) ||
         (this.attaching?.portal?.getElements().some(root => root.contains(element)) ?? false) ||
         (this.registeredOutletElement?.contains(element) ?? false) ||
-        (this.destroyingPortal?.getElements().some(root => root.contains(element)) ?? false) ||
-        this.registry.containsDescendant(this.id(), element)
-      );
+        (this.destroyingPortal?.getElements().some(root => root.contains(element)) ?? false);
+
+      if (contained) {
+        return true;
+      }
     }
 
     return this.registry.isInDescendant(element, this.id());
@@ -1275,11 +1306,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     const container = this.openContainer ?? undefined;
 
     try {
-      const releaseOwner = this.registry.trackTransitioningPanel({
-        id: this.id(),
-        overlay: this,
-        getElements: () => portal.getElements(),
-      });
+      const releaseOwner = this.trackTransitioningPanel(() => portal.getElements());
       let generation: number;
       try {
         generation = this.retirePanel();
@@ -1290,17 +1317,18 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
         releaseOwner();
       }
 
+      // Final focus supplied by the old content only applies to that view.
+      if (this.finalFocusReleased) {
+        this.finalFocus = null;
+        this.finalFocusReleased = false;
+      }
+
       const canOpen = this.config.captureOpenGuard?.();
       const isCurrent = () =>
         !this.closeRequested() && generation === this.openGeneration() && (canOpen?.() ?? true);
 
       if (isCurrent() && this.attachPortal(content, true, isCurrent, container)) {
         this.outsideHiding.refresh();
-        // Final focus supplied by the old content only applies to that view.
-        if (this.finalFocusReleased) {
-          this.finalFocus = null;
-          this.finalFocusReleased = false;
-        }
       }
     } finally {
       this.releaseAttachment();
@@ -1543,7 +1571,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    * trigger in the DOM, else the injected one. Inside a dialog the injected one is `null`, as a
    * dialog is not an `NgpOverlay`.
    */
-  private resolveParent(): { id: string; overlay: NgpOverlayRef } | null {
+  private resolveParent(): NgpPanelParent | null {
     const trigger = this.config.triggerElement;
     const containing = trigger ? this.registry.findPanelOwner(trigger) : null;
     const parent = this.parentOverlay;
@@ -1611,7 +1639,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     isCurrent: () => boolean,
     container: HTMLElement = this.resolveContainer(),
   ): boolean {
-    const attachment: OverlayAttachment = { isCurrent };
+    const attachment: OverlayAttachment<T> = { isCurrent };
     this.attaching = attachment;
     this.renderedContent = content;
     this.openContainer = container;
@@ -1625,6 +1653,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       // existing DOM nodes rather than creating a new view/component instance, so the
       // content is not re-instantiated and its one-time setup does not re-run.
       this.keptMounted = null;
+      attachment.reused = keptMounted;
       this.registeredOutletElement = keptMounted.outletElement;
       portal = keptMounted.portal;
     } else {
@@ -1632,6 +1661,12 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       // content (e.g. the overlay's content input changed while it was hidden) -
       // it can't be reused, so its view is destroyed instead of leaking.
       this.discardKeptMounted();
+
+      // Destroying that view can close the overlay again.
+      if (!isCurrent()) {
+        this.abandonAttachment(attachment);
+        return false;
+      }
 
       // Create a new portal with context.
       // The injector is wrapped in EmbeddedViewInjector to work around an Angular 19 bug
@@ -1656,70 +1691,69 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     }
 
     attachment.portal = portal;
-    attachment.releaseOwner = this.registry.trackTransitioningPanel({
-      id: this.id(),
-      overlay: this,
-      getElements: () => {
-        // Constructors can register an outlet before the portal exposes its roots.
-        const outlet = this.registeredOutletElement;
-        const roots = portal.getElements();
-        return roots.length > 0 || !outlet ? roots : [outlet];
-      },
+    attachment.releaseOwner = this.trackTransitioningPanel(() => {
+      // Constructors can register an outlet before the portal exposes its roots.
+      const outlet = this.registeredOutletElement;
+      const roots = portal.getElements();
+      return roots.length > 0 || !outlet ? roots : [outlet];
     });
 
-    let outletElement: HTMLElement | null;
-    try {
-      const options = { immediate, canEnter: () => this.portal() === portal };
-      if (canReuse) {
-        portal.reattach(container, options);
-      } else {
-        portal.attach(container, options);
-      }
+    const options = { immediate, canEnter: () => this.portal() === portal };
+    if (canReuse) {
+      portal.reattach(container, options);
+    } else {
+      portal.attach(container, options);
+    }
 
-      if (this.instantTransition() && isCurrent()) {
-        for (const element of portal.getElements()) {
-          element.setAttribute('data-instant', '');
-        }
+    if (this.instantTransition() && isCurrent()) {
+      for (const element of portal.getElements()) {
+        element.setAttribute('data-instant', '');
       }
+    }
 
-      // Construction and change detection can synchronously close the overlay.
-      if (isCurrent()) {
-        portal.detectChanges();
-      }
-      if (!isCurrent()) {
-        if (attachment.close) {
-          attachment.close();
-        } else {
-          this.closing.next();
-          this.closePortal('program', { onlyIfInside: true });
-        }
-        return false;
-      }
+    // Construction and change detection can synchronously close the overlay.
+    if (isCurrent()) {
+      portal.detectChanges();
+    }
+    if (!isCurrent()) {
+      this.abandonAttachment(attachment);
+      return false;
+    }
 
-      // find a dedicated outlet element
-      // this is the element that has the `data-overlay` attribute
-      // if no such element exists, we use the first element in the portal
-      outletElement = this.findOutletElement(portal);
+    // find a dedicated outlet element
+    // this is the element that has the `data-overlay` attribute
+    // if no such element exists, we use the first element in the portal
+    const outletElement = this.findOutletElement(portal);
 
-      if (!outletElement) {
-        throw new Error(
-          'Overlay element is not available. The overlay content must render an element at its root; move any condition inside that element.',
-        );
-      }
-    } catch (error) {
-      // Nothing else holds the view until it is published, so a failed mount would leave an
-      // orphaned panel in the DOM that a retry renders a second time.
-      if (this.portal() !== portal) {
-        void portal.detach({ immediate: true });
-        this.registeredOutletElement = null;
-      }
-      throw error;
+    if (!outletElement) {
+      throw new Error(
+        'Overlay element is not available. The overlay content must render an element at its root; move any condition inside that element.',
+      );
     }
 
     this.portal.set(portal);
     this.setupPositioning(outletElement);
     this.releaseAttachment();
     return true;
+  }
+
+  private trackTransitioningPanel(getElements: () => HTMLElement[]): () => void {
+    return this.registry.trackTransitioningPanel({
+      id: this.id(),
+      parentId: this.resolveParent()?.id ?? null,
+      overlay: this,
+      getElements,
+    });
+  }
+
+  /** Finish the close that made an attach stale. */
+  private abandonAttachment(attachment: OverlayAttachment<T>): void {
+    if (attachment.close) {
+      attachment.close();
+    } else {
+      this.closing.next();
+      this.closePortal('program', { onlyIfInside: true });
+    }
   }
 
   private releaseAttachment(): void {
@@ -1924,15 +1958,23 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     if (!portal) {
       const provisionalPortal = this.attaching?.portal;
       if (provisionalPortal || (this.replacement() && this.isOpen())) {
-        this.retirePanel();
+        if (provisionalPortal) {
+          this.retirePanel();
+        } else {
+          // `replaceContent()` is closing the descendants already, and one of them asked for this.
+          this.invalidatePanel();
+        }
         if (this.isOpen()) {
           this.deregisterFromRegistry();
           this.disableScrollStrategy();
           this.finishClosing(this.config.overlayType);
         }
-        // Only the attach stack can release a provisional view, once Angular has
-        // finished creating it. It never enters the exit or keep-mounted lifecycle.
-        void provisionalPortal?.detach({ immediate: true });
+        // Only the attach stack can release a provisional view, once Angular has finished
+        // creating it. It has no exit, and only a reused view goes back to being kept mounted.
+        const reused =
+          !forceDestroy && this.config.keepMounted?.() ? this.attaching?.reused : undefined;
+        void provisionalPortal?.detach({ immediate: true, keepMounted: reused !== undefined });
+        this.keptMounted = reused ?? this.keptMounted;
         this.registeredOutletElement = null;
         this.renderedContent = null;
         this.openContainer = null;
