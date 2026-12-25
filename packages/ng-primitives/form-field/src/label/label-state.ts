@@ -1,14 +1,8 @@
 import { Signal, computed } from '@angular/core';
 import { injectElementRef } from 'ng-primitives/internal';
-import {
-  attrBinding,
-  createPrimitive,
-  dataBinding,
-  listener,
-  onDestroy,
-} from 'ng-primitives/state';
-import { onChange } from 'ng-primitives/utils';
+import { attrBinding, createPrimitive, dataBinding, listener } from 'ng-primitives/state';
 import { injectFormFieldState } from '../form-field/form-field-state';
+import { keepIdRegistered } from '../form-field/keep-id-registered';
 
 /**
  * The state interface for the Label primitive.
@@ -107,16 +101,11 @@ export const [NgpLabelStateToken, ngpLabel, injectLabelState, provideLabelState]
     // Event listeners
     listener(element, 'click', onClick);
 
-    // Register with form field and cleanup on destroy
-    formField()?.addLabel(id());
-    onDestroy(() => formField()?.removeLabel(id()));
-
-    // any time the id changes we need to update the registration with the form field
-    onChange(id, (newId, oldId) => {
-      if (oldId) {
-        formField()?.removeLabel(oldId);
-      }
-      formField()?.addLabel(newId);
+    // Register with the form field, following the id as it changes
+    keepIdRegistered({
+      id,
+      add: labelId => formField()?.addLabel(labelId),
+      remove: labelId => formField()?.removeLabel(labelId),
     });
 
     return {

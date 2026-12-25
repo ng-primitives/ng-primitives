@@ -3,13 +3,14 @@ import {
   Injector,
   Signal,
   WritableSignal,
+  afterRenderEffect,
   effect,
   inject,
+  runInInjectionContext,
   signal,
   untracked,
 } from '@angular/core';
 import { NgControl } from '@angular/forms';
-import { onMount } from 'ng-primitives/state';
 import { safeTakeUntilDestroyed } from '../observables/take-until-destroyed';
 
 export interface NgpControlStatus {
@@ -99,7 +100,9 @@ export function controlStatus(): Signal<NgpControlStatus> {
 
   const control = signal<NgControl | null>(null);
 
-  onMount(() => {
+  // Bindings that read the status are written in a later phase of the same render, so they
+  // see it however the hooks happen to be ordered.
+  const populate = (): void => {
     // Try to inject NgControl immediately for initial state
     control.set(inject(NgControl, { optional: true }));
 
@@ -125,7 +128,9 @@ export function controlStatus(): Signal<NgpControlStatus> {
 
     // Set up event subscription for reactive updates
     setupEventSubscription(mountControl, status, destroyRef);
-  });
+  };
+
+  afterRenderEffect({ write: () => runInInjectionContext(injector, populate) }, { injector });
 
   // Use an effect to reactively track status changes.
   // For signal-forms interop controls, the status properties are signals.

@@ -717,11 +717,13 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    * trigger the place to return focus to even when the browser did not focus it.
    * @param options.pressTarget Where in the trigger the press that opened it landed: focus returns
    * to the element that press would focus, if any.
+   * @param options.immediate Whether to skip the show delay.
    */
   show(options?: {
     skipCooldown?: boolean;
     fromTriggerPress?: boolean;
     pressTarget?: Element;
+    immediate?: boolean;
   }): Promise<void> {
     return new Promise<void>(resolve => {
       const canOpen = this.config.captureOpenGuard?.();
@@ -755,15 +757,22 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
         return;
       }
 
-      if (this.opening?.isCurrent()) {
-        this.opening.press = this.pressOf(options) ?? this.opening.press;
-        this.opening.resolvers.push(resolve);
+      // An open is already scheduled: join it rather than starting a second one, so this
+      // caller settles when that open completes (or when it is cancelled).
+      const scheduled = this.opening?.isCurrent() ? this.opening : null;
+      const canReschedule = options?.immediate && scheduled?.cancelTimer !== undefined;
+      if (scheduled && !canReschedule) {
+        scheduled.press = this.pressOf(options) ?? scheduled.press;
+        scheduled.resolvers.push(resolve);
         return;
       }
+
+      // An immediate show reschedules it without the delay, keeping whoever already waits.
+      const waiting = scheduled?.resolvers.splice(0) ?? [];
       this.cancelOpening();
 
       // Use the provided delay or fall back to config
-      let delay = readOption(this.config.showDelay) ?? 0;
+      let delay = options?.immediate ? 0 : (readOption(this.config.showDelay) ?? 0);
       let isInstantDueToCooldown = false;
 
       // Check cooldown regardless of delay value - we need to detect instant transitions
@@ -791,8 +800,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
           (canOpen?.() ?? true) &&
           (parentIsCurrent?.() ?? true) &&
           (!parent || this.resolveParent()?.id === parent.id),
-        press: this.pressOf(options),
-        resolvers: [resolve],
+        press: this.pressOf(options) ?? scheduled?.press ?? null,
+        resolvers: [...waiting, resolve],
       };
       this.opening = request;
       request.cancelTimer = this.disposables.setTimeout(() => {
