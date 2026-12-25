@@ -32,6 +32,10 @@ export interface NgpSwitchState {
    */
   readonly disabled: WritableSignal<boolean>;
   /**
+   * Whether the switch is read-only.
+   */
+  readonly readonly: WritableSignal<boolean>;
+  /**
    * Emits when the checked state changes.
    */
   readonly checkedChange: Observable<boolean>;
@@ -51,6 +55,10 @@ export interface NgpSwitchState {
    * Update the disabled value.
    */
   setDisabled(value: boolean): void;
+  /**
+   * Set the read-only state.
+   */
+  setReadonly(readonly: boolean): void;
 }
 
 /**
@@ -74,6 +82,10 @@ export interface NgpSwitchProps {
    */
   readonly disabled?: Signal<boolean>;
   /**
+   * Whether the switch is read-only.
+   */
+  readonly readonly?: Signal<boolean>;
+  /**
    * Whether the switch is required.
    */
   readonly required?: Signal<boolean>;
@@ -95,6 +107,7 @@ export const [NgpSwitchStateToken, ngpSwitch, injectSwitchState, provideSwitchSt
       checked: _checked = signal<boolean | undefined>(undefined),
       defaultChecked: _defaultChecked,
       disabled: _disabled = signal(false),
+      readonly: _readonly = signal(false),
       required: _required = signal(false),
       toggleOnEnter = signal(true),
       onCheckedChange,
@@ -108,6 +121,7 @@ export const [NgpSwitchStateToken, ngpSwitch, injectSwitchState, provideSwitchSt
         onChange: onCheckedChange,
       });
       const disabledInput = controlled(_disabled);
+      const readonly = controlled(_readonly);
 
       // Form control and interactions
       const status = ngpFormControl({ id, disabled: disabledInput });
@@ -124,6 +138,8 @@ export const [NgpSwitchStateToken, ngpSwitch, injectSwitchState, provideSwitchSt
       dataBinding(element, 'data-checked', checked);
       attrBinding(element, 'aria-disabled', disabled);
       dataBinding(element, 'data-disabled', disabled);
+      attrBinding(element, 'aria-readonly', () => (readonly() ? 'true' : null));
+      dataBinding(element, 'data-readonly', readonly);
       attrBinding(element, 'aria-required', () => (_required() ? 'true' : null));
       attrBinding(element, 'disabled', () => (isButton && disabled() ? '' : null));
       attrBinding(element, 'tabindex', tabindex);
@@ -156,6 +172,11 @@ export const [NgpSwitchStateToken, ngpSwitch, injectSwitchState, provideSwitchSt
         }
 
         event?.preventDefault?.();
+
+        if (readonly()) {
+          return;
+        }
+
         setChecked(!checked());
       }
 
@@ -163,15 +184,21 @@ export const [NgpSwitchStateToken, ngpSwitch, injectSwitchState, provideSwitchSt
         disabledInput.set(value);
       }
 
+      function setReadonly(value: boolean): void {
+        readonly.set(value);
+      }
+
       return {
         id,
         checked: deprecatedSetter(checked, 'setChecked', setChecked),
         disabled: deprecatedSetter(disabledInput, 'setDisabled', setDisabled),
+        readonly: deprecatedSetter(readonly, 'setReadonly', setReadonly),
         checkedChange,
         toggle,
         setChecked,
         setDefaultChecked: defaultChecked.set,
         setDisabled,
+        setReadonly,
       } satisfies NgpSwitchState;
     },
   );
