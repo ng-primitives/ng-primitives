@@ -1,4 +1,5 @@
 import { computed, Directive } from '@angular/core';
+import { provideButtonState } from 'ng-primitives/button';
 import {
   ngpDatePickerDateButton,
   provideDatePickerDateButtonState,
@@ -12,6 +13,7 @@ import { NgpDatePickerDateButtonToken } from './date-picker-date-button-token';
   selector: '[ngpDatePickerDateButton]',
   exportAs: 'ngpDatePickerDateButton',
   providers: [
+    provideButtonState({ inherit: false }),
     provideDatePickerDateButtonState(),
     { provide: NgpDatePickerDateButtonToken, useExisting: NgpDatePickerDateButton },
   ],
