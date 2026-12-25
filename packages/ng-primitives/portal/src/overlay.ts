@@ -2010,7 +2010,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    */
   private async destroyOverlay({
     immediate,
-    forceDestroy,
+    // A close deferred by an attach can run after `destroy()` was called.
+    forceDestroy = this.forceDestroyed,
   }: OverlayDestroyOptions = {}): Promise<void> {
     const portal = this.portal();
 

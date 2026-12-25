@@ -222,7 +222,10 @@ describe('NgpOverlay attach lifecycle', () => {
 
   describe('from a trigger outside the panel of the injected parent', () => {
     /** A child that injects the parent, as content of a dialog opened from a menu item does. */
-    async function setupOutside(config: Partial<NgpOverlayConfig<unknown>> = {}) {
+    async function setupOutside(
+      config: Partial<NgpOverlayConfig<unknown>> = {},
+      childConfig: Partial<NgpOverlayConfig<unknown>> = {},
+    ) {
       const { create, fixture, other } = await setup();
       const parent = create(config);
       await parent.show();
@@ -230,7 +233,12 @@ describe('NgpOverlay attach lifecycle', () => {
         parent: fixture.componentInstance.injector,
         providers: [{ provide: NgpOverlay, useValue: parent }],
       });
-      const child = create({ content: signal(Panel), triggerElement: other, injector });
+      const child = create({
+        content: signal(Panel),
+        triggerElement: other,
+        injector,
+        ...childConfig,
+      });
       return { child, create, fixture, injector, other, parent };
     }
 
@@ -285,11 +293,13 @@ describe('NgpOverlay attach lifecycle', () => {
     });
 
     it('opens when the parent closes before the show delay is over', async () => {
-      const { child, parent } = await setupOutside();
+      const { child, parent } = await setupOutside({}, { showDelay: 50 });
       const opened = child.show();
       parent.hideImmediate();
+      expect(child.isOpen()).toBe(false);
 
       await opened;
+      expect(parent.isOpen()).toBe(false);
 
       expect(child.isOpen()).toBe(true);
     });
@@ -415,6 +425,28 @@ describe('NgpOverlay attach lifecycle', () => {
     expect(overlay.isOpen()).toBe(true);
     expect(screen.getAllByTestId('panel')).toHaveLength(1);
     expect(onInit).toHaveBeenCalledOnce();
+  });
+
+  it('destroys a kept-mounted view when the overlay is hidden and destroyed while it is put back', async () => {
+    const { create } = await setup();
+    const onDestroy = vi.fn();
+    Panel.onDestroy = onDestroy;
+    const overlay = create({ content: signal(Panel), keepMounted: signal(true) });
+    await overlay.show();
+    overlay.hideImmediate();
+    await waitFor(() => expect(overlay.isOpen()).toBe(false));
+    expect(onDestroy).not.toHaveBeenCalled();
+
+    Panel.onCheck = panel => {
+      Panel.onCheck = undefined;
+      panel.overlay.hide();
+      panel.overlay.destroy();
+    };
+    await overlay.show();
+
+    expect(overlay.isOpen()).toBe(false);
+    expect(onDestroy).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId('panel')).not.toBeInTheDocument();
   });
 
   it('does not open from a trigger that moved into a closing panel during the show delay', async () => {
