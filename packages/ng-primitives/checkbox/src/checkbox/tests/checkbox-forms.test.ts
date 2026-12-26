@@ -1,4 +1,4 @@
-import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { fireEvent, render } from '@testing-library/angular';
 import { describe, expect, it, vi } from 'vitest';
 import { CheckboxFixture } from './checkbox-forms.fixture';
@@ -183,5 +183,32 @@ describe('Checkbox (reusable component) — reactive forms', () => {
 
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith(true);
+  });
+
+  it('keeps a readonly control in the form with its value', async () => {
+    const formControl = new FormControl(true);
+    const form = new FormGroup({ accepted: formControl });
+    const { getByRole, fixture } = await render(
+      `<app-checkbox [formControl]="formControl" readonly="true"></app-checkbox>`,
+      {
+        imports: [CheckboxFixture, ReactiveFormsModule],
+        componentProperties: { formControl },
+      },
+    );
+
+    await fixture.whenStable();
+    const checkbox = getByRole('checkbox');
+
+    fireEvent.click(checkbox);
+    expect(formControl.value).toBe(true);
+    expect(checkbox).toHaveAttribute('aria-checked', 'true');
+    expect(formControl.disabled).toBe(false);
+    // a disabled control would be left out of the group's value
+    expect(form.value).toEqual({ accepted: true });
+
+    // a value written by the model still shows
+    formControl.setValue(false);
+    fixture.detectChanges();
+    expect(checkbox).toHaveAttribute('aria-checked', 'false');
   });
 });

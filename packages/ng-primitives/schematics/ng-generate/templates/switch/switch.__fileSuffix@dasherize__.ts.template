@@ -9,7 +9,11 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
   hostDirectives: [
     {
       directive: NgpSwitch,
-      inputs: ['ngpSwitchChecked:checked', 'ngpSwitchDisabled:disabled'],
+      inputs: [
+        'ngpSwitchChecked:checked',
+        'ngpSwitchDisabled:disabled',
+        'ngpSwitchReadonly:readonly',
+      ],
       outputs: ['ngpSwitchCheckedChange:checkedChange'],
     },
   ],
@@ -40,6 +44,10 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
 
     :host[data-focus-visible] {
       outline: 2px solid var(--ngp-focus-ring);
+    }
+
+    :host[data-readonly] {
+      cursor: default;
     }
 
     :host[data-checked] {

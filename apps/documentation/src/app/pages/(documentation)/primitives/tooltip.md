@@ -223,6 +223,14 @@ Use `ngpTooltipTriggerHoverableContent` to control whether hovering tooltip cont
 
 If tooltip content needs to be interactive or focusable, use [`Popover`](/primitives/popover) instead.
 
+### Close on Press
+
+By default, pressing the trigger leaves the tooltip as it is. Set `ngpTooltipTriggerCloseOnPress` to close it on a press instead: a pointer down, <kbd>Enter</kbd> or <kbd>Space</kbd>, except in a text field. A tooltip still waiting for its show delay is cancelled as well.
+
+```html
+<button [ngpTooltipTrigger]="tooltip" ngpTooltipTriggerCloseOnPress>Save</button>
+```
+
 ## API Reference
 
 The following directives are available to import from the `ng-primitives/tooltip` package:
@@ -329,6 +337,7 @@ bootstrapApplication(AppComponent, {
       scrollBehavior: 'reposition',
       cooldown: 300,
       hoverableContent: false,
+      closeOnPress: false,
     }),
   ],
 });
@@ -340,9 +349,12 @@ bootstrapApplication(AppComponent, {
 
 ## Accessibility
 
-The tooltip primitive follows the [WAI-ARIA Tooltip pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/). The tooltip element is assigned `role="tooltip"` and the trigger element is linked to the tooltip via `aria-describedby`. Focus opens the tooltip without the show delay, including focus a screen reader moves, except focus from a pointer (hover covers it) and focus an overlay or dialog hands back to the trigger when it closes.
+The tooltip primitive follows the [WAI-ARIA Tooltip pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/). The tooltip element is assigned `role="tooltip"` and the trigger element is linked to the tooltip via `aria-describedby`, next to any `aria-describedby` of its own. Set that one as a static attribute, or bind it to a value that stays the same while the tooltip is open: a binding that changes its value then writes the whole attribute, and the tooltip's id is only added back the next time it opens. Focus opens the tooltip without the show delay, including focus a screen reader moves, except focus from a pointer (hover covers it) and focus an overlay or dialog hands back to the trigger when it closes.
+
+A tap on a touch screen does not open the tooltip. For a trigger whose only purpose is to show the text, such as an info icon, call `show(true)` from its click handler, or use a [`Popover`](/primitives/popover).
 
 ### Keyboard Interactions
 
 - <kbd>Tab</kbd>: Focus the trigger element to show the tooltip.
+- <kbd>Enter</kbd> / <kbd>Space</kbd>: Activate the trigger, and dismiss the tooltip when `ngpTooltipTriggerCloseOnPress` is set.
 - <kbd>Esc</kbd>: Dismiss the tooltip.
