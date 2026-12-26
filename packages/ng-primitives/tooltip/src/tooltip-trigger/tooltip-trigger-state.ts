@@ -1,4 +1,4 @@
-import { FocusMonitor } from '@angular/cdk/a11y';
+import { FocusMonitor, getAriaReferenceIds } from '@angular/cdk/a11y';
 import {
   afterNextRender,
   signal,
@@ -41,6 +41,22 @@ import {
 } from 'ng-primitives/state';
 import { isString, onChange, safeTakeUntilDestroyed } from 'ng-primitives/utils';
 import { NgpTooltipTextContentComponent } from '../tooltip-text-content/tooltip-text-content';
+
+/**
+ * Whether the element's own text is part of its accessible name, going by `aria-labelledby` and
+ * `aria-label`. This is not a full accessible name computation.
+ */
+function isNamedByOwnText(element: HTMLElement): boolean {
+  const labelledBy = getAriaReferenceIds(element, 'aria-labelledby');
+
+  if (labelledBy.length > 0 && !labelledBy.includes(element.id)) {
+    return false;
+  }
+
+  // An element that refers to itself adds its `aria-label`, or else its text, to the name.
+  const label = element.getAttribute('aria-label')?.trim();
+  return !label || label === element.textContent?.trim();
+}
 
 export interface NgpTooltipTriggerState<T> {
   /** Access the tooltip template ref. */
@@ -418,11 +434,13 @@ export const [
     });
 
     // Host binding
-    // Without a tooltip the overlay repeats the trigger's own text, which assistive technology
-    // already reads from the trigger.
-    addAriaReferencedIds(elementRef, 'aria-describedby', () =>
-      tooltip() ? overlay()?.ariaDescribedBy() : undefined,
-    );
+    // Without a tooltip the overlay shows the trigger's own text. It only describes the trigger
+    // when that text is not what assistive technology reads as its name. The attributes are not
+    // reactive: they are read each time the tooltip opens.
+    addAriaReferencedIds(elementRef, 'aria-describedby', () => {
+      const id = overlay()?.ariaDescribedBy();
+      return id && (tooltip() || !isNamedByOwnText(trigger.nativeElement)) ? id : undefined;
+    });
     dataBinding(elementRef, 'data-open', () => (open() ? '' : null));
 
     // Whether the current focus opens the tooltip. Kept for the re-enable check below, which
