@@ -418,7 +418,11 @@ export const [
     });
 
     // Host binding
-    addAriaReferencedIds(elementRef, 'aria-describedby', () => overlay()?.ariaDescribedBy());
+    // Without a tooltip the overlay repeats the trigger's own text, which assistive technology
+    // already reads from the trigger.
+    addAriaReferencedIds(elementRef, 'aria-describedby', () =>
+      tooltip() ? overlay()?.ariaDescribedBy() : undefined,
+    );
     dataBinding(elementRef, 'data-open', () => (open() ? '' : null));
 
     // Whether the current focus opens the tooltip. Kept for the re-enable check below, which

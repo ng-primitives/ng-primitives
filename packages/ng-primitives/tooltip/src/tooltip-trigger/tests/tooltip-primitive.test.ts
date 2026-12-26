@@ -1104,6 +1104,30 @@ describe('NgpTooltipTrigger (primitive)', () => {
       });
     });
 
+    it("should not describe the trigger by a tooltip that repeats the trigger's own text", async () => {
+      const { getByRole } = await render(
+        `
+          <button
+            ngpTooltipTrigger
+            ngpTooltipTriggerShowOnOverflow="true"
+            style="width: 50px; height: 20px; overflow: hidden; white-space: nowrap;"
+          >
+            This is a very long text that will definitely overflow the button width
+          </button>
+        `,
+        { imports: [NgpTooltipTrigger, NgpTooltip] },
+      );
+
+      const trigger = getByRole('button');
+      fireEvent.mouseEnter(trigger);
+
+      await waitFor(() => expect(trigger).toHaveAttribute('data-open'));
+      expect(document.querySelector('[role="tooltip"]')).toHaveTextContent(
+        'This is a very long text that will definitely overflow the button width',
+      );
+      expect(trigger).not.toHaveAttribute('aria-describedby');
+    });
+
     it('should not show tooltip when useTextContent is enabled but trigger has no text content', async () => {
       const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
