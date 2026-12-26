@@ -407,6 +407,23 @@ describe('NgpDialogOverlay backdrop click with an overlay open in the dialog', (
     },
   );
 
+  it('should let a popover whose guard kept it open return focus itself when it closes on Escape later', async () => {
+    await openDialog(() => false);
+    await userEvent.click(screen.getByTestId('open-popover'));
+    await screen.findByTestId('popover');
+    screen.getByTestId('open-menu').focus();
+
+    await clickBackdrop();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(screen.getByTestId('popover')).toBeInTheDocument();
+
+    screen.getByTestId('popover-button').focus();
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByTestId('popover')).toBeNull());
+    expect(document.activeElement).toBe(screen.getByTestId('open-popover'));
+  });
+
   it('should return focus to the popover trigger when an async guard lets the popover close', async () => {
     await openPopoverInDialog(() => Promise.resolve(true));
     screen.getByTestId('popover-button').focus();
