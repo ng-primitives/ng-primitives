@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { afterNextRender, Injector, inject, signal, Signal } from '@angular/core';
 import { ngpFocusTrap } from 'ng-primitives/focus-trap';
-import { injectElementRef } from 'ng-primitives/internal';
+import { addAriaReferencedIds, injectElementRef } from 'ng-primitives/internal';
 import {
   attrBinding,
   createPrimitive,
@@ -70,8 +70,8 @@ export const [NgpDialogStateToken, ngpDialog, _injectDialogState, provideDialogS
       attrBinding(elementRef, 'id', id);
       attrBinding(elementRef, 'role', role);
       attrBinding(elementRef, 'aria-modal', modal);
-      attrBinding(elementRef, 'aria-labelledby', () => labelledBy().join(' ') || null);
-      attrBinding(elementRef, 'aria-describedby', () => describedBy().join(' ') || null);
+      addAriaReferencedIds(elementRef, 'aria-labelledby', labelledBy);
+      addAriaReferencedIds(elementRef, 'aria-describedby', describedBy);
 
       // Close the dialog when the directive is destroyed.
       onDestroy(() => close());
