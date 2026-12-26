@@ -58,6 +58,16 @@ export class NgpSwitch {
   });
 
   /**
+   * Whether the switch is read-only. A read-only switch keeps its value and stays focusable,
+   * but cannot be changed by the user.
+   * @default false
+   */
+  readonly readonly = input<boolean, BooleanInput>(false, {
+    alias: 'ngpSwitchReadonly',
+    transform: booleanAttribute,
+  });
+
+  /**
    * Whether the switch is required.
    * @default false
    */
@@ -84,6 +94,7 @@ export class NgpSwitch {
     checked: this.checked,
     defaultChecked: this.defaultChecked,
     disabled: this.disabled,
+    readonly: this.readonly,
     required: this.required,
     toggleOnEnter: this.toggleOnEnter,
     onCheckedChange: value => this.checkedChange.emit(value),
@@ -108,5 +119,12 @@ export class NgpSwitch {
    */
   setDisabled(value: boolean): void {
     this.state.setDisabled(value);
+  }
+
+  /**
+   * Set the read-only state.
+   */
+  setReadonly(value: boolean): void {
+    this.state.setReadonly(value);
   }
 }
