@@ -404,6 +404,53 @@ describe('controlledState', () => {
     });
   });
 
+  describe('clearable', () => {
+    it('should clear a controlled value set back to undefined, without returning to the default', () => {
+      const value = signal<string | undefined>('controlled');
+      const result = createControlledState<string | undefined>({
+        value,
+        defaultValue: signal('default'),
+        clearable: true,
+      });
+      expect(result.value()).toBe('controlled');
+
+      value.set(undefined);
+      expect(result.value()).toBeUndefined();
+    });
+
+    it('should not bring back what the user set before the value was controlled', () => {
+      const value = signal<string | undefined>(undefined);
+      const onChange = vi.fn((newValue: string | undefined) => value.set(newValue));
+      const result = createControlledState<string | undefined>({
+        value,
+        onChange,
+        clearable: true,
+      });
+
+      result.set('user');
+      // nothing reads the value here, only the effects run
+      TestBed.tick();
+      value.set(undefined);
+      expect(result.value()).toBeUndefined();
+
+      result.set('user');
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(result.value()).toBe('user');
+    });
+
+    it('should use the default value while the value has never been defined', () => {
+      const result = createControlledState<string | undefined>({
+        value: signal(undefined),
+        defaultValue: signal('default'),
+        clearable: true,
+      });
+      expect(result.value()).toBe('default');
+
+      result.set('user');
+      expect(result.value()).toBe('user');
+    });
+  });
+
   describe('priority and precedence', () => {
     it('should follow precedence: controlled > internal (user set) > defaultValue', () => {
       const value = signal<boolean | undefined>(undefined);
