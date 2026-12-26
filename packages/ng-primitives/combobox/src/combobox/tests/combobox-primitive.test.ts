@@ -199,6 +199,27 @@ class MultiSelectTestComponent {
   onOpenChange(_event: boolean) {}
 }
 
+/** Both dropdowns sit in a block, so they register in template order. */
+@Component({
+  imports: [NgpCombobox, NgpComboboxDropdown, NgpComboboxInput, CaptureComboboxStateDirective],
+  template: `
+    <div captureComboboxState ngpCombobox>
+      <input ngpComboboxInput />
+
+      @if (withFirstDropdown()) {
+        <div ngpComboboxDropdown data-testid="first-dropdown"></div>
+      }
+      @if (true) {
+        <div ngpComboboxDropdown data-testid="second-dropdown"></div>
+      }
+    </div>
+  `,
+})
+class TwoDropdownsComboboxComponent {
+  readonly comboboxState = viewChild.required(CaptureComboboxStateDirective);
+  readonly withFirstDropdown = signal(true);
+}
+
 function removeLingeringDropdown() {
   // the dropdown should be removed from the DOM after each test to avoid
   // interference with other tests - it may linger due to waiting for animations
@@ -265,6 +286,42 @@ describe('NgpCombobox', () => {
       await waitFor(() => {
         expect(input).toHaveAttribute('aria-expanded', 'false');
       });
+    });
+
+    it('should remove aria-controls from the button when the dropdown closes', async () => {
+      await render(TestComponent);
+      const button = screen.getByTestId('combobox-button');
+      await userEvent.click(button);
+      const dropdownId = screen.getByRole('listbox').id;
+      await waitFor(() => {
+        expect(button).toHaveAttribute('aria-controls', dropdownId);
+      });
+
+      await userEvent.keyboard('{escape}');
+
+      await waitFor(() => {
+        expect(document.getElementById(dropdownId)).not.toBeInTheDocument();
+      });
+      await waitFor(() => {
+        expect(button).not.toHaveAttribute('aria-controls');
+      });
+    });
+
+    it('should release the dropdown once it is removed', async () => {
+      const { fixture } = await render(TestComponent);
+      const combobox = fixture.debugElement
+        .query(By.directive(NgpCombobox))
+        .injector.get(NgpCombobox);
+      await userEvent.click(screen.getByTestId('combobox-button'));
+      const dropdown = screen.getByRole('listbox');
+      expect(combobox.dropdown()?.elementRef.nativeElement).toBe(dropdown);
+
+      await userEvent.keyboard('{escape}');
+
+      await waitFor(() => {
+        expect(dropdown).not.toBeInTheDocument();
+      });
+      expect(combobox.dropdown()).toBeUndefined();
     });
 
     it('should render the dropdown with role="listbox"', async () => {
@@ -380,7 +437,12 @@ describe('NgpCombobox', () => {
 
       beforeEach(() => {
         const finished = new Promise<void>(resolve => (finishExit = resolve));
-        const animation = { finished, cancel: () => finishExit() } as unknown as Animation;
+        const animation = {
+          finished,
+          cancel: () => finishExit(),
+          // A long end time keeps the exit's fallback timeout from ending it first.
+          effect: { getComputedTiming: () => ({ endTime: 60_000, iterations: 1 }) },
+        } as unknown as Animation;
         Element.prototype.getAnimations = function (this: Element) {
           return this.hasAttribute('data-exit') ? [animation] : [];
         };
@@ -432,6 +494,23 @@ describe('NgpCombobox', () => {
         // openChange(true) is emitted synchronously, not after the reopen microtask.
         expect(fixture.componentInstance.open).toBe(true);
         await opening;
+      });
+
+      it('should remove aria-controls from the input and the button during the exit animation', async () => {
+        await render(TestComponent);
+        const input = screen.getByRole('combobox');
+        const button = screen.getByTestId('combobox-button');
+
+        await userEvent.click(button);
+        const dropdown = await screen.findByRole('listbox');
+        await waitFor(() => expect(button).toHaveAttribute('aria-controls', dropdown.id));
+
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => expect(dropdown).toHaveAttribute('data-exit'));
+
+        await waitFor(() => expect(input).not.toHaveAttribute('aria-controls'));
+        expect(button).not.toHaveAttribute('aria-controls');
+        expect(dropdown).toBeInTheDocument();
       });
 
       it('should reopen the dropdown when a character is typed during the exit animation', async () => {
@@ -676,6 +755,51 @@ describe('NgpCombobox', () => {
       await userEvent.keyboard('{enter}');
 
       expect(component.value).toBe('Cherry');
+    });
+
+    it.each([
+      ['isComposing', { key: 'Enter', isComposing: true }],
+      ['the key code of a composition', { key: 'Enter', keyCode: 229 }],
+    ])('should not select the active option on an Enter with %s', async (_, init) => {
+      const { fixture } = await render(TestComponent);
+      const component = fixture.componentInstance;
+
+      const input = screen.getByRole('combobox');
+      input.focus();
+      await userEvent.keyboard('{arrowdown}');
+      expect(screen.getAllByRole('option')[0]).toHaveAttribute('data-active');
+
+      const keydown = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+      input.dispatchEvent(keydown);
+
+      // the key is left to the IME rather than handled (and cancelled) here
+      expect(keydown.defaultPrevented).toBe(false);
+      expect(component.value).toBeFalsy();
+      expect(screen.queryAllByRole('option').length).toBeGreaterThan(0);
+
+      // an Enter of its own still selects the active option
+      await userEvent.keyboard('{enter}');
+      expect(component.value).toBe('Apple');
+    });
+
+    it('should still open the dropdown on an Android soft keyboard keydown', async () => {
+      await render(TestComponent);
+
+      const input = screen.getByRole('combobox');
+      input.focus();
+      expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+      // Android soft keyboards report every character as 'Unidentified' with keyCode 229
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Unidentified',
+          keyCode: 229,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+
+      await vi.waitFor(() => expect(screen.queryAllByRole('option').length).toBeGreaterThan(0));
     });
 
     it('should wrap keyboard navigation when reaching end of options', async () => {
@@ -970,6 +1094,22 @@ describe('NgpCombobox Multi-select', () => {
     expect(component.value).toEqual([]);
     // Dropdown should remain open
     expect(screen.getByText('Apple')).toBeInTheDocument();
+  });
+});
+
+describe('NgpComboboxDropdown', () => {
+  it('should keep the dropdown registered last when an earlier dropdown is removed', async () => {
+    const { fixture } = await render(TwoDropdownsComboboxComponent);
+    const state = fixture.componentInstance.comboboxState().state;
+    const second = screen.getByTestId('second-dropdown');
+    expect(state().dropdown()?.elementRef.nativeElement).toBe(second);
+
+    fixture.componentInstance.withFirstDropdown.set(false);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('first-dropdown')).not.toBeInTheDocument();
+    });
+    expect(state().dropdown()?.elementRef.nativeElement).toBe(second);
   });
 });
 
@@ -3283,5 +3423,503 @@ describe('NgpCombobox ArrowUp open options and scrolling', () => {
       const lastOption = screen.getByTestId('virtual-opt-99999');
       expect(lastOption).toHaveAttribute('data-active');
     });
+  });
+
+  it('activates the first enabled option when reopened empty and options arrive later', async () => {
+    @Component({
+      imports: [
+        NgpCombobox,
+        NgpComboboxInput,
+        NgpComboboxDropdown,
+        NgpComboboxOption,
+        NgpComboboxPortal,
+      ],
+      template: `
+        <div [(ngpComboboxValue)]="value" ngpCombobox>
+          <input ngpComboboxInput />
+          <div *ngpComboboxPortal ngpComboboxDropdown>
+            @for (option of options(); track option.value) {
+              <div
+                [ngpComboboxOptionValue]="option.value"
+                [ngpComboboxOptionDisabled]="option.disabled"
+                [attr.data-testid]="'async-cb-opt-' + option.value"
+                ngpComboboxOption
+              >
+                {{ option.value }}
+              </div>
+            }
+          </div>
+        </div>
+      `,
+    })
+    class AsyncComboboxComponent {
+      readonly options = signal<Array<{ value: string; disabled: boolean }>>([
+        { value: 'DisabledFirst', disabled: true },
+        { value: 'EnabledMiddle', disabled: false },
+        { value: 'DisabledLast', disabled: true },
+      ]);
+      readonly value = signal<string | undefined>(undefined);
+    }
+
+    const { fixture, detectChanges } = await render(AsyncComboboxComponent);
+    const component = fixture.componentInstance;
+    const input = screen.getByRole('combobox');
+    input.focus();
+
+    // Open and close once so onOverlayClosed resets active index to -1
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => {
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+    });
+    await userEvent.keyboard('{escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    });
+
+    // Reopen while empty, then deliver options asynchronously
+    component.options.set([]);
+    detectChanges();
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => {
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+    });
+
+    component.options.set([
+      { value: 'DisabledFirst', disabled: true },
+      { value: 'EnabledMiddle', disabled: false },
+    ]);
+    detectChanges();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('async-cb-opt-EnabledMiddle')).toHaveAttribute('data-active');
+    });
+  });
+
+  it('skips disabled boundary options on ArrowDown and ArrowUp after pointerleave clears active index', async () => {
+    @Component({
+      imports: [
+        NgpCombobox,
+        NgpComboboxInput,
+        NgpComboboxDropdown,
+        NgpComboboxOption,
+        NgpComboboxPortal,
+      ],
+      template: `
+        <div ngpCombobox>
+          <input ngpComboboxInput />
+          <div *ngpComboboxPortal ngpComboboxDropdown>
+            <div [ngpComboboxOptionDisabled]="true" ngpComboboxOption ngpComboboxOptionValue="A">
+              A
+            </div>
+            <div data-testid="cb-enabled-middle" ngpComboboxOption ngpComboboxOptionValue="B">
+              B
+            </div>
+            <div [ngpComboboxOptionDisabled]="true" ngpComboboxOption ngpComboboxOptionValue="C">
+              C
+            </div>
+          </div>
+        </div>
+      `,
+    })
+    class DisabledBoundaryComboboxComponent {}
+
+    await render(DisabledBoundaryComboboxComponent);
+    const input = screen.getByRole('combobox');
+    input.focus();
+
+    await userEvent.keyboard('{arrowdown}');
+    const middleOption = await screen.findByTestId('cb-enabled-middle');
+    await waitFor(() => {
+      expect(middleOption).toHaveAttribute('data-active');
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.pointerLeave(middleOption);
+    await waitFor(() => {
+      expect(middleOption).not.toHaveAttribute('data-active');
+    });
+
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => {
+      expect(middleOption).toHaveAttribute('data-active');
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.pointerLeave(middleOption);
+    await waitFor(() => {
+      expect(middleOption).not.toHaveAttribute('data-active');
+    });
+
+    await userEvent.keyboard('{arrowup}');
+    await waitFor(() => {
+      expect(middleOption).toHaveAttribute('data-active');
+    });
+  });
+
+  it('does not scroll back to index 0 when virtualized rows change after pointerleave', async () => {
+    @Component({
+      imports: [
+        NgpCombobox,
+        NgpComboboxInput,
+        NgpComboboxDropdown,
+        NgpComboboxOption,
+        NgpComboboxPortal,
+      ],
+      template: `
+        <div
+          [ngpComboboxOptions]="allOptions"
+          [ngpComboboxScrollToOption]="scrollToOption"
+          ngpCombobox
+        >
+          <input ngpComboboxInput />
+          <div *ngpComboboxPortal ngpComboboxDropdown>
+            @for (item of renderedItems(); track item.index) {
+              <div
+                [ngpComboboxOptionValue]="item.value"
+                [ngpComboboxOptionIndex]="item.index"
+                [attr.data-testid]="'cb-vs-opt-' + item.index"
+                ngpComboboxOption
+              >
+                {{ item.value }}
+              </div>
+            }
+          </div>
+        </div>
+      `,
+    })
+    class VirtualPointerLeaveComboboxComponent {
+      readonly allOptions = Array.from({ length: 50 }, (_, i) => `Option ${i}`);
+      readonly startIndex = signal(0);
+      readonly endIndex = signal(5);
+      readonly scrollToOption = vi.fn();
+
+      readonly renderedItems = computed(() =>
+        this.allOptions
+          .slice(this.startIndex(), this.endIndex() + 1)
+          .map((value, i) => ({ value, index: this.startIndex() + i })),
+      );
+    }
+
+    const { fixture, detectChanges } = await render(VirtualPointerLeaveComboboxComponent);
+    const component = fixture.componentInstance;
+    const input = screen.getByRole('combobox');
+    input.focus();
+
+    await userEvent.keyboard('{arrowdown}');
+    const hoveredOption = await screen.findByTestId('cb-vs-opt-2');
+
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.pointerEnter(hoveredOption);
+    await waitFor(() => expect(hoveredOption).toHaveAttribute('data-active'));
+
+    fireEvent.pointerLeave(hoveredOption);
+    await waitFor(() => expect(hoveredOption).not.toHaveAttribute('data-active'));
+
+    component.scrollToOption.mockClear();
+    component.startIndex.set(10);
+    component.endIndex.set(15);
+    detectChanges();
+    await fixture.whenStable();
+
+    expect(component.scrollToOption).not.toHaveBeenCalled();
+    expect(input).not.toHaveAttribute('aria-activedescendant');
+  });
+
+  it('activates the first match when filtering a virtualized combobox after pointerleave', async () => {
+    @Component({
+      imports: [
+        NgpCombobox,
+        NgpComboboxInput,
+        NgpComboboxDropdown,
+        NgpComboboxOption,
+        NgpComboboxPortal,
+      ],
+      template: `
+        <div
+          [(ngpComboboxValue)]="value"
+          [ngpComboboxOptions]="filteredOptions()"
+          [ngpComboboxScrollToOption]="scrollToOption"
+          ngpCombobox
+        >
+          <input [value]="filter()" (input)="onFilter($event)" ngpComboboxInput />
+          <div *ngpComboboxPortal ngpComboboxDropdown>
+            @for (item of renderedItems(); track item.index) {
+              <div
+                [ngpComboboxOptionValue]="item.value"
+                [ngpComboboxOptionIndex]="item.index"
+                [attr.data-testid]="'cb-fv-opt-' + item.index"
+                ngpComboboxOption
+              >
+                {{ item.value }}
+              </div>
+            }
+          </div>
+        </div>
+      `,
+    })
+    class FilterableVirtualComboboxComponent {
+      readonly all = Array.from({ length: 50 }, (_, i) => `Option ${i}`);
+      readonly filter = signal('');
+      readonly value = signal<string | undefined>(undefined);
+      readonly startIndex = signal(0);
+      readonly endIndex = signal(5);
+      readonly scrolledTo: number[] = [];
+
+      readonly filteredOptions = computed(() => {
+        const term = this.filter().toLowerCase();
+        return this.all.filter(option => option.toLowerCase().includes(term));
+      });
+
+      readonly renderedItems = computed(() =>
+        this.filteredOptions()
+          .slice(this.startIndex(), this.endIndex() + 1)
+          .map((value, i) => ({ value, index: this.startIndex() + i })),
+      );
+
+      scrollToOption = (index: number) => {
+        this.scrolledTo.push(index);
+        this.startIndex.set(Math.max(0, index));
+        this.endIndex.set(Math.min(this.filteredOptions().length - 1, index + 5));
+      };
+
+      onFilter(event: Event): void {
+        this.filter.set((event.target as HTMLInputElement).value);
+      }
+    }
+
+    const { fixture, detectChanges } = await render(FilterableVirtualComboboxComponent);
+    const component = fixture.componentInstance;
+    const input = screen.getByRole('combobox');
+    input.focus();
+
+    await userEvent.keyboard('{arrowdown}');
+    const option2 = await screen.findByTestId('cb-fv-opt-2');
+
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.pointerEnter(option2);
+    await waitFor(() => expect(option2).toHaveAttribute('data-active'));
+    fireEvent.pointerLeave(option2);
+    await waitFor(() => expect(option2).not.toHaveAttribute('data-active'));
+
+    // Scroll first: stays cleared
+    component.scrolledTo.length = 0;
+    component.startIndex.set(20);
+    component.endIndex.set(25);
+    detectChanges();
+    await fixture.whenStable();
+    expect(component.scrolledTo).toEqual([]);
+
+    // Filter: activates and reveals the first match so Enter selects it
+    fireEvent.input(input, { target: { value: 'Option 3' } });
+    detectChanges();
+
+    await waitFor(() => {
+      expect(component.scrolledTo).toContain(0);
+      const firstMatch = screen.getByTestId('cb-fv-opt-0');
+      expect(firstMatch).toHaveAttribute('data-active');
+      expect(input).toHaveAttribute('aria-activedescendant', firstMatch.id);
+    });
+
+    await userEvent.keyboard('{enter}');
+    await waitFor(() => {
+      expect(component.value()).toBe('Option 3');
+    });
+  });
+
+  it('reveals the last option after render when virtualized options arrive after ArrowUp open', async () => {
+    @Component({
+      imports: [
+        NgpCombobox,
+        NgpComboboxInput,
+        NgpComboboxDropdown,
+        NgpComboboxOption,
+        NgpComboboxPortal,
+      ],
+      template: `
+        <div
+          [(ngpComboboxValue)]="value"
+          [ngpComboboxOptions]="allOptions()"
+          [ngpComboboxScrollToOption]="scrollToOption"
+          ngpCombobox
+        >
+          <input ngpComboboxInput />
+          <div *ngpComboboxPortal ngpComboboxDropdown>
+            @for (item of renderedItems(); track item.index) {
+              <div
+                [ngpComboboxOptionValue]="item.value"
+                [ngpComboboxOptionIndex]="item.index"
+                [attr.data-testid]="'cb-av-opt-' + item.index"
+                ngpComboboxOption
+              >
+                {{ item.value }}
+              </div>
+            }
+          </div>
+        </div>
+      `,
+    })
+    class AsyncVirtualArrowUpComboboxComponent {
+      readonly allOptions = signal<string[]>([]);
+      readonly value = signal<string | undefined>(undefined);
+      readonly startIndex = signal(0);
+      readonly endIndex = signal(4);
+      readonly scrolledTo: number[] = [];
+
+      readonly renderedItems = computed(() =>
+        this.allOptions()
+          .slice(this.startIndex(), this.endIndex() + 1)
+          .map((value, i) => ({ value, index: this.startIndex() + i })),
+      );
+
+      scrollToOption = (index: number) => {
+        this.scrolledTo.push(index);
+        this.startIndex.set(Math.max(0, index - 4));
+        this.endIndex.set(index);
+      };
+    }
+
+    const { fixture, detectChanges } = await render(AsyncVirtualArrowUpComboboxComponent);
+    const component = fixture.componentInstance;
+    const input = screen.getByRole('combobox');
+    input.focus();
+
+    await userEvent.keyboard('{arrowup}');
+    await waitFor(() => expect(screen.getByRole('listbox')).toBeInTheDocument());
+    expect(component.scrolledTo).toEqual([]);
+
+    component.allOptions.set(Array.from({ length: 50 }, (_, i) => `Option ${i}`));
+    detectChanges();
+
+    await waitFor(() => {
+      expect(component.scrolledTo).toContain(49);
+      const lastOption = screen.getByTestId('cb-av-opt-49');
+      expect(lastOption).toHaveAttribute('data-active');
+      expect(input).toHaveAttribute('aria-activedescendant', lastOption.id);
+    });
+
+    await userEvent.keyboard('{enter}');
+    await waitFor(() => {
+      expect(component.value()).toBe('Option 49');
+    });
+  });
+
+  it('reactivates the selected option by its global virtual index on ArrowDown and ArrowUp after pointerleave', async () => {
+    @Component({
+      imports: [
+        NgpCombobox,
+        NgpComboboxInput,
+        NgpComboboxDropdown,
+        NgpComboboxOption,
+        NgpComboboxPortal,
+      ],
+      template: `
+        <div
+          [(ngpComboboxValue)]="value"
+          [ngpComboboxOptions]="allOptions"
+          [ngpComboboxScrollToOption]="scrollToOption"
+          ngpCombobox
+        >
+          <input ngpComboboxInput />
+          <div *ngpComboboxPortal ngpComboboxDropdown>
+            @for (item of renderedItems; track item.index) {
+              <div
+                [ngpComboboxOptionValue]="item.value"
+                [ngpComboboxOptionIndex]="item.index"
+                [attr.data-testid]="'cb-gi-opt-' + item.index"
+                ngpComboboxOption
+              >
+                {{ item.value }}
+              </div>
+            }
+          </div>
+        </div>
+      `,
+    })
+    class GlobalIndexFallbackComboboxComponent {
+      readonly allOptions = Array.from({ length: 20 }, (_, i) => `Option ${i}`);
+      readonly value = signal<string | undefined>('Option 12');
+      // Option 12 is at local index 2 in sortedOptions, global index 12 in allOptions
+      readonly renderedItems = this.allOptions
+        .slice(10, 16)
+        .map((value, i) => ({ value, index: 10 + i }));
+      readonly scrollToOption = vi.fn();
+    }
+
+    await render(GlobalIndexFallbackComboboxComponent);
+    const input = screen.getByRole('combobox');
+    input.focus();
+
+    await userEvent.keyboard('{arrowdown}');
+    const selectedOption = await screen.findByTestId('cb-gi-opt-12');
+    await waitFor(() => expect(selectedOption).toHaveAttribute('data-active'));
+
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.pointerLeave(selectedOption);
+    await waitFor(() => expect(selectedOption).not.toHaveAttribute('data-active'));
+
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => {
+      expect(selectedOption).toHaveAttribute('data-active');
+      expect(input).toHaveAttribute('aria-activedescendant', selectedOption.id);
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.pointerLeave(selectedOption);
+    await waitFor(() => expect(selectedOption).not.toHaveAttribute('data-active'));
+
+    await userEvent.keyboard('{arrowup}');
+    await waitFor(() => {
+      expect(selectedOption).toHaveAttribute('data-active');
+      expect(input).toHaveAttribute('aria-activedescendant', selectedOption.id);
+    });
+  });
+
+  it('reactivates the selected non-virtualized option on ArrowDown and ArrowUp after pointerleave', async () => {
+    @Component({
+      imports: [
+        NgpCombobox,
+        NgpComboboxInput,
+        NgpComboboxDropdown,
+        NgpComboboxOption,
+        NgpComboboxPortal,
+      ],
+      template: `
+        <div [(ngpComboboxValue)]="value" ngpCombobox>
+          <input ngpComboboxInput />
+          <div *ngpComboboxPortal ngpComboboxDropdown>
+            <div ngpComboboxOption ngpComboboxOptionValue="A">A</div>
+            <div data-testid="cb-selected-middle" ngpComboboxOption ngpComboboxOptionValue="B">
+              B
+            </div>
+            <div ngpComboboxOption ngpComboboxOptionValue="C">C</div>
+          </div>
+        </div>
+      `,
+    })
+    class SelectedFallbackComboboxComponent {
+      readonly value = signal<string | undefined>('B');
+    }
+
+    await render(SelectedFallbackComboboxComponent);
+    const input = screen.getByRole('combobox');
+    input.focus();
+
+    await userEvent.keyboard('{arrowdown}');
+    const middleOption = await screen.findByTestId('cb-selected-middle');
+    await waitFor(() => expect(middleOption).toHaveAttribute('data-active'));
+
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.pointerLeave(middleOption);
+    await waitFor(() => expect(middleOption).not.toHaveAttribute('data-active'));
+
+    await userEvent.keyboard('{arrowdown}');
+    await waitFor(() => expect(middleOption).toHaveAttribute('data-active'));
+
+    await new Promise(resolve => setTimeout(resolve, 250));
+    fireEvent.pointerLeave(middleOption);
+    await waitFor(() => expect(middleOption).not.toHaveAttribute('data-active'));
+
+    await userEvent.keyboard('{arrowup}');
+    await waitFor(() => expect(middleOption).toHaveAttribute('data-active'));
   });
 });

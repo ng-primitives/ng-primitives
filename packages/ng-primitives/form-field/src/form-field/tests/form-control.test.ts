@@ -1,8 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, PLATFORM_ID } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { FormControl, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { fireEvent, render } from '@testing-library/angular';
 import { NgpDescription, NgpFormControl, NgpFormField, NgpLabel } from 'ng-primitives/form-field';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 describe('NgpFormControl', () => {
   it('should initialise correctly', async () => {
@@ -473,6 +474,78 @@ describe('NgpFormControl', () => {
       fixture.detectChanges();
       await fixture.whenStable();
       expect(control).toHaveAttribute('aria-invalid', 'true');
+    });
+  });
+
+  describe('server rendering', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    function renderOnServer(template: string) {
+      vi.stubGlobal('ngServerMode', true);
+      return render(template, {
+        imports: [NgpFormField, NgpLabel, NgpDescription, NgpFormControl],
+        providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
+      });
+    }
+
+    it('should name and describe a control by the label and the description', async () => {
+      const { getByRole } = await renderOnServer(
+        `<div ngpFormField>
+          <label id="name-label" ngpLabel>Name</label>
+          <div role="combobox" ngpFormControl></div>
+          <p id="name-help" ngpDescription>Help</p>
+        </div>`,
+      );
+
+      expect(getByRole('combobox')).toHaveAttribute('aria-labelledby', 'name-label');
+      expect(getByRole('combobox')).toHaveAttribute('aria-describedby', 'name-help');
+    });
+
+    it("should add the label and the description to the control's own bound ids", async () => {
+      const { getByRole } = await renderOnServer(
+        `<div ngpFormField>
+          <label id="name-label" ngpLabel>Name</label>
+          <div
+            role="combobox"
+            ngpFormControl
+            [attr.aria-labelledby]="'heading'"
+            [attr.aria-describedby]="'hint'"
+          ></div>
+          <p id="name-help" ngpDescription>Help</p>
+        </div>`,
+      );
+
+      expect(getByRole('combobox')).toHaveAttribute('aria-labelledby', 'heading name-label');
+      expect(getByRole('combobox')).toHaveAttribute('aria-describedby', 'hint name-help');
+    });
+
+    it('should replace the ids the server recorded with its own when created in the browser', async () => {
+      const server = await renderOnServer(
+        `<div ngpFormField>
+          <label id="server-label" ngpLabel>Name</label>
+          <div role="combobox" ngpFormControl aria-labelledby="heading"></div>
+          <p id="server-help" ngpDescription>Help</p>
+        </div>`,
+      );
+      const serverControl = server.getByRole('combobox').outerHTML;
+      expect(serverControl).toContain('aria-labelledby="heading server-label"');
+      expect(serverControl).toContain('aria-describedby="server-help"');
+      TestBed.resetTestingModule();
+      vi.unstubAllGlobals();
+
+      // the element as the server sent it, with the directive's selector back in its casing
+      const { getByRole } = await render(
+        `<div ngpFormField>
+          <label id="browser-label" ngpLabel>Name</label>
+          ${serverControl.replace('ngpformcontrol', 'ngpFormControl')}
+          <p id="browser-help" ngpDescription>Help</p>
+        </div>`,
+        { imports: [NgpFormField, NgpLabel, NgpDescription, NgpFormControl] },
+      );
+
+      expect(getByRole('combobox')).toHaveAttribute('aria-labelledby', 'heading browser-label');
+      expect(getByRole('combobox')).toHaveAttribute('aria-describedby', 'browser-help');
+      expect(getByRole('combobox').outerHTML).not.toContain('server-');
     });
   });
 });
