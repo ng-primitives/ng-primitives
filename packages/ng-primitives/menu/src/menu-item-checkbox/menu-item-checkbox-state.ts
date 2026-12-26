@@ -47,7 +47,7 @@ export interface NgpMenuItemCheckboxProps {
   /**
    * Whether the checkbox is disabled.
    */
-  readonly disabled?: Signal<boolean>;
+  readonly disabled?: Signal<boolean | 'soft'>;
 
   /**
    * Callback fired when the checked state changes.
@@ -65,7 +65,7 @@ export const [
   ({
     checked: _checked = signal<boolean | undefined>(undefined),
     defaultChecked: _defaultChecked,
-    disabled = signal(false),
+    disabled = signal<boolean | 'soft'>(false),
     onCheckedChange,
   }: NgpMenuItemCheckboxProps): NgpMenuItemCheckboxState => {
     const element = injectElementRef();

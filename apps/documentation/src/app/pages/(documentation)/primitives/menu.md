@@ -346,10 +346,12 @@ The following directives are available to import from the `ng-primitives/menu` p
 
 A disabled item cancels clicks and middle clicks, so a disabled `<a href>` or `routerLink` item does not navigate.
 
+Set `ngpMenuItemDisabled="soft"` to keep an unavailable item in the arrow-key order, for example so its label and the reason it is unavailable can be read. It uses `aria-disabled` instead of the native `disabled` attribute, cannot be selected, and cannot open a submenu; a submenu that is open closes. Checkbox and radio items accept the same value. Events on the item still fire and a link still navigates, so guard your handlers.
+
 <api-reference-props name="NgpMenuItem"></api-reference-props>
 
 <api-reference-attributes>
-  <api-attribute name="data-disabled" description="Applied when the item is disabled." />
+  <api-attribute name="data-disabled" description="Applied when the item is disabled. Empty string when fully disabled, or `soft` when soft-disabled." />
 </api-reference-attributes>
 
 ### NgpSubmenuTrigger
@@ -370,7 +372,7 @@ A disabled item cancels clicks and middle clicks, so a disabled `<a href>` or `r
 
 <api-reference-attributes>
   <api-attribute name="data-checked" description="Applied when the checkbox item is checked." />
-  <api-attribute name="data-disabled" description="Applied when the checkbox item is disabled." />
+  <api-attribute name="data-disabled" description="Applied when the checkbox item is disabled. Empty string when fully disabled, or `soft` when soft-disabled." />
 </api-reference-attributes>
 
 ### NgpMenuItemRadioGroup
@@ -387,7 +389,7 @@ A disabled item cancels clicks and middle clicks, so a disabled `<a href>` or `r
 
 <api-reference-attributes>
   <api-attribute name="data-checked" description="Applied when the radio item is checked." />
-  <api-attribute name="data-disabled" description="Applied when the radio item is disabled." />
+  <api-attribute name="data-disabled" description="Applied when the radio item is disabled. Empty string when fully disabled, or `soft` when soft-disabled." />
 </api-reference-attributes>
 
 ### NgpMenuItemIndicator

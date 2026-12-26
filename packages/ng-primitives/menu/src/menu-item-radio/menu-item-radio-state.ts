@@ -20,7 +20,7 @@ export interface NgpMenuItemRadioProps {
   /**
    * Whether the radio item is disabled.
    */
-  readonly disabled?: Signal<boolean>;
+  readonly disabled?: Signal<boolean | 'soft'>;
 }
 
 export const [
@@ -30,7 +30,10 @@ export const [
   provideMenuItemRadioState,
 ] = createPrimitive(
   'NgpMenuItemRadio',
-  ({ value, disabled = signal(false) }: NgpMenuItemRadioProps): NgpMenuItemRadioState => {
+  ({
+    value,
+    disabled = signal<boolean | 'soft'>(false),
+  }: NgpMenuItemRadioProps): NgpMenuItemRadioState => {
     const element = injectElementRef();
     const radioGroup = injectMenuItemRadioGroupState();
 

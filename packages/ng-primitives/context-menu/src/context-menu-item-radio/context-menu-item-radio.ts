@@ -1,5 +1,5 @@
 import { BooleanInput } from '@angular/cdk/coercion';
-import { booleanAttribute, Directive, input } from '@angular/core';
+import { booleanAttribute, computed, Directive, input } from '@angular/core';
 import {
   ngpMenuItemRadio,
   provideMenuItemRadioState,
@@ -25,14 +25,17 @@ export class NgpContextMenuItemRadio {
     alias: 'ngpContextMenuItemRadioValue',
   });
 
-  /** Whether the radio item is disabled */
-  readonly disabled = input<boolean, BooleanInput>(false, {
+  /**
+   * Whether the radio item is disabled. Use `'soft'` for an item that stays in the arrow-key order but
+   * cannot be selected; events still fire, so guard your handlers.
+   */
+  readonly disabled = input<boolean | 'soft', BooleanInput>(false, {
     alias: 'ngpContextMenuItemRadioDisabled',
-    transform: booleanAttribute,
+    transform: v => (v === 'soft' ? 'soft' : booleanAttribute(v)),
   });
 
   constructor() {
     ngpMenuItemRadio({ value: this.value, disabled: this.disabled });
-    ngpRovingFocusItem({ disabled: this.disabled });
+    ngpRovingFocusItem({ disabled: computed(() => this.disabled() === true) });
   }
 }
