@@ -76,6 +76,7 @@ class CaptureSelectState {
 })
 class ProgrammaticSelect {
   readonly capture = viewChild.required(CaptureSelectState);
+  readonly select = viewChild.required(NgpSelect);
 }
 
 describe('NgpSelect controlled and uncontrolled values', () => {
@@ -203,15 +204,28 @@ describe('NgpSelect controlled and uncontrolled values', () => {
       await expectSelected('Banana');
     });
 
+    it('should keep a pick of the default option when the default value changes', async () => {
+      const { rerender } = await render(
+        `<div ngpSelect [ngpSelectDefaultValue]="defaultValue" data-testid="select">${content}</div>`,
+        { imports, componentProperties: { defaultValue: 'Apple' } },
+      );
+
+      await pick('Apple');
+      await waitForClose();
+      await rerender({ componentProperties: { defaultValue: 'Banana' } });
+      await expectSelected('Apple');
+    });
+
     it('should update the default value until a value is set', async () => {
       const { fixture } = await render(ProgrammaticSelect);
       const state = fixture.componentInstance.capture().state();
+      const select = fixture.componentInstance.select();
 
-      state.setDefaultValue('Apple');
+      select.setDefaultValue('Apple');
       expect(state.value()).toBe('Apple');
 
-      state.setValue('Banana');
-      state.setDefaultValue('Apple');
+      select.setValue('Banana');
+      select.setDefaultValue('Apple');
       expect(state.value()).toBe('Banana');
     });
   });
