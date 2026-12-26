@@ -64,6 +64,25 @@ ng g ng-primitives:primitive select
 
 ## Examples
 
+### Controlled and Uncontrolled
+
+Use `ngpSelectDefaultValue` to set the initial selection and let the select manage it from there.
+
+```html
+<div ngpSelect ngpSelectDefaultValue="option-1">...</div>
+```
+
+Use `ngpSelectValue` to control the selection yourself. Selecting an option emits `ngpSelectValueChange`, and the selection only changes once you update the value. A two-way binding does this for you.
+
+```html
+<div ngpSelect [(ngpSelectValue)]="value">...</div>
+
+<!-- Decide what to do with each change -->
+<div ngpSelect [ngpSelectValue]="value()" (ngpSelectValueChange)="onValueChange($event)">...</div>
+```
+
+A select whose `ngpSelectValue` is `undefined` from the start is uncontrolled until it receives a value. After that, setting it back to `undefined` clears the selection.
+
 ### Custom Offset
 
 You can customize the offset using either a simple number or an object for more precise control:
