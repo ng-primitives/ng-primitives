@@ -18,7 +18,11 @@ import { injectSwitchState } from '../switch-state';
   hostDirectives: [
     {
       directive: NgpSwitch,
-      inputs: ['ngpSwitchChecked:checked', 'ngpSwitchDisabled:disabled'],
+      inputs: [
+        'ngpSwitchChecked:checked',
+        'ngpSwitchDisabled:disabled',
+        'ngpSwitchReadonly:readonly',
+      ],
       outputs: ['ngpSwitchCheckedChange:checkedChange'],
     },
   ],
