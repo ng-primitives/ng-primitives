@@ -84,6 +84,29 @@ ng g ng-primitives:primitive combobox
 
 ## Examples
 
+### Controlled and Uncontrolled
+
+Use `ngpComboboxDefaultValue` to set the initial selection and let the combobox manage it from there.
+
+```html
+<div ngpCombobox ngpComboboxDefaultValue="option-1">...</div>
+```
+
+Use `ngpComboboxValue` to control the selection yourself. Selecting an option emits `ngpComboboxValueChange`, and the selection only changes once you update the value. A two-way binding does this for you.
+
+```html
+<div ngpCombobox [(ngpComboboxValue)]="value">...</div>
+
+<!-- Decide what to do with each change -->
+<div ngpCombobox [ngpComboboxValue]="value()" (ngpComboboxValueChange)="onValueChange($event)">
+  ...
+</div>
+```
+
+A combobox whose `ngpComboboxValue` is `undefined` from the start is uncontrolled until it receives a value. After that, setting it back to `undefined` clears the selection.
+
+The combobox does not write the selected value into `ngpComboboxInput`. Set the text of the input yourself, including for a default value.
+
 ### Custom Offset
 
 You can customize the offset using either a simple number or an object for more precise control:
