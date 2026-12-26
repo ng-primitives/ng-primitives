@@ -9,6 +9,7 @@ import {
   NgpOffsetInput,
   NgpPlacement,
 } from 'ng-primitives/portal';
+import { SetterOptions } from 'ng-primitives/state';
 import { uniqueId } from 'ng-primitives/utils';
 import { injectSelectConfig } from '../config/select-config';
 import { ngpSelect, provideSelectState } from './select-state';
@@ -196,6 +197,22 @@ export class NgpSelect {
    * @internal
    */
   readonly activeDescendantManager = this.state.activeDescendantManager;
+
+  /**
+   * Set the value of the select. Pass `{ emit: false }` to leave out the change event, as when a
+   * form writes the value.
+   */
+  setValue(value: T, options?: SetterOptions): void {
+    this.state.setValue(value, options);
+  }
+
+  /**
+   * Set the default value of the select, used while it is uncontrolled and nothing has been
+   * selected yet.
+   */
+  setDefaultValue(value: T): void {
+    this.state.setDefaultValue(value);
+  }
 
   /**
    * Open the dropdown.
