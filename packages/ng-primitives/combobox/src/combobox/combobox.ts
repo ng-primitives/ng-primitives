@@ -10,6 +10,7 @@ import {
   inject,
   Injector,
   input,
+  linkedSignal,
   output,
   signal,
   untracked,
@@ -26,6 +27,7 @@ import {
   NgpOffsetInput,
   NgpPlacement,
 } from 'ng-primitives/portal';
+import { controlled, controlledState, deprecatedSetter, SetterOptions } from 'ng-primitives/state';
 import { controlStatus } from 'ng-primitives/utils';
 import type { NgpComboboxButton } from '../combobox-button/combobox-button';
 import type { NgpComboboxDropdown } from '../combobox-dropdown/combobox-dropdown';
@@ -50,6 +52,9 @@ import { comboboxState, provideComboboxState } from './combobox-state';
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type T = any;
+
+/** Stands for a controlled value the parent cleared, as `undefined` means uncontrolled. */
+const CLEARED = Symbol('CLEARED');
 
 @Directive({
   selector: '[ngpCombobox]',
@@ -78,9 +83,17 @@ export class NgpCombobox {
   /** Access the injector. */
   protected readonly injector = inject(Injector);
 
-  /** The value of the combobox. */
+  /**
+   * The controlled value of the combobox. The selection only changes when this input does, so update
+   * it from `ngpComboboxValueChange` or use a two-way binding.
+   */
   readonly value = input<T>(undefined, {
     alias: 'ngpComboboxValue',
+  });
+
+  /** The default value of the combobox for uncontrolled usage. */
+  readonly defaultValue = input<T>(undefined, {
+    alias: 'ngpComboboxDefaultValue',
   });
 
   /** Event emitted when the value changes. */
@@ -277,10 +290,37 @@ export class NgpCombobox {
     this.input() ? this.input()?.controlStatus() : this.hostControlStatus(),
   );
 
+  // `controlledState` would bring back an earlier internal value once the binding is `undefined`
+  // again, but a parent writes `undefined` to clear the selection.
+  private readonly controlledValue = linkedSignal<T, T>({
+    source: this.value,
+    computation: (current, previous) =>
+      current === undefined && previous?.value !== undefined ? CLEARED : current,
+  });
+
+  private readonly uncontrolledDefault = controlled<T>(this.defaultValue);
+
+  private readonly selection = controlledState<T>({
+    value: this.controlledValue,
+    defaultValue: this.uncontrolledDefault,
+  });
+
   /** The state of the combobox. */
   protected readonly state = comboboxState<NgpCombobox>(this);
 
   constructor() {
+    // `createState` takes any bound value as controlled, even `undefined`, and has no default value.
+    const [selected] = this.selection;
+    const value = computed(() => (selected() === CLEARED ? undefined : selected()));
+    Object.assign(this.state, {
+      value: deprecatedSetter<T>(value, 'setValue', newValue =>
+        this.setValue(newValue, { emit: false }),
+      ),
+    });
+
+    // Read every bound value, so one that is replaced before anything else reads it still counts.
+    effect(() => void this.controlledValue());
+
     // When options change while open, revalidate. Keep a cleared (-1) index during virtual
     // scrolling (only rendered rows changed), and defer scrolling until after the new rows render.
     let previousAllOptions = untracked(() => this.state.allOptions());
@@ -329,6 +369,28 @@ export class NgpCombobox {
       press: true,
       disabled: this.state.disabled,
     });
+  }
+
+  /**
+   * Set the value of the combobox. Pass `{ emit: false }` to leave out the change event, as when a
+   * form writes the value.
+   */
+  setValue(value: T, options?: SetterOptions): void {
+    const [, set] = this.selection;
+    set(value, { emit: false });
+
+    // Also emitted for the value that is already selected, so the consumer can update the input.
+    if (options?.emit !== false) {
+      this.valueChange.emit(value);
+    }
+  }
+
+  /**
+   * Set the default value of the combobox, used while it is uncontrolled and nothing has been
+   * selected yet.
+   */
+  setDefaultValue(value: T): void {
+    this.uncontrolledDefault.set(value);
   }
 
   /**
@@ -457,7 +519,7 @@ export class NgpCombobox {
     }
 
     if (!option) {
-      this.state.value.set(undefined);
+      this.setValue(undefined, { emit: false });
       this.closeDropdown();
       return;
     }
@@ -481,8 +543,7 @@ export class NgpCombobox {
       );
       const allValues = regularOptions.map(opt => opt.value());
 
-      this.state.value.set(allValues as T);
-      this.valueChange.emit(allValues as T);
+      this.setValue(allValues as T);
       return;
     }
 
@@ -492,14 +553,12 @@ export class NgpCombobox {
         return;
       }
 
-      const value = [...(this.state.value() as T[]), optionValue as T];
+      const value = [...((this.state.value() ?? []) as T[]), optionValue as T];
 
       // add the option to the value
-      this.state.value.set(value as T);
-      this.valueChange.emit(value as T);
+      this.setValue(value as T);
     } else {
-      this.state.value.set(optionValue as T);
-      this.valueChange.emit(optionValue as T);
+      this.setValue(optionValue as T);
 
       // close the dropdown on single selection
       this.closeDropdown();
@@ -535,8 +594,7 @@ export class NgpCombobox {
         return; // Do nothing in single selection mode
       }
 
-      this.state.value.set([] as T);
-      this.valueChange.emit([] as T);
+      this.setValue([] as T);
       return;
     }
 
@@ -545,12 +603,10 @@ export class NgpCombobox {
       const newValue = values.filter(v => !this.state.compareWith()(v, optionValue as T));
 
       // remove the option from the value
-      this.state.value.set(newValue as T);
-      this.valueChange.emit(newValue as T);
+      this.setValue(newValue as T);
     } else {
       // in single selection mode with allowDeselect enabled, set value to undefined
-      this.state.value.set(undefined);
-      this.valueChange.emit(undefined);
+      this.setValue(undefined);
     }
   }
 
@@ -602,8 +658,7 @@ export class NgpCombobox {
       // In single selection mode, check if deselection is allowed
       if (this.isOptionSelected(optionValue) && this.state.allowDeselect()) {
         // Deselect the option by setting value to undefined
-        this.state.value.set(undefined);
-        this.valueChange.emit(undefined);
+        this.setValue(undefined);
       } else {
         // Select the option (works even if already selected to update the input)
         this.selectOption(option);
