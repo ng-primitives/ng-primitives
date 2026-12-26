@@ -150,6 +150,10 @@ const [value, setValue, valueChange] = controlledState<T>({
 });
 ```
 
+A controlled value set back to `undefined` shows this default. If the primitive can
+have no value (a date picker, a select), use `undefined` as the fallback so that
+the parent can clear it: `controlled(_defaultValue, undefined)`.
+
 **3. Expose the value via `deprecatedSetter`, and expose `setDefault*` too.**
 Return `value: deprecatedSetter(value, 'setValue', setValue)` so a direct
 `.set()` warns and routes through the setter, plus `setValue` and

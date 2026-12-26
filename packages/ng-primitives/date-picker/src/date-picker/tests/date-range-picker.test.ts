@@ -1,4 +1,4 @@
-import { Component, Type, viewChild } from '@angular/core';
+import { Component, signal, Type, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { render } from '@testing-library/angular';
 import {
@@ -38,6 +38,22 @@ class ControlledStartHost {
 })
 class DefaultStartHost {
   defaultStartDate: Date | undefined = new Date(2025, 7, 10);
+  readonly rangePicker = viewChild.required<NgpDateRangePicker<Date>>(NgpDateRangePicker);
+}
+
+@Component({
+  template: `
+    <div
+      [(ngpDateRangePickerStartDate)]="startDate"
+      [(ngpDateRangePickerEndDate)]="endDate"
+      ngpDateRangePicker
+    ></div>
+  `,
+  imports: [NgpDateRangePicker],
+})
+class TwoWayRangeHost {
+  readonly startDate = signal<Date | undefined>(undefined);
+  readonly endDate = signal<Date | undefined>(undefined);
   readonly rangePicker = viewChild.required<NgpDateRangePicker<Date>>(NgpDateRangePicker);
 }
 
@@ -242,6 +258,41 @@ describe('NgpDateRangePicker controlled/uncontrolled value', () => {
       host.rangePicker().select(new Date(2025, 7, 20));
 
       expect(state().startDate()).toBe(controlled);
+    });
+  });
+
+  describe('two-way bindings', () => {
+    it('should clear the end date when a third pick starts a new range', async () => {
+      const { host, state, view } = await renderRangeHost(TwoWayRangeHost);
+      const pick = async (day: number) => {
+        host.rangePicker().select(new Date(2025, 7, day));
+        view.fixture.detectChanges();
+        await view.fixture.whenStable();
+      };
+
+      await pick(1);
+      await pick(5);
+      expect(state().endDate()).toEqual(new Date(2025, 7, 5));
+
+      await pick(10);
+      expect(host.endDate()).toBeUndefined();
+      expect(state().startDate()).toEqual(new Date(2025, 7, 10));
+      expect(state().endDate()).toBeUndefined();
+    });
+
+    it('should clear the range when the parent sets both dates back to undefined', async () => {
+      const { host, state, view } = await renderRangeHost(TwoWayRangeHost);
+      host.rangePicker().select(new Date(2025, 7, 1));
+      view.fixture.detectChanges();
+      host.rangePicker().select(new Date(2025, 7, 5));
+      view.fixture.detectChanges();
+
+      host.startDate.set(undefined);
+      host.endDate.set(undefined);
+      view.fixture.detectChanges();
+
+      expect(state().startDate()).toBeUndefined();
+      expect(state().endDate()).toBeUndefined();
     });
   });
 
