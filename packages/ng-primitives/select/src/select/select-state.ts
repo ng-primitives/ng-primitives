@@ -5,6 +5,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  linkedSignal,
   Signal,
   signal,
   untracked,
@@ -19,6 +20,7 @@ import type { NgpFlip, NgpOffset, NgpOverlay } from 'ng-primitives/portal';
 import {
   attrBinding,
   controlled,
+  controlledState,
   createPrimitive,
   dataBinding,
   deprecatedSetter,
@@ -289,6 +291,12 @@ export interface NgpSelectState<T> {
   setValue(value: T | undefined, options?: SetterOptions): void;
 
   /**
+   * Set the default value of the select, used while it is uncontrolled and nothing has been
+   * selected yet.
+   */
+  setDefaultValue(value: T | undefined): void;
+
+  /**
    * Programmatically set the disabled state of the select. Used by the form
    * `setDisabledState` integration.
    */
@@ -312,8 +320,11 @@ export interface NgpSelectProps<T> {
   /** The unique id of the select. */
   readonly id?: Signal<string>;
 
-  /** The value of the select. */
+  /** The controlled value of the select. */
   readonly value?: Signal<T | undefined>;
+
+  /** The default value of the select for uncontrolled usage. */
+  readonly defaultValue?: Signal<T | undefined>;
 
   /** Event emitted when the value changes. */
   readonly onValueChange?: (value: T) => void;
@@ -364,12 +375,16 @@ export interface NgpSelectProps<T> {
   readonly allOptions?: Signal<T[] | undefined>;
 }
 
+/** Stands for a controlled value the parent cleared, as `undefined` means uncontrolled. */
+const CLEARED = Symbol('CLEARED');
+
 export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectState] =
   createPrimitive(
     'NgpSelect',
     <T>({
       id = signal(uniqueId('ngp-select')),
       value: _value = signal<T | undefined>(undefined),
+      defaultValue: _defaultValue,
       multiple = signal(false),
       disabled: _disabled = signal(false),
       compareWith = signal<(a: T | undefined, b: T | undefined) => boolean>(Object.is),
@@ -385,17 +400,42 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
     }: NgpSelectProps<T>): NgpSelectState<T> => {
       const elementRef = injectElementRef<HTMLElement>();
       const injector = inject(Injector);
-      const value = controlled(_value);
       const disabledInput = controlled(_disabled, false);
       const container = controlled(_container, 'body');
-      const valueChangeEmitter = emitter<T | undefined>();
+
+      // `controlledState` would bring back an earlier internal value once the binding is `undefined`
+      // again, but a parent writes `undefined` to clear the selection.
+      const controlledValue = linkedSignal<T | undefined, T | typeof CLEARED | undefined>({
+        source: _value,
+        computation: (current, previous) =>
+          current === undefined && previous?.value !== undefined ? CLEARED : current,
+      });
+      // Read every bound value, so one that is replaced before anything else reads it still counts.
+      effect(() => void controlledValue());
+
+      const defaultValue = controlled<T | undefined>(_defaultValue, undefined);
+      const valueChange = emitter<T | undefined>();
+      const [currentValue, setValueInternal] = controlledState<T | typeof CLEARED | undefined>({
+        value: controlledValue,
+        defaultValue,
+      });
+      const value = computed(() => {
+        const current = currentValue();
+        return current === CLEARED ? undefined : (current as T | undefined);
+      });
 
       function setValue(newValue: T | undefined, options?: SetterOptions): void {
-        value.set(newValue);
+        setValueInternal(newValue, { emit: false });
+
+        // Also emitted for the value that is already selected, so the consumer can react to the pick.
         if (options?.emit !== false) {
           onValueChange?.(newValue as T);
-          valueChangeEmitter.emit(newValue);
+          valueChange.emit(newValue);
         }
+      }
+
+      function setDefaultValue(newValue: T | undefined): void {
+        defaultValue.set(newValue);
       }
 
       function setDisabled(isDisabled: boolean): void {
@@ -1045,7 +1085,7 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
       return {
         elementRef,
         id,
-        value: deprecatedSetter(value, 'setValue', v => setValue(v)),
+        value: deprecatedSetter(value, 'setValue', setValue),
         multiple,
         disabled: deprecatedSetter(disabled, 'setDisabled', setDisabled),
         compareWith,
@@ -1075,9 +1115,10 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         activateNextOption,
         activatePreviousOption,
         setValue,
+        setDefaultValue,
         setDisabled,
         setContainer,
-        valueChange: valueChangeEmitter.asObservable(),
+        valueChange: valueChange.asObservable(),
         registerPortal,
         registerDropdown,
         registerInput,
