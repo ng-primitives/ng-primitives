@@ -401,6 +401,11 @@ export interface ControlledStateOptions<T> {
    */
   readonly defaultValue?: Signal<T>;
   /**
+   * Whether setting a controlled value back to `undefined` clears it. For primitives that can have
+   * no value, such as a select. Defaults to `false`.
+   */
+  readonly clearable?: boolean;
+  /**
    * Callback fired when the value changes.
    */
   readonly onChange?: (value: T) => void;
@@ -425,6 +430,7 @@ export function controlledState<T>({
   value,
   onChange,
   defaultValue,
+  clearable = false,
 }: ControlledStateOptions<T>): ControlledState<T> {
   const change = emitter<T>();
   const UNSET = Symbol('UNSET');
@@ -444,9 +450,17 @@ export function controlledState<T>({
       isControlled = true;
       return v;
     }
+    if (clearable && isControlled) {
+      return undefined;
+    }
     const uv = userValue();
     return uv !== UNSET ? (uv as T) : defaultValue?.();
   });
+
+  if (clearable) {
+    // latch even when nothing else reads the value before the parent clears it
+    effect(() => void resolved());
+  }
 
   function set(newValue: T, options?: SetterOptions) {
     if (resolved() === newValue && options?.emit !== false) {
