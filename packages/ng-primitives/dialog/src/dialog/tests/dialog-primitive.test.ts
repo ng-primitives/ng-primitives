@@ -165,6 +165,29 @@ class ComposedPartsDialogHost {
   readonly description = viewChild(AppDialogDescription);
 }
 
+@Component({
+  template: `
+    <ng-template #dialogTemplate>
+      <div ngpDialogOverlay>
+        <div ngpDialog aria-labelledby="heading" aria-describedby="hint" data-testid="dialog">
+          <h2 id="heading">Settings</h2>
+          <p id="hint">Changes are saved automatically.</p>
+          @if (showParts()) {
+            <h3 id="title" ngpDialogTitle>Profile</h3>
+            <p id="description" ngpDialogDescription>Edit your profile.</p>
+          }
+        </div>
+      </div>
+    </ng-template>
+  `,
+  imports: [NgpDialog, NgpDialogOverlay, NgpDialogTitle, NgpDialogDescription],
+})
+class ConsumerAriaDialogHost {
+  readonly dialogTemplate = viewChild.required<TemplateRef<NgpDialogContext>>('dialogTemplate');
+  readonly viewContainerRef = inject(ViewContainerRef);
+  readonly showParts = signal(false);
+}
+
 describe('NgpDialog', () => {
   let dialogManager: NgpDialogManager | undefined;
 
@@ -336,6 +359,30 @@ describe('NgpDialog', () => {
 
       expect(dialog).toHaveAttribute('aria-labelledby', 'dialog-title-second');
       expect(dialog).toHaveAttribute('aria-describedby', 'dialog-description-second');
+    });
+
+    it("should keep the consumer's ids next to the title and description ids", async () => {
+      const { fixture } = await render(ConsumerAriaDialogHost);
+      const host = fixture.componentInstance;
+      dialogManager = TestBed.inject(NgpDialogManager);
+      dialogManager.open(host.dialogTemplate(), { viewContainerRef: host.viewContainerRef });
+      await fixture.whenStable();
+
+      const dialog = document.querySelector('[data-testid="dialog"]');
+      expect(dialog).toHaveAttribute('aria-labelledby', 'heading');
+      expect(dialog).toHaveAttribute('aria-describedby', 'hint');
+
+      host.showParts.set(true);
+      await waitFor(() => {
+        expect(dialog).toHaveAttribute('aria-labelledby', 'heading title');
+        expect(dialog).toHaveAttribute('aria-describedby', 'hint description');
+      });
+
+      host.showParts.set(false);
+      await waitFor(() => {
+        expect(dialog).toHaveAttribute('aria-labelledby', 'heading');
+        expect(dialog).toHaveAttribute('aria-describedby', 'hint');
+      });
     });
   });
 

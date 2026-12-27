@@ -17,6 +17,7 @@ import { Tooltip<%= componentSuffix %> } from './tooltip<% if (fileSuffix) { %>.
         'ngpTooltipTriggerContainer:<%= camelize(prefix + "TooltipTriggerContainer") %>',
         'ngpTooltipTriggerShowOnOverflow:<%= camelize(prefix + "TooltipTriggerShowOnOverflow") %>',
         'ngpTooltipTriggerHoverableContent:<%= camelize(prefix + "TooltipTriggerHoverableContent") %>',
+        'ngpTooltipTriggerCloseOnPress:<%= camelize(prefix + "TooltipTriggerCloseOnPress") %>',
         'ngpTooltipTriggerContext:<%= camelize(prefix + "TooltipTrigger") %>',
       ],
     },

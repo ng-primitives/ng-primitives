@@ -775,8 +775,9 @@ const hostBindingGroups = new WeakMap<HTMLElement, HostBindingGroup>();
  * Writes `read()` with `write` after render, and again whenever the signals it reads change, as an
  * effect of its own would. On the primitive's own host element it joins the element's shared
  * effect; any other element, and the server, keeps an effect of its own.
+ * @internal
  */
-function bindingEffect<T>(
+export function bindingEffect<T>(
   element: ElementRef<HTMLElement>,
   read: () => T,
   write: (value: T) => void,

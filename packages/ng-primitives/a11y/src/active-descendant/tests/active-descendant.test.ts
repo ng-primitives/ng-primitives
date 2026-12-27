@@ -1,7 +1,7 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { activeDescendantManager, NgpActiveDescendantManagerState } from 'ng-primitives/a11y';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 interface ManagerOptions {
   /** Indices that should report as disabled. */
@@ -234,9 +234,165 @@ describe('activeDescendantManager', () => {
   });
 
   it('validate() moves to the first enabled item when the active index is invalid', () => {
-    const manager = createManager(['A', 'B', 'C'], { disabledIndices: [0] });
+    const scrollIntoView = vi.fn();
+    const items = signal(['A', 'B', 'C']);
+    const disabledIndices = new Set<number>([0]);
+    const manager = TestBed.runInInjectionContext(() =>
+      activeDescendantManager({
+        count: computed(() => items().length),
+        getItemId: index => `opt-${index}`,
+        isItemDisabled: index => disabledIndices.has(index),
+        scrollIntoView,
+        disabled: signal(false),
+        wrap: signal(false),
+      }),
+    );
+
     manager.reset(); // index -1 is invalid
+    scrollIntoView.mockClear();
+
     manager.validate();
+    expect(manager.index()).toBe(1);
+    expect(scrollIntoView).toHaveBeenCalledWith(1);
+
+    // Passing { scroll: false } repairs without scrolling
+    manager.activateByIndex(2, { scroll: false });
+    items.set(['A', 'B']);
+    scrollIntoView.mockClear();
+
+    manager.validate({ scroll: false });
+    expect(manager.index()).toBe(1);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    // When all items disappear, validate() clears to -1, then recovers when items return
+    items.set([]);
+    manager.validate({ scroll: false });
+    expect(manager.index()).toBe(-1);
+
+    items.set(['A', 'B']);
+    scrollIntoView.mockClear();
+    manager.validate({ scroll: false });
+    expect(manager.index()).toBe(1);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    // Out-of-range negative indices other than -1 are repaired
+    manager.activateByIndex(-2, { scroll: false });
+    manager.validate({ scroll: false });
+    expect(manager.index()).toBe(1);
+  });
+
+  it('validate() recovers after all items become disabled and one is re-enabled', () => {
+    const scrollIntoView = vi.fn();
+    const items = signal(['A', 'B', 'C']);
+    const disabledIndices = new Set<number>();
+    const manager = TestBed.runInInjectionContext(() =>
+      activeDescendantManager({
+        count: computed(() => items().length),
+        getItemId: index => `opt-${index}`,
+        isItemDisabled: index => disabledIndices.has(index),
+        scrollIntoView,
+        disabled: signal(false),
+        wrap: signal(false),
+      }),
+    );
+
+    manager.activateByIndex(1, { scroll: false });
+    disabledIndices.add(0);
+    disabledIndices.add(1);
+    disabledIndices.add(2);
+    scrollIntoView.mockClear();
+
+    manager.validate({ scroll: false });
+    expect(manager.index()).toBe(-1);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    disabledIndices.delete(2);
+    manager.validate({ scroll: false });
+    expect(manager.index()).toBe(2);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('validate() fulfills pending first() or last() activation when options arrive after an empty open', () => {
+    const scrollIntoView = vi.fn();
+    const items = signal<string[]>([]);
+    const disabledIndices = new Set<number>([0]);
+    const manager = TestBed.runInInjectionContext(() =>
+      activeDescendantManager({
+        count: computed(() => items().length),
+        getItemId: index => `opt-${index}`,
+        isItemDisabled: index => disabledIndices.has(index),
+        scrollIntoView,
+        disabled: signal(false),
+        wrap: signal(false),
+      }),
+    );
+
+    // Simulate closing a dropdown (reset to -1) then reopening while empty with first()
+    manager.reset();
+    manager.first({ origin: 'keyboard' });
+    expect(manager.index()).toBe(-1);
+
+    items.set(['A', 'B', 'C']);
+    scrollIntoView.mockClear();
+    manager.validate({ scroll: false });
+    expect(manager.index()).toBe(1);
+    expect(manager.origin()).toBe('keyboard');
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    // Simulate closing then reopening while empty with last(), including an intermediate empty validate()
+    items.set([]);
+    manager.reset();
+    manager.last({ origin: 'keyboard' });
+    manager.validate({ scroll: false });
+    expect(manager.index()).toBe(-1);
+
+    items.set(['A', 'B', 'C']);
+    scrollIntoView.mockClear();
+    manager.validate({ scroll: false });
+    expect(manager.index()).toBe(2);
+    expect(manager.origin()).toBe('keyboard');
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    // A deliberate reset() while pending cancels the pending 'last' target so validate() falls back to first
+    items.set([]);
+    manager.reset();
+    manager.last({ origin: 'keyboard' });
+    manager.reset();
+    items.set(['A', 'B', 'C']);
+    manager.validate({ scroll: false });
+    expect(manager.index()).toBe(1);
+    expect(manager.origin()).toBe('program');
+  });
+
+  it('first() and last() do nothing while disabled or ignoring pointer', () => {
+    const disabled = signal(true);
+    const items = signal<string[]>([]);
+    const manager = TestBed.runInInjectionContext(() =>
+      activeDescendantManager({
+        count: computed(() => items().length),
+        getItemId: index => `opt-${index}`,
+        isItemDisabled: () => false,
+        scrollIntoView: vi.fn(),
+        disabled,
+        wrap: signal(false),
+      }),
+    );
+
+    // While disabled, first()/last() are ignored and do not record pending recovery
+    manager.first();
+    manager.last();
+
+    disabled.set(false);
+    manager.reset();
+    items.set(['A', 'B', 'C']);
+    manager.validate({ scroll: false });
+    expect(manager.index()).toBe(0);
+
+    // Keyboard activation with scrolling starts pointer-ignore window; pointer first()/last() are ignored
+    manager.activateByIndex(1, { origin: 'keyboard' });
+    manager.first({ origin: 'pointer' });
+    expect(manager.index()).toBe(1);
+    manager.last({ origin: 'pointer' });
     expect(manager.index()).toBe(1);
   });
 
