@@ -15,7 +15,7 @@ import { userEvent } from 'vitest/browser';
       }
     }
     .stacked-dialog[data-exit] {
-      animation: leave-stacked-dialog 150ms forwards;
+      animation: leave-stacked-dialog 150ms forwards !important;
     }
   `,
   template: `
