@@ -126,6 +126,9 @@ We welcome contributions from the community. Please refer to our [contributing g
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/SomSamantray"><img src="https://avatars.githubusercontent.com/u/92726151?v=4&size=100" width="100px" height="100px" alt="Som Samantray"/><br /><sub><b>Som Samantray</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=SomSamantray" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="http://abhiramasonny.com"><img src="https://avatars.githubusercontent.com/u/87035544?v=4&size=100" width="100px" height="100px" alt="Abhirama Sonny"/><br /><sub><b>Abhirama Sonny</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=abhiramasonny" title="Code">💻</a></td>
     </tr>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/Mikeyp170"><img src="https://avatars.githubusercontent.com/u/196074860?v=4&size=100" width="100px" height="100px" alt="Mikeyp170"/><br /><sub><b>Mikeyp170</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=Mikeyp170" title="Code">💻</a></td>
+    </tr>
   </tbody>
 </table>
 
