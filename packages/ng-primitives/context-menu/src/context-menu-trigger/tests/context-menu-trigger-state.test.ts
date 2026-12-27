@@ -8,7 +8,7 @@ import {
 import { injectMenuTriggerState, NgpMenuTriggerState } from 'ng-primitives/menu';
 import { describe, expect, it } from 'vitest';
 
-async function openMenu() {
+async function openMenu(onInit?: (trigger: NgpMenuTriggerState<string>) => void) {
   let trigger!: NgpMenuTriggerState<string>;
 
   @Directive({ selector: '[readTrigger]' })
@@ -17,6 +17,7 @@ async function openMenu() {
 
     ngOnInit(): void {
       trigger = this.state();
+      onInit?.(trigger);
     }
   }
 
@@ -36,8 +37,8 @@ async function openMenu() {
 
   const area = screen.getByTestId('area');
   fireEvent.contextMenu(area, { clientX: 120, clientY: 100 });
-  const menu = await screen.findByTestId('menu');
-  return { area, menu, trigger, fixture };
+  await waitFor(() => expect(trigger).toBeDefined());
+  return { area, trigger, fixture };
 }
 
 describe('injectMenuTriggerState inside a context menu', () => {
@@ -54,7 +55,8 @@ describe('injectMenuTriggerState inside a context menu', () => {
   });
 
   it('uses an explicit anchor and returns to the pointer when cleared', async () => {
-    const { menu, trigger, fixture } = await openMenu();
+    const { trigger, fixture } = await openMenu();
+    const menu = await screen.findByTestId('menu');
     const anchor = screen.getByTestId('host');
     anchor.style.cssText = 'position: fixed; top: 160px; left: 60px; height: 20px; width: 50px;';
     expect(trigger.placement()).toBe('right-start');
@@ -103,5 +105,12 @@ describe('injectMenuTriggerState inside a context menu', () => {
     trigger.setDisabled(true);
     await new Promise(resolve => setTimeout(resolve));
     expect(screen.queryByTestId('menu')).toBeNull();
+  });
+
+  it('closes when menu content disables its trigger during initialisation', async () => {
+    const { trigger } = await openMenu(state => state.setDisabled(true));
+    expect(trigger.disabled()).toBe(true);
+    await waitFor(() => expect(screen.queryByTestId('menu')).toBeNull());
+    expect(trigger.open()).toBe(false);
   });
 });

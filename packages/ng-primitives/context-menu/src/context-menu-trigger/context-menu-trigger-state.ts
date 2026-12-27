@@ -263,7 +263,13 @@ export const [
       if (!overlay()) {
         createOverlayInstance();
       }
-      overlay()?.show({ pressTarget });
+      const currentOverlay = overlay();
+      currentOverlay?.show({ pressTarget }).then(() => {
+        // Content can disable the trigger during attachment, before the overlay marks itself open.
+        if (disabled() && currentOverlay.isOpen()) {
+          currentOverlay.hide();
+        }
+      });
     }
 
     function show(origin: FocusOrigin = 'program'): void {
