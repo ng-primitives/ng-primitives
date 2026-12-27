@@ -100,10 +100,12 @@ The following directives are available to import from the `ng-primitives/context
 
 <api-docs name="NgpContextMenuItem"></api-docs>
 
+Set `ngpContextMenuItemDisabled="soft"` to keep an unavailable item in the arrow-key order, as with [menu items](/primitives/menu#ngpmenuitem). Checkbox and radio items accept the same value.
+
 <api-reference-props name="NgpContextMenuItem"></api-reference-props>
 
 <api-reference-attributes>
-  <api-attribute name="data-disabled" description="Applied when the item is disabled." />
+  <api-attribute name="data-disabled" description="Applied when the item is disabled. Empty string when fully disabled, or `soft` when soft-disabled." />
 </api-reference-attributes>
 
 ### NgpContextMenuSubmenuTrigger
@@ -124,7 +126,7 @@ The following directives are available to import from the `ng-primitives/context
 
 <api-reference-attributes>
   <api-attribute name="data-checked" description="Applied when the checkbox item is checked." />
-  <api-attribute name="data-disabled" description="Applied when the checkbox item is disabled." />
+  <api-attribute name="data-disabled" description="Applied when the checkbox item is disabled. Empty string when fully disabled, or `soft` when soft-disabled." />
 </api-reference-attributes>
 
 ### NgpContextMenuItemRadioGroup
@@ -141,7 +143,7 @@ The following directives are available to import from the `ng-primitives/context
 
 <api-reference-attributes>
   <api-attribute name="data-checked" description="Applied when the radio item is checked." />
-  <api-attribute name="data-disabled" description="Applied when the radio item is disabled." />
+  <api-attribute name="data-disabled" description="Applied when the radio item is disabled. Empty string when fully disabled, or `soft` when soft-disabled." />
 </api-reference-attributes>
 
 ### NgpContextMenuItemIndicator

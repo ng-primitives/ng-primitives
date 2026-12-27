@@ -11,6 +11,12 @@ export interface NgpSelectPortalState {
   readonly overlay: Signal<NgpOverlay<void> | null>;
 
   /**
+   * Whether `show()` would be accepted now, e.g. not from a popover that is closing.
+   * @internal
+   */
+  canShow(): boolean;
+
+  /**
    * Show the portal.
    * @internal
    */
@@ -53,12 +59,12 @@ export const [
   const overlay = signal<NgpOverlay<void> | null>(null);
 
   // Methods
-  async function show(): Promise<void> {
-    if (!overlay()) {
-      createOverlayInstance();
-    }
+  function canShow(): boolean {
+    return getOverlay().canShow();
+  }
 
-    return overlay()?.show();
+  async function show(): Promise<void> {
+    return getOverlay().show();
   }
 
   function hide(options?: { immediate?: boolean }): void {
@@ -69,7 +75,11 @@ export const [
     overlay()?.destroy();
   }
 
-  function createOverlayInstance(): void {
+  function getOverlay(): NgpOverlay<void> {
+    return overlay() ?? createOverlayInstance();
+  }
+
+  function createOverlayInstance(): NgpOverlay<void> {
     const overlayConfig: NgpOverlayConfig<void> = {
       content: templateRef,
       viewContainerRef,
@@ -87,11 +97,14 @@ export const [
       onClose: () => selectState().onOverlayClose(),
     };
 
-    overlay.set(createOverlay(overlayConfig));
+    const instance = createOverlay(overlayConfig);
+    overlay.set(instance);
+    return instance;
   }
 
   const state = {
     overlay,
+    canShow,
     show,
     hide,
     destroy,
