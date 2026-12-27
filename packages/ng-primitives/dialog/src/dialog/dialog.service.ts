@@ -225,7 +225,8 @@ export class NgpDialogManager implements OnDestroy {
 
     // Read now: a menu that closes on select is gone from the registry by the time the dialog
     // closes, and with it the item that opened the dialog.
-    const focusTargets = [originElement, ...this.getContainingTriggers(parentId)];
+    const { triggers, parentDialog } = this.getFocusContext(parentId);
+    const focusTargets = [originElement, ...triggers];
 
     // Register with the overlay registry for centralized escape-key routing.
     // outsidePress is false because the NgpDialogOverlay directive handles its own backdrop clicks.
@@ -271,6 +272,12 @@ export class NgpDialogManager implements OnDestroy {
       this.closingDialogs.delete(dialogRef);
       this.outsideHiding.releaseExposed(dialogRef);
       this.refreshAssistiveTechnologyHiding();
+
+      // The animations renderer can leave a closed dialog's nodes connected until it
+      // flushes. Restoring focus there would undo the parent's own focus restoration.
+      if (parentDialog && !this.openDialogs.includes(parentDialog)) {
+        return;
+      }
 
       // Focus the trigger element after exit animations complete, or, if it is gone, the
       // trigger of the nearest menu or popover it sat in that is still in the page.
@@ -431,7 +438,10 @@ export class NgpDialogManager implements OnDestroy {
    * The triggers of the overlay with the given id and of its ancestors, nearest first, up to the
    * first dialog: a trigger outside that dialog is behind its focus trap.
    */
-  private getContainingTriggers(id: string | null): HTMLElement[] {
+  private getFocusContext(id: string | null): {
+    triggers: HTMLElement[];
+    parentDialog?: NgpDialogRef;
+  } {
     const entries = this.registry.getEntries();
     const triggers: HTMLElement[] = [];
     let entry = entries.find(e => e.id === id);
@@ -442,7 +452,10 @@ export class NgpDialogManager implements OnDestroy {
       entry = entries.find(e => e.id === parentId);
     }
 
-    return triggers;
+    return {
+      triggers,
+      parentDialog: entry?.overlay instanceof NgpDialogRef ? entry.overlay : undefined,
+    };
   }
 
   /**
