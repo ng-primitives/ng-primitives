@@ -128,6 +128,7 @@ We welcome contributions from the community. Please refer to our [contributing g
     </tr>
     <tr>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/Mikeyp170"><img src="https://avatars.githubusercontent.com/u/196074860?v=4&size=100" width="100px" height="100px" alt="Mikeyp170"/><br /><sub><b>Mikeyp170</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=Mikeyp170" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://jaychauhan.vercel.app/"><img src="https://avatars.githubusercontent.com/u/163558479?v=4&size=100" width="100px" height="100px" alt="Jay Chauhan"/><br /><sub><b>Jay Chauhan</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=JayChauhan2" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
