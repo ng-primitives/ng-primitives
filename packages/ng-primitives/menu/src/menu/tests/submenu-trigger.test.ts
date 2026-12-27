@@ -574,6 +574,56 @@ describe('NgpSubmenuTrigger disable transitions', () => {
     },
   );
 
+  it('returns focus when disabled with the submenu in a shadow root', async () => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const container = host
+      .attachShadow({ mode: 'open' })
+      .appendChild(document.createElement('div'));
+
+    try {
+      const { fixture } = await render(TestSubmenuContainerInputComponent, {
+        componentProperties: { container },
+      });
+      fixture.autoDetectChanges(true);
+      fireEvent.click(screen.getByTestId('root-trigger'));
+      const element = await screen.findByTestId('submenu-trigger');
+      fireEvent.click(element);
+
+      await waitFor(() =>
+        expect(container.querySelector('[data-testid="submenu-item"]')).toBeInTheDocument(),
+      );
+      const item = container.querySelector<HTMLElement>('[data-testid="submenu-item"]')!;
+      await waitFor(() => expect(host.shadowRoot!.activeElement).toBe(item));
+
+      fixture.componentInstance.disabled = true;
+      fixture.changeDetectorRef.markForCheck();
+
+      await waitFor(() => {
+        expect(element).toHaveAttribute('aria-expanded', 'false');
+        expect(element).toHaveFocus();
+      });
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('returns focus when disabled with focus in a shadow root inside the submenu', async () => {
+    const { fixture } = await render(DisableSubmenuComponent);
+    await openMenuAndSubmenu(fixture);
+    await waitFor(() => expect(screen.getByTestId('submenu-item')).toHaveFocus());
+
+    const widget = screen.getByTestId('submenu').appendChild(document.createElement('div'));
+    const field = widget
+      .attachShadow({ mode: 'open' })
+      .appendChild(document.createElement('input'));
+    field.focus();
+    expect(document.activeElement).toBe(widget);
+
+    fixture.componentInstance.trigger().setDisabled(true);
+
+    await waitFor(() => expect(screen.getByTestId('submenu-trigger')).toHaveFocus());
+  });
+
   it('keeps focus on another item when the open submenu is disabled', async () => {
     const { fixture } = await render(DisableSubmenuComponent);
     await openMenuAndSubmenu(fixture);
@@ -592,6 +642,37 @@ describe('NgpSubmenuTrigger disable transitions', () => {
     });
   });
 });
+
+@Component({
+  template: `
+    <button [ngpMenuTrigger]="menu" data-testid="root-trigger">Open Menu</button>
+
+    <ng-template #menu>
+      <div ngpMenu>
+        <button
+          [ngpSubmenuTrigger]="submenu"
+          [ngpSubmenuTriggerDisabled]="disabled"
+          [ngpSubmenuTriggerContainer]="container"
+          ngpMenuItem
+          data-testid="submenu-trigger"
+        >
+          Open Submenu
+        </button>
+      </div>
+    </ng-template>
+
+    <ng-template #submenu>
+      <div ngpMenu>
+        <button ngpMenuItem data-testid="submenu-item">Submenu Item</button>
+      </div>
+    </ng-template>
+  `,
+  imports: [NgpMenuTrigger, NgpMenu, NgpMenuItem, NgpSubmenuTrigger],
+})
+class TestSubmenuContainerInputComponent {
+  container: HTMLElement | null = null;
+  disabled = false;
+}
 
 @Component({
   template: `
