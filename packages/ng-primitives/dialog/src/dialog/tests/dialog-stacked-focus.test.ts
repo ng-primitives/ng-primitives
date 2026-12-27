@@ -19,7 +19,7 @@ import { userEvent } from 'vitest/browser';
     }
   `,
   template: `
-    <button [ngpDialogTrigger]="editor">Edit</button>
+    <button [ngpDialogTrigger]="editor" [ngpDialogTriggerModal]="modal">Edit</button>
     <ng-template #editor let-close="close">
       <div class="stacked-dialog" ngpDialogOverlay>
         <div ngpDialog aria-label="Editor">
@@ -38,13 +38,14 @@ import { userEvent } from 'vitest/browser';
   `,
 })
 class Editor {
+  modal = true;
   closeEditor!: () => void;
 }
 
-describe('Stacked dialog focus restoration', () => {
+describe.each([true, false])('Stacked dialog focus restoration (outer modal: %s)', modal => {
   async function openConfirmation() {
     // The animations renderer can keep a destroyed view's nodes connected until it flushes.
-    await render(Editor, { providers: [provideAnimations()] });
+    await render(Editor, { componentProperties: { modal }, providers: [provideAnimations()] });
     const edit = screen.getByText('Edit');
     await userEvent.click(edit);
     const cancel = await screen.findByText('Cancel');
