@@ -24,8 +24,9 @@ async function openMenu() {
     `
       <div data-testid="host"></div>
       <button [ngpContextMenuTrigger]="menu" data-testid="area">Right-click here</button>
-      <ng-template #menu>
+      <ng-template #menu let-context>
         <div ngpContextMenu readTrigger data-testid="menu" style="position: absolute; width: 90px;">
+          <span data-testid="context">{{ context() }}</span>
           <button ngpContextMenuItem>Copy</button>
         </div>
       </ng-template>
@@ -78,9 +79,10 @@ describe('injectMenuTriggerState inside a context menu', () => {
   });
 
   it('updates the context and closes when disabled', async () => {
-    const { area, trigger } = await openMenu();
+    const { area, trigger, fixture } = await openMenu();
     trigger.setContext('selection');
-    expect(trigger.context()).toBe('selection');
+    fixture.detectChanges();
+    expect(screen.getByTestId('context')).toHaveTextContent('selection');
     trigger.setDisabled(true);
     await waitFor(() => expect(screen.queryByTestId('menu')).toBeNull());
     fireEvent.contextMenu(area);
@@ -90,5 +92,16 @@ describe('injectMenuTriggerState inside a context menu', () => {
     trigger.toggle(new MouseEvent('click'));
     expect(await screen.findByTestId('menu')).toBeInTheDocument();
     expect(trigger.openOrigin()).toBe('keyboard');
+  });
+
+  it('cancels a queued opening when disabled before the next task', async () => {
+    const { trigger } = await openMenu();
+    trigger.hide();
+    await waitFor(() => expect(screen.queryByTestId('menu')).toBeNull());
+
+    trigger.toggle(new MouseEvent('click'));
+    trigger.setDisabled(true);
+    await new Promise(resolve => setTimeout(resolve));
+    expect(screen.queryByTestId('menu')).toBeNull();
   });
 });

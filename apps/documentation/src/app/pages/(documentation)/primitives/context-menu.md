@@ -65,7 +65,9 @@ Show an item's shortcut with `ngpMenuItemShortcut` from `ng-primitives/menu`. It
 
 ### Accessing the trigger from menu content
 
-Inside a context menu, `injectMenuTriggerState()` from `ng-primitives/menu` exposes the same trigger state as in a regular menu. Use `setContainer(element)` to choose where the menu mounts the next time it opens. By default the menu opens at the pointer with `right-start` placement. Use `setAnchor(element)` to position it relative to an element and `setAnchor(null)` to return to the pointer.
+Inside a context menu, `injectMenuTriggerState()` from `ng-primitives/menu` exposes the same trigger state as in a regular menu. Use `setContainer(element)` to choose where the menu mounts the next time it opens. At the pointer, the preferred placement is `right-start`. The menu can flip near the edge of the viewport. Use `setAnchor(element)` to position it relative to an element and `setAnchor(null)` to return to the pointer.
+
+Previously, calling `setDisabled(true)` on the injected state had no effect. It now closes an open menu, cancels a pending opening and prevents the trigger from opening the menu until you call `setDisabled(false)`. If you want to disable only one action, disable the menu item instead.
 
 ## API Reference
 

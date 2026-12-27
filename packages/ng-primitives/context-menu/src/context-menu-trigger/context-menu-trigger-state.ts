@@ -324,9 +324,8 @@ export const [
       disabled.set(value);
       if (value) {
         cancelLongPress();
-        if (open()) {
-          hide();
-        }
+        // hide also cancels a scheduled opening before open() becomes true.
+        hide();
       }
     }
 
