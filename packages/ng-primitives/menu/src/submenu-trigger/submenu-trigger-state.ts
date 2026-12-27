@@ -563,8 +563,16 @@ export const [
         return;
       }
 
-      const focused = element.nativeElement.ownerDocument.activeElement;
-      const restoreFocus = focused !== null && currentOverlay.containsElement(focused, true);
+      // The document reports the shadow host for focus inside a shadow root, so also ask the
+      // root the submenu is in.
+      const roots = [
+        element.nativeElement.ownerDocument,
+        ...currentOverlay.getElements().map(el => el.getRootNode() as Document | ShadowRoot),
+      ];
+      const restoreFocus = roots.some(
+        ({ activeElement }) =>
+          activeElement !== null && currentOverlay.containsElement(activeElement, true),
+      );
 
       // Cancel a scheduled mount, or start exiting before the portalled menu can take focus
       // or enter. The overlay still waits for exit animations.
