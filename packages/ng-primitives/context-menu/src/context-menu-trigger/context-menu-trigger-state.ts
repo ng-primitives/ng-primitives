@@ -120,9 +120,6 @@ const LONG_PRESS_DURATION = 700;
 /** Movement threshold in px to cancel a long-press. */
 const LONG_PRESS_MOVE_THRESHOLD = 10;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-empty-function
-const noop = (): any => {};
-
 export const [
   NgpContextMenuTriggerStateToken,
   ngpContextMenuTrigger,
@@ -152,6 +149,8 @@ export const [
     const offset = controlled(_offset);
     const context = controlled(_context);
     const container = controlled(_container, 'body');
+    const anchor = signal<Element | null>(null);
+    const placement = signal<NgpPlacement>('right-start');
 
     // Internal state
     const overlay = signal<NgpOverlay<T> | null>(null);
@@ -294,17 +293,19 @@ export const [
         injector,
         context,
         container,
-        offset: offset(),
+        anchorElement: anchor,
+        offset,
         flip: flip(),
         shift,
-        placement: signal<NgpPlacement>('right-start'),
+        placement,
         closeOnOutsideClick: true,
         closeOnEscape: true,
         treatTriggerClickAsOutside: true,
         restoreFocus: true,
         scrollBehaviour: scrollBehavior?.() ?? 'close',
         overlayType: 'menu',
-        position: cursorPosition,
+        // An explicit anchor takes precedence until it is cleared.
+        position: computed(() => (anchor() ? null : cursorPosition())),
         trackPosition: true,
       };
 
@@ -319,24 +320,53 @@ export const [
       // No-op for context menu
     }
 
-    setMenuTriggerCompatState({
+    function setDisabled(value: boolean): void {
+      disabled.set(value);
+      if (value) {
+        cancelLongPress();
+        if (open()) {
+          hide();
+        }
+      }
+    }
+
+    function setFlip(value: NgpFlip): void {
+      flip.set(value);
+      overlay()?.updateConfig({ flip: value });
+    }
+
+    function toggle(event: MouseEvent): void {
+      const origin = event.detail === 0 ? 'keyboard' : 'mouse';
+      if (open()) {
+        hide(origin);
+      } else if (!disabled()) {
+        cursorPosition.set(origin === 'mouse' ? { x: event.clientX, y: event.clientY } : null);
+        show(origin);
+      }
+    }
+
+    setMenuTriggerCompatState<T>({
       menu,
-      placement: signal('bottom-start'),
+      placement,
       open,
       offset,
       disabled,
       flip,
       context,
+      container,
+      anchor,
       openOrigin,
-      setDisabled: noop,
-      setFlip: noop,
-      setPlacement: noop,
-      setOffset: noop,
-      setContext: noop,
+      setDisabled,
+      setFlip,
+      setPlacement: placement.set,
+      setOffset: offset.set,
+      setContext: context.set,
+      setAnchor: anchor.set,
+      setContainer,
       show,
       hide,
-      toggle: noop,
-      setMenu: noop,
+      toggle,
+      setMenu: menu.set,
       setPointerOverContent,
       // the area a context menu opens from is no name for it
       triggerElement: () => null,
@@ -354,23 +384,10 @@ export const [
   },
 );
 
-/**
- * The part of the menu trigger state a context menu has: the members `NgpMenu` calls without a
- * guard are required, the rest may be left out.
- */
-type MenuTriggerCompatState<T> = Pick<
-  NgpMenuTriggerState<T>,
-  'hide' | 'openOrigin' | 'setPointerOverContent' | 'triggerElement'
-> &
-  Partial<NgpMenuTriggerState<T>>;
-
-/**
- * Publish the context menu trigger where `NgpMenu` looks for its trigger. The token is typed for
- * the whole menu trigger state, hence the cast.
- */
-function setMenuTriggerCompatState<T>(state: MenuTriggerCompatState<T>): void {
+// Consumers can inject the full menu trigger state from the context menu's content.
+function setMenuTriggerCompatState<T>(state: NgpMenuTriggerState<T>): void {
   const menuTriggerState = inject(NgpMenuTriggerStateToken, { optional: true }) as WritableSignal<
-    MenuTriggerCompatState<T>
+    NgpMenuTriggerState<T>
   > | null;
 
   menuTriggerState?.set(state);
