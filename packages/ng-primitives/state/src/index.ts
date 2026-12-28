@@ -457,7 +457,9 @@ export function controlledState<T>({
   effect(() => void resolved());
 
   function set(newValue: T, options?: SetterOptions) {
-    if (resolved() === newValue && options?.emit !== false) {
+    // the parent holds `undefined`, not the default shown in its place, so it still has to be told
+    const isCleared = isControlled && value() === undefined;
+    if (resolved() === newValue && !isCleared && options?.emit !== false) {
       return;
     }
     if (!isControlled) {

@@ -423,6 +423,26 @@ describe('controlledState', () => {
       expect(result.value()).toEqual([]);
     });
 
+    it('should notify the parent when the user picks the default value', () => {
+      const value = signal<string | undefined>('controlled');
+      const onChange = vi.fn((newValue: string) => value.set(newValue));
+      const result = createControlledState<string>({
+        value,
+        defaultValue: signal('default'),
+        onChange,
+      });
+
+      value.set(undefined);
+      expect(result.value()).toBe('default');
+
+      result.set('default');
+      expect(onChange).toHaveBeenCalledExactlyOnceWith('default');
+      expect(value()).toBe('default');
+
+      result.set('default');
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
     it('should not bring back what the user set before the value was controlled', () => {
       const value = signal<string | undefined>(undefined);
       const onChange = vi.fn((newValue: string) => value.set(newValue));
