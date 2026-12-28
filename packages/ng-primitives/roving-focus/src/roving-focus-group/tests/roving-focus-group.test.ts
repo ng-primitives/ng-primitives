@@ -387,6 +387,22 @@ describe('NgpRovingFocusGroup', () => {
       expect(container.getByTestId('item-4')).toHaveFocus();
     });
 
+    it('should move on past an item that cannot take focus', async () => {
+      const container = await render(
+        `<div ngpRovingFocusGroup>
+          <button ngpRovingFocusItem data-testid="item-1">One</button>
+          <button ngpRovingFocusItem disabled data-testid="item-2">Two</button>
+          <button ngpRovingFocusItem data-testid="item-3">Three</button>
+        </div>`,
+        { imports },
+      );
+      container.getByTestId('item-1').focus();
+
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+
+      expect(container.getByTestId('item-3')).toHaveFocus();
+    });
+
     it('should move focus on a typed character from a focused item that becomes disabled', async () => {
       const container = await render(
         `<div testTypeaheadGroup>

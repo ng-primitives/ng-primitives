@@ -315,7 +315,8 @@ export const [
       }
 
       const item = items().find(i => i.element.nativeElement === event.currentTarget);
-      const from = item?.id() ?? activeItem();
+      // the active item can be ahead of the focus, when an arrow key reached one that cannot take focus
+      const from = item?.disabled() ? item.id() : activeItem();
 
       switch (event.key) {
         case 'ArrowUp':
