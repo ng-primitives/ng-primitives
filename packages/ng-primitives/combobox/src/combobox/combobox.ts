@@ -219,6 +219,10 @@ export class NgpCombobox {
   private previousOptions: NgpComboboxOption[] = [];
   private previousValues: T[] | undefined;
 
+  // Set when the next change of the options starts from the first one instead of following the
+  // active option, for as long as the active index is still `index`.
+  private startOver: { index: number } | null = null;
+
   /**
    * The open state of the combobox. A dropdown that is closing counts as closed, so
    * input that arrives during its exit animation opens it again.
@@ -280,8 +284,9 @@ export class NgpCombobox {
   protected readonly state = comboboxState<NgpCombobox>(this);
 
   constructor() {
-    // When the visible (or virtual) options change while open, re-resolve the active option and
-    // revalidate so the index can't point at a removed option and leave a stale aria-activedescendant.
+    // The manager tracks the active option by index, so when the options change while open, follow
+    // the active option to its new index and revalidate. Keep a cleared (-1) index during virtual
+    // scrolling (only rendered rows changed), and defer scrolling until after the new rows render.
     effect(() => {
       const currentOptions = this.sortedOptions();
       const currentValues = this.state.allOptions();
@@ -292,10 +297,12 @@ export class NgpCombobox {
       }
 
       if (this.open()) {
-        untracked(() => {
-          this.restoreActiveOption();
-          this.activeDescendantManager.validate();
-        });
+        const isVirtualScroll =
+          currentValues !== undefined && currentValues === this.previousValues;
+        const optionsChanged =
+          currentOptions !== this.previousOptions || currentValues !== this.previousValues;
+
+        untracked(() => this.updateActiveOption(isVirtualScroll, optionsChanged));
       }
 
       this.previousOptions = currentOptions;
@@ -328,6 +335,9 @@ export class NgpCombobox {
       return;
     }
 
+    // a search typed before this open is over; typing that opens the dropdown reports after this
+    this.startOver = null;
+
     // A closing dropdown is brought back by show(), which cancels its exit animation.
     const wasClosing = this.closing();
     this.closing.set(false);
@@ -346,6 +356,11 @@ export class NgpCombobox {
       return;
     }
 
+    this.activateOnOpen(options);
+    this.startOverAfterOpen();
+  }
+
+  private activateOnOpen(options?: NgpComboboxOpenOptions): void {
     let selectedOptionIdx = -1;
 
     // if we have been provided with allOptions, we need to find the selected option(s) from that list
@@ -379,8 +394,27 @@ export class NgpCombobox {
       return;
     }
 
+    // No option was chosen, so a filter reset as the dropdown opens still starts from the first.
+    const opening = { index: -1 };
+    this.startOver ??= opening;
+    afterNextRender(
+      () => {
+        if (this.startOver === opening) {
+          this.startOver = null;
+        }
+      },
+      { injector: this.injector },
+    );
+
     // activate the selected option or the first option
     this.activeDescendantManager.first();
+  }
+
+  /** Typing opened the dropdown before anything was active, so point it at what now is. */
+  private startOverAfterOpen(): void {
+    if (this.startOver) {
+      this.startOver.index = this.activeDescendantManager.index();
+    }
   }
 
   /**
@@ -641,14 +675,18 @@ export class NgpCombobox {
       return;
     }
 
-    // if there is no active option, activate the first option
+    // if there is no active option, activate the selected option or the first enabled option
     if (this.activeDescendantManager.index() === -1) {
-      const selectedOption = options.findIndex(option => this.isOptionSelected(option.value()));
+      const selectedOption = options.findIndex(
+        option => this.isOptionSelected(option.value()) && !option.disabled(),
+      );
 
-      // if there is a selected option(s), set the active descendant to the first selected option
-      const targetOption = selectedOption !== -1 ? selectedOption : 0;
-
-      this.activeDescendantManager.activateByIndex(targetOption, { origin: 'keyboard' });
+      if (selectedOption !== -1) {
+        const targetIndex = options[selectedOption].index() ?? selectedOption;
+        this.activeDescendantManager.activateByIndex(targetIndex, { origin: 'keyboard' });
+      } else {
+        this.activeDescendantManager.first({ origin: 'keyboard' });
+      }
       return;
     }
 
@@ -669,12 +707,18 @@ export class NgpCombobox {
     if (options.length === 0) {
       return;
     }
-    // if there is no active option, activate the last option
+    // if there is no active option, activate the selected option or the last enabled option
     if (this.activeDescendantManager.index() === -1) {
-      const selectedOption = options.findIndex(option => this.isOptionSelected(option.value()));
-      // if there is a selected option(s), set the active descendant to the first selected option
-      const targetOption = selectedOption !== -1 ? selectedOption : options.length - 1;
-      this.activeDescendantManager.activateByIndex(targetOption, { origin: 'keyboard' });
+      const selectedOption = options.findIndex(
+        option => this.isOptionSelected(option.value()) && !option.disabled(),
+      );
+
+      if (selectedOption !== -1) {
+        const targetIndex = options[selectedOption].index() ?? selectedOption;
+        this.activeDescendantManager.activateByIndex(targetIndex, { origin: 'keyboard' });
+      } else {
+        this.activeDescendantManager.last({ origin: 'keyboard' });
+      }
       return;
     }
     // otherwise activate the previous option
@@ -715,6 +759,16 @@ export class NgpCombobox {
    */
   registerDropdown(dropdown: NgpComboboxDropdown): void {
     this.dropdown.set(dropdown);
+  }
+
+  /**
+   * Unregister the dropdown from the combobox.
+   * @param dropdown The dropdown to unregister.
+   * @internal
+   */
+  unregisterDropdown(dropdown: NgpComboboxDropdown): void {
+    // a newer dropdown may have replaced this one; keep it
+    this.dropdown.update(registered => (registered === dropdown ? undefined : registered));
   }
 
   /**
@@ -921,11 +975,49 @@ export class NgpCombobox {
     }
   }
 
-  private restoreActiveOption(): void {
+  /**
+   * Report that the user typed in the input: the options that answer it are a new search.
+   * @internal
+   */
+  onSearchInput(): void {
+    this.startOver = { index: this.activeDescendantManager.index() };
+  }
+
+  private updateActiveOption(isVirtualScroll: boolean, optionsChanged: boolean): void {
+    const previousIndex = this.activeDescendantManager.index();
+
+    if (isVirtualScroll && previousIndex === -1) {
+      return;
+    }
+
+    let expectedIndex = previousIndex;
+    let needsScroll = false;
+
+    if (optionsChanged && this.startOver?.index === previousIndex) {
+      this.activeDescendantManager.first({ scroll: false });
+    } else {
+      needsScroll = this.restoreActiveOption();
+      expectedIndex = this.activeDescendantManager.index();
+    }
+
+    if (optionsChanged) {
+      this.startOver = null;
+    }
+
+    this.activeDescendantManager.validate({ scroll: false });
+
+    const index = this.activeDescendantManager.index();
+    if (!isVirtualScroll && index !== -1 && (needsScroll || index !== expectedIndex)) {
+      this.deferScrollTo(index);
+    }
+  }
+
+  /** Follows the active option to its new index. Returns whether it still has to be scrolled to. */
+  private restoreActiveOption(): boolean {
     const index = this.activeDescendantManager.index();
 
     if (index < 0) {
-      return;
+      return false;
     }
 
     // virtual options are only known by value; rendered options keep their identity
@@ -957,10 +1049,13 @@ export class NgpCombobox {
         ? this.options().some(option => option.index() === nextIndex)
         : nextIndex < this.sortedOptions().length;
       this.activeDescendantManager.reindex(nextIndex, {
-        scroll: !rendered,
+        scroll: false,
         id: previousOption?.id(),
       });
+      return !rendered;
     }
+
+    return false;
   }
 
   private getOptionAtIndex(index: number): NgpComboboxOption | undefined {
@@ -982,7 +1077,7 @@ export class NgpCombobox {
     afterNextRender(
       {
         write: () => {
-          if (this.open()) {
+          if (this.open() && this.activeDescendantManager.index() === index) {
             this.scrollTo(index);
           }
         },

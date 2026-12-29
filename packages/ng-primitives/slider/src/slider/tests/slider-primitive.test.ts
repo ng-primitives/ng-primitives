@@ -579,6 +579,50 @@ describe('NgpSlider', () => {
     expect(valueChange).toHaveBeenCalledWith(70);
   });
 
+  it('should respect step value when setting value via pointer in RTL', async () => {
+    const valueChange = vi.fn();
+    const { getByTestId, fixture } = await render(
+      createTemplate(
+        `dir="rtl" [ngpSliderValue]="value" [ngpSliderMin]="0" [ngpSliderMax]="100" [ngpSliderStep]="10"`,
+      ),
+      {
+        imports: [NgpSlider, NgpSliderTrack, NgpSliderRange, NgpSliderThumb],
+        componentProperties: { value: 50, valueChange },
+      },
+    );
+
+    const track = getByTestId('track');
+
+    // Mock getBoundingClientRect to return realistic dimensions
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 100,
+      bottom: 20,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 0,
+
+      toJSON: () => ({}),
+    });
+
+    // Wait for change detection to complete
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    // Create and dispatch a MouseEvent at 73% from the left, which is 27% from the right edge (min side in RTL, should snap to 30)
+    const pointerEvent = new MouseEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 73,
+      clientY: 10,
+    });
+    track.dispatchEvent(pointerEvent);
+
+    expect(valueChange).toHaveBeenCalledWith(30);
+  });
+
   describe('dragging from the track', () => {
     function pointer(type: string, clientX: number, pointerId = 1): PointerEvent {
       return new PointerEvent(type, {
@@ -626,6 +670,18 @@ describe('NgpSlider', () => {
       expect(valueChange).toHaveBeenLastCalledWith(60);
       fixture.detectChanges();
       expect(thumb).toHaveAttribute('aria-valuenow', '60');
+
+      document.dispatchEvent(pointer('pointerup', 60));
+    });
+
+    it('should jump to the press position and follow the pointer while held in RTL', async () => {
+      const { track, valueChange } = await setup('dir="rtl"');
+
+      track.dispatchEvent(pointer('pointerdown', 30));
+      expect(valueChange).toHaveBeenLastCalledWith(70);
+
+      document.dispatchEvent(pointer('pointermove', 60));
+      expect(valueChange).toHaveBeenLastCalledWith(40);
 
       document.dispatchEvent(pointer('pointerup', 60));
     });

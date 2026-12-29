@@ -376,6 +376,8 @@ The combobox supports comprehensive keyboard navigation whether or not an input 
 - <kbd>Escape</kbd>: Close the dropdown without selecting an option.
 - <kbd>Any character key</kbd>: Open the dropdown and filter options based on typed text.
 
+When typing changes the options, the first one becomes active. When they change for another reason, such as an option added or removed while the dropdown is open, the active option stays active.
+
 #### Without Input Field
 
 When no `ngpComboboxInput` is present, the combobox container becomes focusable and supports:

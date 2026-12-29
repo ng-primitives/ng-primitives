@@ -84,6 +84,7 @@ export const [
     // Event listeners
     listener(elementRef, 'keydown', handleKeydown);
     listener(elementRef, 'blur', onBlur);
+    listener(elementRef, 'input', () => selectState().onSearchInput());
 
     /** The input only exists while the dropdown is open, so no key here needs to open it. */
     function handleKeydown(event: KeyboardEvent): void {

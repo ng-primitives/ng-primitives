@@ -1,7 +1,10 @@
 import {
+  afterNextRender,
   computed,
   effect,
   ElementRef,
+  inject,
+  Injector,
   Signal,
   signal,
   untracked,
@@ -245,6 +248,12 @@ export interface NgpSelectState<T> {
   unregisterInput(input: NgpSelectInputState): void;
 
   /**
+   * Report that the user typed in the input: the options that answer it are a new search.
+   * @internal
+   */
+  onSearchInput(): void;
+
+  /**
    * Register the list with the select.
    * @param list The list to register.
    * @internal
@@ -381,6 +390,7 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
       onOpenChange,
     }: NgpSelectProps<T>): NgpSelectState<T> => {
       const elementRef = injectElementRef<HTMLElement>();
+      const injector = inject(Injector);
       const value = controlled(_value);
       const disabledInput = controlled(_disabled, false);
       const container = controlled(_container, 'body');
@@ -456,8 +466,13 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
       let previousOptions: NgpSelectOptionState[] = [];
       let previousValues: T[] | undefined;
 
-      // When the visible (or virtual) options change while open, re-resolve the active option and
-      // revalidate so the index can't point at a removed option and leave a stale aria-activedescendant.
+      // Set when the next change of the options starts from the first one instead of following the
+      // active option, for as long as the active index is still `index`.
+      let startOver: { index: number } | null = null;
+
+      // When the options change while open, follow the active option to its new index and
+      // revalidate. Keep a cleared (-1) index during virtual
+      // scrolling (only rendered rows changed), and defer scrolling until after the new rows render.
       effect(() => {
         const currentOptions = sortedOptions();
         const currentValues = allOptions();
@@ -468,21 +483,60 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         }
 
         if (open()) {
-          untracked(() => {
-            restoreActiveOption();
-            activeDescendantManagerInstance.validate();
-          });
+          const isVirtualScroll = currentValues !== undefined && currentValues === previousValues;
+          const optionsChanged =
+            currentOptions !== previousOptions || currentValues !== previousValues;
+
+          untracked(() => updateActiveOption(isVirtualScroll, optionsChanged));
         }
 
         previousOptions = currentOptions;
         previousValues = currentValues;
       });
 
-      function restoreActiveOption(): void {
+      /**
+       * Report that the user typed in the input: the options that answer it are a new search.
+       * @internal
+       */
+      function onSearchInput(): void {
+        startOver = { index: activeDescendantManagerInstance.index() };
+      }
+
+      function updateActiveOption(isVirtualScroll: boolean, optionsChanged: boolean): void {
+        const previousIndex = activeDescendantManagerInstance.index();
+
+        if (isVirtualScroll && previousIndex === -1) {
+          return;
+        }
+
+        let expectedIndex = previousIndex;
+        let needsScroll = false;
+
+        if (optionsChanged && startOver?.index === previousIndex) {
+          activeDescendantManagerInstance.first({ scroll: false });
+        } else {
+          needsScroll = restoreActiveOption();
+          expectedIndex = activeDescendantManagerInstance.index();
+        }
+
+        if (optionsChanged) {
+          startOver = null;
+        }
+
+        activeDescendantManagerInstance.validate({ scroll: false });
+
+        const index = activeDescendantManagerInstance.index();
+        if (!isVirtualScroll && index !== -1 && (needsScroll || index !== expectedIndex)) {
+          deferScrollTo(index);
+        }
+      }
+
+      /** Follows the active option to its new index. Returns whether it still has to be scrolled to. */
+      function restoreActiveOption(): boolean {
         const index = activeDescendantManagerInstance.index();
 
         if (index < 0) {
-          return;
+          return false;
         }
 
         // virtual options are only known by value; rendered options keep their identity
@@ -513,10 +567,13 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
             ? options().some(option => option.index?.() === nextIndex)
             : nextIndex < sortedOptions().length;
           activeDescendantManagerInstance.reindex(nextIndex, {
-            scroll: !rendered,
+            scroll: false,
             id: previousOption?.id(),
           });
+          return !rendered;
         }
+
+        return false;
       }
 
       // While an ngpSelectInput is registered it is the combobox, so the host
@@ -578,11 +635,21 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           return;
         }
 
+        startOver = null;
         onOpenChange?.(true);
         await portal()?.show();
 
         input()?.focus();
 
+        activateOnOpen(options);
+
+        // point it at the option that is now active
+        if (startOver) {
+          (startOver as { index: number }).index = activeDescendantManagerInstance.index();
+        }
+      }
+
+      function activateOnOpen(options?: NgpSelectOpenOptions): void {
         let selectedOptionIdx = -1;
 
         // if we have been provided with allOptions, we need to find the selected option(s) from that list
@@ -619,6 +686,18 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
 
           return;
         }
+
+        // No option was chosen, so a filter reset as the dropdown opens still starts from the first.
+        const opening = { index: -1 };
+        startOver ??= opening;
+        afterNextRender(
+          () => {
+            if (startOver === opening) {
+              startOver = null;
+            }
+          },
+          { injector },
+        );
 
         activeDescendantManagerInstance.first();
       }
@@ -817,16 +896,18 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           return;
         }
 
-        // if there is no active option, activate the first option
+        // if there is no active option, activate the selected option or the first enabled option
         if (activeDescendantManagerInstance.index() === -1) {
-          const selectedOption = currentOptions.findIndex(option =>
-            isOptionSelected(option.value()),
+          const selectedOption = currentOptions.findIndex(
+            option => isOptionSelected(option.value()) && !option.disabled(),
           );
 
-          // if there is a selected option(s), set the active descendant to the first selected option
-          const targetOption = selectedOption !== -1 ? selectedOption : 0;
-
-          activeDescendantManagerInstance.activateByIndex(targetOption, { origin: 'keyboard' });
+          if (selectedOption !== -1) {
+            const targetIndex = currentOptions[selectedOption].index() ?? selectedOption;
+            activeDescendantManagerInstance.activateByIndex(targetIndex, { origin: 'keyboard' });
+          } else {
+            activeDescendantManagerInstance.first({ origin: 'keyboard' });
+          }
           return;
         }
 
@@ -847,14 +928,18 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         if (currentOptions.length === 0) {
           return;
         }
-        // if there is no active option, activate the last option
+        // if there is no active option, activate the selected option or the last enabled option
         if (activeDescendantManagerInstance.index() === -1) {
-          const selectedOption = currentOptions.findIndex(option =>
-            isOptionSelected(option.value()),
+          const selectedOption = currentOptions.findIndex(
+            option => isOptionSelected(option.value()) && !option.disabled(),
           );
-          // if there is a selected option(s), set the active descendant to the first selected option
-          const targetOption = selectedOption !== -1 ? selectedOption : currentOptions.length - 1;
-          activeDescendantManagerInstance.activateByIndex(targetOption, { origin: 'keyboard' });
+
+          if (selectedOption !== -1) {
+            const targetIndex = currentOptions[selectedOption].index() ?? selectedOption;
+            activeDescendantManagerInstance.activateByIndex(targetIndex, { origin: 'keyboard' });
+          } else {
+            activeDescendantManagerInstance.last({ origin: 'keyboard' });
+          }
           return;
         }
         // otherwise activate the previous option
@@ -1043,6 +1128,19 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         }
       }
 
+      function deferScrollTo(index: number): void {
+        afterNextRender(
+          {
+            write: () => {
+              if (open() && activeDescendantManagerInstance.index() === index) {
+                scrollTo(index);
+              }
+            },
+          },
+          { injector },
+        );
+      }
+
       function getOptionAtIndex(index: number): NgpSelectOptionState | undefined {
         // if the option has an index, use that to get the option because this is required for virtual scrolling scenarios
         const optionIndex = options().findIndex(opt => opt.index?.() === index);
@@ -1094,6 +1192,7 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         registerDropdown,
         registerInput,
         unregisterInput,
+        onSearchInput,
         registerList,
         unregisterList,
         registerOption,
