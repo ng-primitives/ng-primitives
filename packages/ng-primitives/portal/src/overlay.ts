@@ -463,8 +463,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
   /**
    * The last request `requestOpenChange` declined. The show or hide with which the owner answers
-   * it (`fromOwner`) handles focus as the request itself would have. Only `takeDeclinedRequest()`
-   * reads and clears it.
+   * it (`fromOwner`) handles focus as the request itself would have. `isOpenChangeAllowed()`
+   * sets it, and only `takeDeclinedRequest()` reads and clears it.
    */
   private declinedRequest: DeclinedRequest | null = null;
 
@@ -838,12 +838,22 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     return !!this.config.requestOpenChange && (this.config.isOpenControlled?.() ?? true);
   }
 
-  private isOpenChangeAllowed(open: boolean): boolean {
+  /** Ask `requestOpenChange`, and keep the request when it is declined. */
+  private isOpenChangeAllowed(request: DeclinedRequest): boolean {
     if (!this.canDeclineOpenChange()) {
       return true;
     }
 
-    return this.config.requestOpenChange?.(open) ?? true;
+    // Kept before asking: an owner that renders inside its handler answers before this returns.
+    const previous = this.declinedRequest;
+    this.declinedRequest = request;
+    const allowed = this.config.requestOpenChange?.(request.open) ?? true;
+
+    if (allowed) {
+      this.declinedRequest = previous;
+    }
+
+    return allowed;
   }
 
   private addToPendingOpen(options: Parameters<NgpOverlay<T>['show']>[0]): void {
@@ -903,8 +913,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       return;
     }
 
-    if (!this.isOpenChangeAllowed(true)) {
-      this.declinedRequest = { open: true, press };
+    if (!this.isOpenChangeAllowed({ open: true, press })) {
       return;
     }
 
@@ -1010,8 +1019,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
         return;
       }
 
-      if (canBeDeclined && !this.isOpenChangeAllowed(false)) {
-        this.declinedRequest = { open: false, options: options ?? {} };
+      if (canBeDeclined && !this.isOpenChangeAllowed({ open: false, options: options ?? {} })) {
         // Content changes wait while a close is pending, so catch up now it stays open.
         this.replaceContent();
         return;
@@ -1558,8 +1566,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     }
 
     // The open the owner commits afterwards is the one the press asked for.
-    if (!this.isOpenChangeAllowed(true)) {
-      this.declinedRequest = { open: true, press: press ?? null };
+    if (!this.isOpenChangeAllowed({ open: true, press: press ?? null })) {
       return;
     }
 
