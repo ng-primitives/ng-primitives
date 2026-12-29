@@ -330,12 +330,29 @@ describe('NgpPopoverTrigger open binding', () => {
       fixture.detectChanges();
       await waitFor(() => expect(popover()).toBeInTheDocument());
 
-      fireEvent.keyDown(document, { key: 'Escape' });
+      // Not `fireEvent`, which renders: the binding answers in the render after the request
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       host.open.set(false);
       fixture.detectChanges();
 
       await waitFor(() => expect(popover()).not.toBeInTheDocument());
       expect(document.activeElement).toBe(getByRole('button', { name: 'Trigger' }));
+    });
+
+    it('returns focus to the trigger when it closes from inside long after a declined outside press', async () => {
+      const { getByText, getByTestId, fixture } = await render(OneWayComponent);
+      getByText('Trigger').focus();
+      fixture.componentInstance.open.set(true);
+      await waitFor(() => expect(popover()).toBeInTheDocument());
+      await userEvent.click(getByTestId('outside'));
+      expect(fixture.componentInstance.changes).toEqual([false]);
+      await settle();
+
+      popover()!.querySelector('button')!.focus();
+      fixture.componentInstance.open.set(false);
+
+      await waitFor(() => expect(popover()).toBeNull());
+      expect(getByText('Trigger')).toHaveFocus();
     });
 
     it('keeps the focus trap after a declined Escape', async () => {

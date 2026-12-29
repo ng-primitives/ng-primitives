@@ -411,7 +411,7 @@ export const [
       hasContent: computed(() => !!popover()),
       onOpenChange,
       openOverlay,
-      closeOverlay: () => overlay()?.hide({ immediate: true, fromOwner: true }),
+      closeOverlay: answering => overlay()?.hide({ immediate: true, fromOwner: answering }),
     });
 
     function createOverlayInstance(): void {
