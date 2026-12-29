@@ -219,9 +219,9 @@ export const [
       hasContent: computed(() => !!previewCard()),
       onOpenChange,
       openOverlay,
-      closeOverlay: () => {
+      closeOverlay: answering => {
         hoverBridge.clear();
-        overlay()?.hide({ immediate: true, fromOwner: true });
+        overlay()?.hide({ immediate: true, fromOwner: answering });
       },
     });
 
