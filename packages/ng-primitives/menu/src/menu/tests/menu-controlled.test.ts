@@ -283,7 +283,8 @@ describe('NgpMenuTrigger open binding', () => {
       fixture.detectChanges();
       await waitFor(() => expect(menu()).toBeInTheDocument());
 
-      fireEvent.keyDown(menu()!, { key: 'Escape' });
+      // Not `fireEvent`, which renders: the binding answers in the render after the request
+      menu()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       host.open.set(false);
       fixture.detectChanges();
 

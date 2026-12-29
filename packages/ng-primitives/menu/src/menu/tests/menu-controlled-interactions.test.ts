@@ -484,6 +484,22 @@ describe('NgpMenuTrigger open binding, interactions', () => {
     });
   });
 
+  it('returns focus to the trigger when it closes from inside long after a declined outside press', async () => {
+    const { fixture } = await render(BoundWithSubmenuComponent);
+    byId('trigger').focus();
+    fixture.componentInstance.open.set(true);
+    await waitFor(() => expect(present('menu')).toBe(true));
+    await userEvent.click(byId('open-from-code'));
+    expect(fixture.componentInstance.changes).toEqual([false]);
+    await settle();
+
+    byId('rename').focus();
+    fixture.componentInstance.open.set(false);
+
+    await waitFor(() => expect(present('menu')).toBe(false));
+    expect(document.activeElement).toBe(byId('trigger'));
+  });
+
   describe('submenus', () => {
     async function openSubmenu(): Promise<void> {
       await waitFor(() => expect(present('menu')).toBe(true));

@@ -354,7 +354,7 @@ export const [
       hasContent: computed(() => !!menu()),
       onOpenChange,
       openOverlay,
-      closeOverlay: () => closeOverlay({ immediate: true, fromOwner: true }),
+      closeOverlay: answering => closeOverlay({ immediate: true, fromOwner: answering }),
     });
 
     // Track whether pointer is over trigger or content (for hover triggers)
