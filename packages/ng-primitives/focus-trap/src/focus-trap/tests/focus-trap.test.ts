@@ -1187,6 +1187,22 @@ describe('Tab already handled inside the trap', () => {
     expect(button1).toHaveFocus();
   });
 
+  it('should keep focus in the trap when the last focused element was removed while disabled', async () => {
+    const { getByTestId, fixture } = await render(TestFocusTrapComponent, {
+      componentProperties: { disabled: signal(true) },
+    });
+    const button1 = getByTestId('button1');
+    const trap = button1.closest<HTMLElement>('[ngpFocusTrap]')!;
+    button1.focus();
+    button1.remove();
+    fixture.componentInstance.disabled.set(false);
+    fixture.detectChanges();
+
+    getByTestId('another-outside').focus();
+
+    expect(trap.contains(document.activeElement)).toBe(true);
+  });
+
   it('should still wrap a Tab that no handler prevented', async () => {
     const { getByTestId } = await render(TestFocusTrapComponent);
     const button1 = getByTestId('button1');
