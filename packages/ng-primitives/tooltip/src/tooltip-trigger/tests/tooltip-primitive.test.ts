@@ -1,6 +1,7 @@
 import { Component, Directive, effect, input, OnInit, signal, TemplateRef } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
+import { NgpDescription, NgpFormControl, NgpFormField } from 'ng-primitives/form-field';
 import {
   injectTooltipTriggerState,
   NgpTooltip,
@@ -432,6 +433,177 @@ describe('NgpTooltipTrigger (primitive)', () => {
         expect(document.querySelector('[ngpTooltip]')).not.toBeInTheDocument();
         expect(trigger.getAttribute('aria-describedby')).toBeNull();
       });
+    });
+
+    it("should keep the consumer's aria-describedby next to the tooltip id", async () => {
+      const { getByRole } = await render(
+        `
+          <button
+            [ngpTooltipTrigger]="content"
+            ngpTooltipTriggerShowDelay="0"
+            ngpTooltipTriggerHideDelay="0"
+            aria-describedby="hint"
+          ></button>
+
+          <ng-template #content>
+            <div ngpTooltip>Tooltip content</div>
+          </ng-template>
+        `,
+        { imports: [NgpTooltipTrigger, NgpTooltip] },
+      );
+      const trigger = getByRole('button');
+      expect(trigger).toHaveAttribute('aria-describedby', 'hint');
+
+      fireEvent.mouseEnter(trigger);
+      const tooltip = await screen.findByRole('tooltip');
+      const id = tooltip.id;
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', `hint ${id}`));
+
+      fireEvent.mouseLeave(trigger);
+      await waitFor(() => expect(tooltip).not.toBeInTheDocument());
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', 'hint'));
+    });
+
+    it('should add the tooltip id to an aria-describedby the consumer has bound to another value', async () => {
+      const { getByRole, rerender } = await render(
+        `
+          <button
+            [ngpTooltipTrigger]="content"
+            [attr.aria-describedby]="hint"
+            ngpTooltipTriggerShowDelay="0"
+            ngpTooltipTriggerHideDelay="0"
+          ></button>
+
+          <ng-template #content>
+            <div ngpTooltip>Tooltip content</div>
+          </ng-template>
+        `,
+        { imports: [NgpTooltipTrigger, NgpTooltip], componentProperties: { hint: 'hint' } },
+      );
+      const trigger = getByRole('button');
+      expect(trigger).toHaveAttribute('aria-describedby', 'hint');
+
+      await rerender({ componentProperties: { hint: 'other' }, partialUpdate: true });
+      expect(trigger).toHaveAttribute('aria-describedby', 'other');
+
+      fireEvent.mouseEnter(trigger);
+      const tooltip = await screen.findByRole('tooltip');
+      const id = tooltip.id;
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', `other ${id}`));
+
+      fireEvent.mouseLeave(trigger);
+      await waitFor(() => expect(tooltip).not.toBeInTheDocument());
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', 'other'));
+    });
+
+    it('should add the tooltip id back the next time it opens once the consumer has bound another value while it was open', async () => {
+      const { getByRole, rerender } = await render(
+        `
+          <button
+            [ngpTooltipTrigger]="content"
+            [attr.aria-describedby]="hint"
+            ngpTooltipTriggerShowDelay="0"
+            ngpTooltipTriggerHideDelay="0"
+          ></button>
+
+          <ng-template #content>
+            <div ngpTooltip>Tooltip content</div>
+          </ng-template>
+        `,
+        { imports: [NgpTooltipTrigger, NgpTooltip], componentProperties: { hint: 'hint' } },
+      );
+      const trigger = getByRole('button');
+
+      fireEvent.mouseEnter(trigger);
+      const tooltip = await screen.findByRole('tooltip');
+      await waitFor(() =>
+        expect(trigger).toHaveAttribute('aria-describedby', `hint ${tooltip.id}`),
+      );
+
+      // the binding writes the whole attribute
+      await rerender({ componentProperties: { hint: 'other' }, partialUpdate: true });
+      expect(trigger).toHaveAttribute('aria-describedby', 'other');
+
+      fireEvent.mouseLeave(trigger);
+      await waitFor(() => expect(tooltip).not.toBeInTheDocument());
+      expect(trigger).toHaveAttribute('aria-describedby', 'other');
+
+      fireEvent.mouseEnter(trigger);
+      const reopened = await screen.findByRole('tooltip');
+      await waitFor(() =>
+        expect(trigger).toHaveAttribute('aria-describedby', `other ${reopened.id}`),
+      );
+    });
+
+    it('should remove the tooltip id, and keep a token appended to aria-describedby while the tooltip was open', async () => {
+      const { getByRole } = await render(
+        `
+          <button
+            [ngpTooltipTrigger]="content"
+            ngpTooltipTriggerShowDelay="0"
+            ngpTooltipTriggerHideDelay="0"
+          ></button>
+
+          <ng-template #content>
+            <div ngpTooltip>Tooltip content</div>
+          </ng-template>
+        `,
+        { imports: [NgpTooltipTrigger, NgpTooltip] },
+      );
+      const trigger = getByRole('button');
+
+      fireEvent.mouseEnter(trigger);
+      const tooltip = await screen.findByRole('tooltip');
+      const id = tooltip.id;
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', id));
+
+      // as the CDK's `AriaDescriber` does
+      trigger.setAttribute('aria-describedby', `${trigger.getAttribute('aria-describedby')} hint`);
+
+      fireEvent.mouseLeave(trigger);
+      await waitFor(() => expect(tooltip).not.toBeInTheDocument());
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', 'hint'));
+    });
+
+    it("should leave only the consumer's aria-describedby once a form control that is also a trigger loses its tooltip and its description", async () => {
+      const { getByRole, rerender } = await render(
+        `
+          <div ngpFormField>
+            @if (showDescription) {
+              <div id="desc" ngpDescription>Description</div>
+            }
+            <input
+              ngpFormControl
+              [ngpTooltipTrigger]="content"
+              ngpTooltipTriggerShowDelay="0"
+              ngpTooltipTriggerHideDelay="0"
+              aria-describedby="hint"
+            />
+          </div>
+
+          <ng-template #content>
+            <div ngpTooltip>Tooltip content</div>
+          </ng-template>
+        `,
+        {
+          imports: [NgpFormField, NgpDescription, NgpFormControl, NgpTooltipTrigger, NgpTooltip],
+          componentProperties: { showDescription: true },
+        },
+      );
+      const trigger = getByRole('textbox');
+      expect(trigger).toHaveAttribute('aria-describedby', 'hint desc');
+
+      fireEvent.mouseEnter(trigger);
+      const tooltip = await screen.findByRole('tooltip');
+      const id = tooltip.id;
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', `hint desc ${id}`));
+
+      fireEvent.mouseLeave(trigger);
+      await waitFor(() => expect(tooltip).not.toBeInTheDocument());
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', 'hint desc'));
+
+      await rerender({ componentProperties: { showDescription: false }, partialUpdate: true });
+      await waitFor(() => expect(trigger).toHaveAttribute('aria-describedby', 'hint'));
     });
   });
 
@@ -930,6 +1102,99 @@ describe('NgpTooltipTrigger (primitive)', () => {
         expect(tooltip).toBeInTheDocument();
         expect(tooltip?.textContent?.trim()).toBe('Button text');
       });
+    });
+
+    it("should not describe the trigger by a tooltip that repeats the trigger's own text", async () => {
+      const { getByRole } = await render(
+        `
+          <button
+            ngpTooltipTrigger
+            ngpTooltipTriggerShowOnOverflow="true"
+            style="width: 50px; height: 20px; overflow: hidden; white-space: nowrap;"
+          >
+            This is a very long text that will definitely overflow the button width
+          </button>
+        `,
+        { imports: [NgpTooltipTrigger, NgpTooltip] },
+      );
+
+      const trigger = getByRole('button');
+      fireEvent.mouseEnter(trigger);
+
+      await waitFor(() => expect(trigger).toHaveAttribute('data-open'));
+      expect(document.querySelector('[role="tooltip"]')).toHaveTextContent(
+        'This is a very long text that will definitely overflow the button width',
+      );
+      expect(trigger).not.toHaveAttribute('aria-describedby');
+    });
+
+    it.each([
+      ['an aria-label', `<button ngpTooltipTrigger aria-label="View invoice">Invoice 123</button>`],
+      [
+        'an aria-labelledby',
+        `<span id="name">View invoice</span>
+         <button ngpTooltipTrigger aria-labelledby="name">Invoice 123</button>`,
+      ],
+      [
+        'an aria-label that its aria-labelledby refers back to',
+        `<span id="name">invoice</span>
+         <button id="self" ngpTooltipTrigger aria-label="View" aria-labelledby="self name">Invoice 123</button>`,
+      ],
+    ])('should describe the trigger by its own text when %s names it', async (_, template) => {
+      const { getByRole } = await render(template, { imports: [NgpTooltipTrigger, NgpTooltip] });
+
+      const trigger = getByRole('button');
+      fireEvent.mouseEnter(trigger);
+
+      await waitFor(() => expect(trigger).toHaveAttribute('data-open'));
+      expect(trigger).toHaveAccessibleDescription('Invoice 123');
+    });
+
+    it.each([
+      ['an empty aria-label', `<button ngpTooltipTrigger aria-label=" ">Invoice 123</button>`],
+      [
+        'an aria-label with the same text',
+        `<button ngpTooltipTrigger aria-label="Invoice 123">Invoice 123</button>`,
+      ],
+      [
+        'an aria-labelledby that includes the trigger',
+        `<span id="name">View</span>
+         <button id="self" ngpTooltipTrigger aria-labelledby="name self">Invoice 123</button>`,
+      ],
+    ])('should not describe the trigger by its own text with %s', async (_, template) => {
+      const { getByRole } = await render(template, { imports: [NgpTooltipTrigger, NgpTooltip] });
+
+      const trigger = getByRole('button');
+      fireEvent.mouseEnter(trigger);
+
+      await waitFor(() => expect(trigger).toHaveAttribute('data-open'));
+      expect(trigger).not.toHaveAttribute('aria-describedby');
+    });
+
+    it('should check the name of the trigger each time the tooltip opens', async () => {
+      const { getByRole } = await render(
+        `<button ngpTooltipTrigger ngpTooltipTriggerShowDelay="0">Invoice 123</button>`,
+        { imports: [NgpTooltipTrigger, NgpTooltip] },
+      );
+      const trigger = getByRole('button');
+      const reopen = async () => {
+        fireEvent.mouseLeave(trigger);
+        await waitFor(() => expect(trigger).not.toHaveAttribute('data-open'));
+        fireEvent.mouseEnter(trigger);
+        await waitFor(() => expect(trigger).toHaveAttribute('data-open'));
+      };
+
+      fireEvent.mouseEnter(trigger);
+      await waitFor(() => expect(trigger).toHaveAttribute('data-open'));
+      expect(trigger).not.toHaveAttribute('aria-describedby');
+
+      trigger.setAttribute('aria-label', 'View invoice');
+      await reopen();
+      expect(trigger).toHaveAccessibleDescription('Invoice 123');
+
+      trigger.removeAttribute('aria-label');
+      await reopen();
+      expect(trigger).not.toHaveAttribute('aria-describedby');
     });
 
     it('should not show tooltip when useTextContent is enabled but trigger has no text content', async () => {
