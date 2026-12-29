@@ -1,23 +1,32 @@
 import type { InteractivityChecker } from '@angular/cdk/a11y';
 
 /**
- * The elements in `container` that CDK's `isTabbable()` accepts, in DOM order. Not all of them
- * can take focus: filter them with `createFocusFilter`. Positive `tabindex` values and shadow
- * roots are not taken into account.
+ * Walks the elements in `container` that CDK's `isTabbable()` accepts, in DOM order, starting after
+ * `from`. Not all of them can take focus: filter them with `createFocusFilter`. Positive `tabindex`
+ * values and shadow roots are not taken into account.
  */
-export function getTabbableCandidates(
+export function* walkTabbableCandidates(
   container: HTMLElement,
   checker: InteractivityChecker,
-): HTMLElement[] {
-  const nodes: HTMLElement[] = [];
+  from: Node = container,
+): Generator<HTMLElement> {
   const walker = container.ownerDocument.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
     acceptNode: (node: HTMLElement) =>
       checker.isTabbable(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
   });
+  walker.currentNode = from;
+
   while (walker.nextNode()) {
-    nodes.push(walker.currentNode as HTMLElement);
+    yield walker.currentNode as HTMLElement;
   }
-  return nodes;
+}
+
+/** All the elements `walkTabbableCandidates` finds in `container`. */
+export function getTabbableCandidates(
+  container: HTMLElement,
+  checker: InteractivityChecker,
+): HTMLElement[] {
+  return [...walkTabbableCandidates(container, checker)];
 }
 
 /**

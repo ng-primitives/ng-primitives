@@ -4,6 +4,7 @@ import {
   createFocusFilter,
   createHoverBridge,
   getTabbableCandidates,
+  walkTabbableCandidates,
   injectElementRef,
 } from 'ng-primitives/internal';
 import {
@@ -14,6 +15,7 @@ import {
   NgpOverlayConfig,
   NgpOverlayContent,
   NgpShift,
+  overlayOpenBinding,
 } from 'ng-primitives/portal';
 import {
   controlled,
@@ -51,6 +53,8 @@ export interface NgpPreviewCardTriggerState<T> {
    * @param container - The new container
    */
   setContainer: (container: HTMLElement | string | null) => void;
+  /** Set whether the preview card opens on first render when its open state is not bound. */
+  setDefaultOpen: (defaultOpen: boolean) => void;
   /** Show the preview card. */
   show: () => void;
   /** Hide the preview card. */
@@ -77,6 +81,15 @@ export interface NgpPreviewCardTriggerState<T> {
 export interface NgpPreviewCardTriggerProps<T> {
   /** Access the preview card template ref. */
   readonly previewCard?: Signal<NgpOverlayContent<T> | undefined>;
+  /**
+   * Whether the preview card is open. Leave `undefined` to let the trigger manage it.
+   */
+  readonly open?: Signal<boolean | undefined>;
+  /**
+   * Whether the preview card opens on first render when `open` is `undefined`.
+   * @default false
+   */
+  readonly defaultOpen?: Signal<boolean>;
   /**
    * Whether the preview card is disabled. This allows the preview card to be enabled or disabled dynamically.
    * @default false
@@ -161,6 +174,8 @@ export const [
   'NgpPreviewCardTrigger',
   <T>({
     previewCard: _previewCard = signal<NgpOverlayContent<T> | undefined>(undefined),
+    open: _open,
+    defaultOpen: _defaultOpen,
     disabled = signal<boolean>(false),
     placement = signal<NgpPreviewCardPlacement>('bottom'),
     offset = signal<NgpOffset>(4),
@@ -184,6 +199,7 @@ export const [
 
     const previewCard = controlled(_previewCard);
     const container = controlled(_container, 'body');
+    const defaultOpen = controlled(_defaultOpen, false);
 
     const overlay = signal<NgpOverlay<T> | null>(null);
     const open = computed(() => overlay()?.isOpen() ?? false);
@@ -220,6 +236,18 @@ export const [
     const hoverBridge = createHoverBridge({
       isPointerInAnchor: () => triggerHovered() || cardHovered(),
       close: () => hideFromPointer(),
+    });
+
+    const openBinding = overlayOpenBinding({
+      open: _open,
+      defaultOpen,
+      hasContent: computed(() => !!previewCard()),
+      onOpenChange,
+      openOverlay,
+      closeOverlay: answering => {
+        hoverBridge.clear();
+        overlay()?.hide({ immediate: true, fromOwner: answering });
+      },
     });
 
     // Host bindings.
@@ -445,20 +473,19 @@ export const [
       const trigger = elementRef.nativeElement;
       const focusTrap = trigger.closest<HTMLElement>('[data-focus-trap]');
       const canTakeFocus = createFocusFilter(interactivityChecker, trigger);
-      const candidates = getTabbableCandidates(
-        focusTrap ?? trigger.ownerDocument.body,
-        interactivityChecker,
-      ).filter(candidate => !isInsideCard(candidate));
+      const container = focusTrap ?? trigger.ownerDocument.body;
 
-      const next = candidates.find(
-        candidate => follows(candidate, trigger) && canTakeFocus(candidate),
-      );
+      // Stops at the first match, so a Tab does not check every element of a large page.
+      const findAfter = (from: Node): HTMLElement | null => {
+        for (const candidate of walkTabbableCandidates(container, interactivityChecker, from)) {
+          if (!isInsideCard(candidate) && canTakeFocus(candidate)) {
+            return candidate;
+          }
+        }
+        return null;
+      };
 
-      if (next || !focusTrap) {
-        return next ?? null;
-      }
-
-      return candidates.find(canTakeFocus) ?? null;
+      return findAfter(trigger) ?? (focusTrap ? findAfter(focusTrap) : null);
     }
 
     /** Whether `node` comes after `reference` in DOM order. */
@@ -508,26 +535,8 @@ export const [
     }
 
     function show(options?: { immediate?: boolean }): void {
-      if (disabled()) {
+      if (disabled() || !ensureOverlay()) {
         return;
-      }
-
-      // Create the overlay if it doesn't exist yet
-      if (!overlay()) {
-        if (!previewCard()) {
-          if (ngDevMode) {
-            console.error(
-              '[ngpPreviewCardTrigger]: Preview card must be a TemplateRef or a ComponentType.',
-            );
-          }
-
-          // Hover and keyboard focus reach show() on their own, so throwing here would
-          // fire on interaction - and from the focus subscription it would tear that
-          // subscription down, leaving the trigger permanently inert.
-          return;
-        }
-
-        createOverlayInstance();
       }
 
       // Only announce an open that actually happened, and only once. show() is reached
@@ -538,9 +547,44 @@ export const [
         .then(() => {
           if (open() && !announcedOpen) {
             announcedOpen = true;
-            onOpenChange?.(true);
+            openBinding.announce(true);
           }
         });
+    }
+
+    /** Open for the binding or `defaultOpen`: no delay, nothing to report, disabled or not. */
+    function openOverlay(answering: boolean): void {
+      if (!ensureOverlay()) {
+        return;
+      }
+
+      // Only an open that answers a declined request takes the press that asked for it.
+      overlay()
+        ?.show({ immediate: true, fromOwner: answering })
+        .then(() => (announcedOpen ||= open()));
+    }
+
+    /** Create the overlay on first use. False when there is no content to show. */
+    function ensureOverlay(): boolean {
+      if (overlay()) {
+        return true;
+      }
+
+      if (!previewCard()) {
+        if (ngDevMode) {
+          console.error(
+            '[ngpPreviewCardTrigger]: Preview card must be a TemplateRef or a ComponentType.',
+          );
+        }
+
+        // Hover and keyboard focus reach show() on their own, so throwing here would
+        // fire on interaction - and from the focus subscription it would tear that
+        // subscription down, leaving the trigger permanently inert.
+        return false;
+      }
+
+      createOverlayInstance();
+      return true;
     }
 
     function hide(): void {
@@ -575,6 +619,10 @@ export const [
       previewCard.set(content);
     }
 
+    function setDefaultOpen(shouldOpen: boolean): void {
+      defaultOpen.set(shouldOpen);
+    }
+
     function createOverlayInstance(): void {
       const config: NgpOverlayConfig<T> = {
         content: previewCard,
@@ -600,6 +648,8 @@ export const [
         overlayType: 'preview-card',
         passive: true,
         cooldown: cooldown(),
+        requestOpenChange: openBinding.requestOpenChange,
+        isOpenControlled: openBinding.isOpenControlled,
         onClose: origin => {
           announcedOpen = false;
 
@@ -607,7 +657,7 @@ export const [
             if (tabIntoCard()) {
               returnFocusFromCard(origin);
             }
-            onOpenChange?.(false);
+            openBinding.announce(false);
           }
         },
       };
@@ -621,6 +671,7 @@ export const [
       open,
       setPreviewCard,
       setContainer,
+      setDefaultOpen,
       show,
       hide,
       setPointerOverCard,
