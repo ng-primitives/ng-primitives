@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { afterNextRender, Component, inject, Injector, signal } from '@angular/core';
 import { render } from '@testing-library/angular';
 import { describe, expect, it } from 'vitest';
 import { overlayOpenBinding } from '../overlay-open-binding';
@@ -8,6 +8,7 @@ let initial: { open?: boolean; defaultOpen?: boolean; hasContent?: boolean } = {
 
 @Component({ template: '' })
 class BindingHost {
+  readonly injector = inject(Injector);
   readonly open = signal<boolean | undefined>(initial.open);
   readonly defaultOpen = signal(initial.defaultOpen ?? false);
   readonly hasContent = signal(initial.hasContent ?? true);
@@ -128,6 +129,23 @@ describe('overlayOpenBinding', () => {
     await settle();
 
     expect(host.calls).toEqual(['open']);
+  });
+
+  it('keeps a request made during the render in which an earlier one lapses', async () => {
+    const { host, settle } = await setup({ open: false });
+    host.calls.length = 0;
+
+    host.binding.requestOpenChange(true);
+    afterNextRender(
+      () => {
+        host.binding.requestOpenChange(true);
+        host.open.set(true);
+      },
+      { injector: host.injector },
+    );
+    await settle();
+
+    expect(host.calls).toEqual(['open:answering']);
   });
 
   it('reports every change while unbound, and only closes while bound', async () => {
