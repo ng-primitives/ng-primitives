@@ -1,4 +1,4 @@
-import { FocusMonitor } from '@angular/cdk/a11y';
+import { FocusMonitor, getAriaReferenceIds } from '@angular/cdk/a11y';
 import {
   afterNextRender,
   signal,
@@ -12,9 +12,11 @@ import {
   untracked,
 } from '@angular/core';
 import {
+  addAriaReferencedIds,
   createHoverBridge,
   HoverBridgePoint,
   injectElementRef,
+  isTextEntryTarget,
   NgpFocusRestoration,
 } from 'ng-primitives/internal';
 import {
@@ -29,7 +31,6 @@ import {
   NgpShift,
 } from 'ng-primitives/portal';
 import {
-  attrBinding,
   controlled,
   createPrimitive,
   dataBinding,
@@ -40,6 +41,22 @@ import {
 } from 'ng-primitives/state';
 import { isString, onChange, safeTakeUntilDestroyed } from 'ng-primitives/utils';
 import { NgpTooltipTextContentComponent } from '../tooltip-text-content/tooltip-text-content';
+
+/**
+ * Whether the element's own text is part of its accessible name, going by `aria-labelledby` and
+ * `aria-label`. This is not a full accessible name computation.
+ */
+function isNamedByOwnText(element: HTMLElement): boolean {
+  const labelledBy = getAriaReferenceIds(element, 'aria-labelledby');
+
+  if (labelledBy.length > 0 && !labelledBy.includes(element.id)) {
+    return false;
+  }
+
+  // An element that refers to itself adds its `aria-label`, or else its text, to the name.
+  const label = element.getAttribute('aria-label')?.trim();
+  return !label || label === element.textContent?.trim();
+}
 
 export interface NgpTooltipTriggerState<T> {
   /** Access the tooltip template ref. */
@@ -62,7 +79,8 @@ export interface NgpTooltipTriggerState<T> {
    */
   readonly offset: WritableSignal<NgpOffset>;
   /**
-   * Define the delay before the tooltip is displayed.
+   * Define the delay before the tooltip is displayed on hover or by `show()`. Keyboard,
+   * screen-reader and programmatic focus skip it.
    * @default 500
    */
   readonly showDelay: WritableSignal<number>;
@@ -138,6 +156,12 @@ export interface NgpTooltipTriggerState<T> {
    */
   readonly hoverableContent: WritableSignal<boolean>;
   /**
+   * Whether pressing the trigger closes the tooltip, including one still waiting for its show
+   * delay. A press is a pointer down, Enter or Space, except in a text field.
+   * @default false
+   */
+  readonly closeOnPress: WritableSignal<boolean>;
+  /**
    * The overlay that manages the tooltip
    * @internal
    */
@@ -167,8 +191,9 @@ export interface NgpTooltipTriggerState<T> {
   readonly hoverBridgePolygon: Signal<HoverBridgePoint[] | null>;
   /**
    * Show the tooltip programmatically (skips cooldown so multiple tooltips can coexist).
+   * Pass `true` to skip the show delay.
    */
-  show: () => void;
+  show: (immediate?: boolean) => void;
   /**
    * Hide the tooltip. Pass `true` to skip the hide delay.
    */
@@ -213,6 +238,8 @@ export interface NgpTooltipTriggerState<T> {
   setCooldown: (cooldown: number) => void;
   /** Set whether hovering the tooltip content keeps it open. */
   setHoverableContent: (hoverableContent: boolean) => void;
+  /** Set whether pressing the trigger closes the tooltip. */
+  setCloseOnPress: (closeOnPress: boolean) => void;
   /**
    * Called by tooltip content when pointer enters the tooltip.
    * @internal
@@ -246,7 +273,8 @@ export interface NgpTooltipTriggerProps<T> {
    */
   readonly offset?: Signal<NgpOffset>;
   /**
-   * Define the delay before the tooltip is displayed.
+   * Define the delay before the tooltip is displayed on hover or by `show()`. Keyboard,
+   * screen-reader and programmatic focus skip it.
    * @default 500
    */
   readonly showDelay?: Signal<number>;
@@ -321,6 +349,12 @@ export interface NgpTooltipTriggerProps<T> {
    * @default false
    */
   readonly hoverableContent?: Signal<boolean>;
+  /**
+   * Whether pressing the trigger closes the tooltip, including one still waiting for its show
+   * delay. A press is a pointer down, Enter or Space, except in a text field.
+   * @default false
+   */
+  readonly closeOnPress?: Signal<boolean>;
 }
 
 export const [
@@ -349,6 +383,7 @@ export const [
     scrollBehavior: _scrollBehavior,
     cooldown: _cooldown,
     hoverableContent: _hoverableContent,
+    closeOnPress: _closeOnPress,
   }: NgpTooltipTriggerProps<T>) => {
     const elementRef = injectElementRef();
     const injector = inject(Injector);
@@ -378,6 +413,7 @@ export const [
     const scrollBehavior = controlled<'reposition' | 'close'>(_scrollBehavior, 'reposition');
     const cooldown = controlled(_cooldown, 300);
     const hoverableContent = controlled(_hoverableContent, false);
+    const closeOnPress = controlled(_closeOnPress, false);
 
     const tooltipId = signal<string | undefined>(undefined);
     const triggerHovered = signal<boolean>(false);
@@ -398,27 +434,68 @@ export const [
     });
 
     // Host binding
-    attrBinding(elementRef, 'aria-describedby', () => overlay()?.ariaDescribedBy());
+    // Without a tooltip the overlay shows the trigger's own text. It only describes the trigger
+    // when that text is not what assistive technology reads as its name. The attributes are not
+    // reactive: they are read each time the tooltip opens.
+    addAriaReferencedIds(elementRef, 'aria-describedby', () => {
+      const id = overlay()?.ariaDescribedBy();
+      return id && (tooltip() || !isNamedByOwnText(trigger.nativeElement)) ? id : undefined;
+    });
     dataBinding(elementRef, 'data-open', () => (open() ? '' : null));
 
     // Whether the current focus opens the tooltip. Kept for the re-enable check below, which
     // runs after the focus event is over.
     let focusShowsTooltip = false;
 
+    // Whether the last pointer on the trigger was a finger. A tap is followed by an emulated
+    // `mouseenter`, and leaves the trigger matching `:hover`, but is not a hover.
+    let touched = false;
+
+    // Whether a press closed the tooltip for the current hover or focus. That hover or focus did
+    // not ask for it again, so re-enabling must not reopen it; a new one may.
+    let hoverDismissed = false;
+    let focusDismissed = false;
+
     // Listeners
-    listener(elementRef, 'mouseenter', showFromInteraction);
-    listener(elementRef, 'mouseleave', hideFromInteraction);
-    listener(elementRef, 'blur', () => hideFromInteraction());
+    listener(elementRef, 'pointerenter', event => (touched = event.pointerType === 'touch'));
+    listener(elementRef, 'mouseenter', () => {
+      hoverDismissed = false;
+      if (!touched) {
+        showFromInteraction();
+      }
+    });
+    listener(elementRef, 'mouseleave', event => {
+      hoverDismissed = false;
+      hideFromInteraction(event);
+    });
+    listener(elementRef, 'blur', () => {
+      focusDismissed = false;
+      hideFromInteraction();
+    });
+    listener(elementRef, 'pointerdown', event => {
+      if (!isTextEntryTarget(event.target)) {
+        hideFromPress();
+      }
+    });
+    listener(elementRef, 'keydown', event => {
+      if ((event.key === 'Enter' || event.key === ' ') && !isTextEntryTarget(event.target)) {
+        hideFromPress();
+      }
+    });
 
     // Pointer focus is left to hover, and focus an overlay hands back on close (which reports a
     // keyboard origin after an Escape) is not the user arriving. 'program' still opens it: a
-    // screen reader moving focus sends no keydown, and `aria-describedby` only exists while the
-    // tooltip is open. FocusMonitor reports null on blur.
+    // screen reader moving focus sends no keydown, and `aria-describedby` carries the
+    // tooltip's id only while it is open. FocusMonitor reports null on blur.
     focusMonitor
       .monitor(trigger.nativeElement)
       .pipe(safeTakeUntilDestroyed())
       .subscribe(origin =>
         untracked(() => {
+          if (origin !== null) {
+            focusDismissed = false;
+          }
+
           focusShowsTooltip =
             origin !== null &&
             origin !== 'mouse' &&
@@ -426,7 +503,7 @@ export const [
             !focusRestoration.isRestoring(trigger.nativeElement);
 
           if (focusShowsTooltip) {
-            showFromInteraction();
+            showFromInteraction(true);
           }
         }),
       );
@@ -453,9 +530,10 @@ export const [
       if (
         wasDisabled &&
         !isDisabled &&
-        (trigger.nativeElement.matches(':hover') || focusShowsTooltip)
+        ((!touched && !hoverDismissed && trigger.nativeElement.matches(':hover')) ||
+          (focusShowsTooltip && !focusDismissed))
       ) {
-        showFromInteraction();
+        showFromInteraction(focusShowsTooltip && !focusDismissed);
       }
     });
 
@@ -467,7 +545,7 @@ export const [
       focusMonitor.stopMonitoring(trigger.nativeElement);
     });
 
-    function show(): void {
+    function show(immediate = false): void {
       const request = {};
       showRequest = request;
       afterNextRender(
@@ -478,7 +556,7 @@ export const [
         },
         { injector },
       );
-      performShow(true);
+      performShow(true, immediate);
     }
 
     function hide(immediate = false): void {
@@ -488,22 +566,24 @@ export const [
 
     /**
      * Show the tooltip from an interaction (respects disabled state, uses cooldown).
+     * @param immediate Skip the show delay, which only keeps a passing pointer from opening it.
      * @internal
      */
-    function showFromInteraction(): void {
+    function showFromInteraction(immediate = false): void {
       if (tooltipTriggerState().disabled()) {
         return;
       }
       triggerHovered.set(true);
       hoverBridge.clear();
-      performShow(false);
+      performShow(false, immediate);
     }
 
     /**
      * Shared show logic.
      * @param skipCooldown When true, skip cooldown registration so multiple tooltips can coexist.
+     * @param immediate When true, skip the show delay.
      */
-    function performShow(skipCooldown: boolean): void {
+    function performShow(skipCooldown: boolean, immediate: boolean): void {
       // If already open, cancel any pending close
       if (open()) {
         overlay()?.cancelPendingClose();
@@ -529,7 +609,7 @@ export const [
         createOverlayInstance();
       }
 
-      overlay()?.show({ skipCooldown });
+      overlay()?.show({ skipCooldown, immediate });
     }
 
     function setTooltipId(id: string): void {
@@ -612,6 +692,10 @@ export const [
       hoverableContent.set(isHoverable);
     }
 
+    function setCloseOnPress(shouldClose: boolean): void {
+      closeOnPress.set(shouldClose);
+    }
+
     /**
      * Hide the tooltip from an interaction (respects disabled state).
      * @internal
@@ -654,6 +738,22 @@ export const [
       }
 
       overlay()?.cancelPendingClose();
+    }
+
+    /**
+     * With `closeOnPress`, hide the tooltip as the trigger is pressed: the user is done reading
+     * what it does. This runs before the click, so a click handler can still show the tooltip.
+     * @internal
+     */
+    function hideFromPress(): void {
+      if (tooltipTriggerState().disabled() || !tooltipTriggerState().closeOnPress()) {
+        return;
+      }
+
+      hoverDismissed = true;
+      focusDismissed = true;
+      contentHovered.set(false);
+      hide(true);
     }
 
     /**
@@ -793,6 +893,7 @@ export const [
         'setHoverableContent',
         setHoverableContent,
       ),
+      closeOnPress: deprecatedSetter(closeOnPress, 'setCloseOnPress', setCloseOnPress),
       overlay,
       tooltipId,
       open,
@@ -820,6 +921,7 @@ export const [
       setScrollBehavior,
       setCooldown,
       setHoverableContent,
+      setCloseOnPress,
       onTooltipHoverStart,
       onTooltipHoverEnd,
     } satisfies NgpTooltipTriggerState<T>;

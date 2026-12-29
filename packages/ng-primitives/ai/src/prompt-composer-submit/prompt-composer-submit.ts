@@ -1,5 +1,6 @@
 import { BooleanInput } from '@angular/cdk/coercion';
 import { booleanAttribute, Directive, input } from '@angular/core';
+import { provideButtonState } from 'ng-primitives/button';
 import {
   ngpPromptComposerSubmit,
   providePromptComposerSubmitState,
@@ -8,7 +9,7 @@ import {
 @Directive({
   selector: 'button[ngpPromptComposerSubmit]',
   exportAs: 'ngpPromptComposerSubmit',
-  providers: [providePromptComposerSubmitState()],
+  providers: [provideButtonState({ inherit: false }), providePromptComposerSubmitState()],
 })
 export class NgpPromptComposerSubmit {
   /** Whether the submit button should be disabled */

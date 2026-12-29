@@ -17,6 +17,7 @@ import { Tooltip } from './tooltip';
         'ngpTooltipTriggerContainer:appTooltipTriggerContainer',
         'ngpTooltipTriggerShowOnOverflow:appTooltipTriggerShowOnOverflow',
         'ngpTooltipTriggerHoverableContent:appTooltipTriggerHoverableContent',
+        'ngpTooltipTriggerCloseOnPress:appTooltipTriggerCloseOnPress',
         'ngpTooltipTriggerContext:appTooltipTrigger',
       ],
     },

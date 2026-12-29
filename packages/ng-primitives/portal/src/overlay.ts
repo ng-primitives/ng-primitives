@@ -4,6 +4,7 @@ import { DOCUMENT } from '@angular/common';
 import {
   DestroyRef,
   Injector,
+  NgZone,
   Provider,
   Signal,
   TemplateRef,
@@ -313,6 +314,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   private readonly document = inject(DOCUMENT);
   private readonly viewportRuler = inject(ViewportRuler);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly ngZone = inject(NgZone);
   private readonly viewContainerRef: ViewContainerRef;
   private readonly focusMonitor = inject(FocusMonitor);
   private readonly interactivityChecker = inject(InteractivityChecker);
@@ -649,8 +651,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // CloseScrollStrategy resolves the reference's overflow ancestors in enable().
     if (this.config.scrollBehaviour === 'close') {
       this.scrollStrategy.disable();
-      this.scrollStrategy = this.createScrollStrategy();
-      this.scrollStrategy.enable();
+      this.enableScrollStrategy();
     }
 
     const outletElement = this.findOutletElement(portal);
@@ -682,11 +683,13 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    * trigger the place to return focus to even when the browser did not focus it.
    * @param options.pressTarget Where in the trigger the press that opened it landed: focus returns
    * to the element that press would focus, if any.
+   * @param options.immediate Whether to skip the show delay.
    */
   show(options?: {
     skipCooldown?: boolean;
     fromTriggerPress?: boolean;
     pressTarget?: Element;
+    immediate?: boolean;
   }): Promise<void> {
     return new Promise<void>(resolve => {
       // If closing is in progress, cancel it
@@ -711,14 +714,18 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
       // An open is already scheduled: join it rather than starting a second one, so
       // this caller settles when that open completes (or when it is cancelled).
-      if (this.openTimeout) {
+      if (this.openTimeout && !options?.immediate) {
         this.pendingPress = this.pressOf(options) ?? this.pendingPress;
         this.pendingShowResolvers.push(resolve);
         return;
       }
 
+      // An immediate show reschedules it without the delay, keeping whoever already waits.
+      this.openTimeout?.();
+      this.openTimeout = undefined;
+
       // Use the provided delay or fall back to config
-      let delay = readOption(this.config.showDelay) ?? 0;
+      let delay = options?.immediate ? 0 : (readOption(this.config.showDelay) ?? 0);
       let isInstantDueToCooldown = false;
 
       // Check cooldown regardless of delay value - we need to detect instant transitions
@@ -743,7 +750,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       // Queue this caller alongside any that join while the open is scheduled, so a
       // cancelled open settles the caller that started it as well as the joiners.
       this.pendingShowResolvers.push(resolve);
-      this.pendingPress = this.pressOf(options);
+      this.pendingPress = this.pressOf(options) ?? this.pendingPress;
 
       this.openTimeout = this.disposables.setTimeout(() => {
         this.openTimeout = undefined;
@@ -751,7 +758,9 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
         this.pendingPress = null;
 
         try {
-          this.createOverlay(options?.skipCooldown, press);
+          // Triggers listen outside the Angular zone, and the content's listeners and timers stay
+          // in the zone that creates it.
+          this.ngZone.run(() => this.createOverlay(options?.skipCooldown, press));
         } finally {
           // Settle even if creating the overlay threw, so callers are never left hanging.
           this.settlePendingShows();
@@ -838,8 +847,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     }
 
     // Re-enable scroll strategy
-    this.scrollStrategy = this.createScrollStrategy();
-    this.scrollStrategy.enable();
+    this.enableScrollStrategy();
 
     // destroyOverlay() deregistered before the exit animation started. An immediate detach
     // leaves nothing on screen to route dismissals to. The stack mirrors the DOM: a view that
@@ -1161,7 +1169,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // replaced, and replaying the entrance would read as a close and reopen rather
     // than a content change.
     portal.detach({ immediate: true });
-    this.attachPortal(content, true, this.openContainer ?? undefined);
+    this.ngZone.run(() => this.attachPortal(content, true, this.openContainer ?? undefined));
 
     // The replaced content's finalFocus went with it; content that sets one does so as it renders.
     if (this.finalFocusReleased) {
@@ -1447,8 +1455,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       this.cooldownManager.registerActive(this.config.overlayType, this, this.config.cooldown ?? 0);
     }
 
-    this.scrollStrategy = this.createScrollStrategy();
-    this.scrollStrategy.enable();
+    this.enableScrollStrategy();
   }
 
   /**
@@ -1538,6 +1545,14 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   }
 
   /**
+   * Replace the scroll strategy and enable it outside the zone, so scrolling does not enter it.
+   */
+  private enableScrollStrategy(): void {
+    this.scrollStrategy = this.createScrollStrategy();
+    this.ngZone.runOutsideAngular(() => this.scrollStrategy.enable());
+  }
+
+  /**
    * Create the appropriate scroll strategy based on the configuration.
    */
   private createScrollStrategy(): ScrollStrategy {
@@ -1547,7 +1562,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       case 'close':
         return new CloseScrollStrategy(
           this.referenceElement,
-          () => this.hide({ immediate: true }),
+          () => this.ngZone.run(() => this.hide({ immediate: true })),
           () => this.getElements(),
         );
       default:
@@ -1562,11 +1577,14 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     // Get the reference for auto-update - use trigger element for resize/scroll tracking
     // even when using programmatic position (the virtual element is created dynamically in computePosition)
     // Setup auto-update for positioning
-    this.disposePositioning = autoUpdate(
-      this.referenceElement,
-      overlayElement,
-      () => this.computePosition(overlayElement),
-      { animationFrame: this.config.trackPosition ?? false },
+    // Outside the zone, so a scroll or an animation frame does not enter it
+    this.disposePositioning = this.ngZone.runOutsideAngular(() =>
+      autoUpdate(
+        this.referenceElement,
+        overlayElement,
+        () => this.computePosition(overlayElement),
+        { animationFrame: this.config.trackPosition ?? false },
+      ),
     );
   }
 

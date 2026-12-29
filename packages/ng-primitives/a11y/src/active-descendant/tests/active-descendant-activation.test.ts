@@ -77,6 +77,17 @@ describe('activeDescendantManager activation', () => {
     expect(manager.index()).toBe(0);
   });
 
+  it('should not ignore pointer activation after a keyboard activation that does not scroll', () => {
+    vi.useFakeTimers();
+    const { manager } = createManager();
+
+    manager.activateByIndex(2, { origin: 'keyboard', scroll: false });
+    expect(manager.index()).toBe(2);
+
+    manager.activateByIndex(0, { origin: 'pointer' });
+    expect(manager.index()).toBe(0);
+  });
+
   describe('origin', () => {
     it('should be null before the first activation', () => {
       const { manager } = createManager();

@@ -1,5 +1,6 @@
 import { BooleanInput } from '@angular/cdk/coercion';
 import { booleanAttribute, Directive, input, output } from '@angular/core';
+import { provideButtonState } from 'ng-primitives/button';
 import {
   ngpMenuItemCheckbox,
   provideMenuItemCheckboxState,
@@ -14,6 +15,7 @@ import { ngpRovingFocusItem, provideRovingFocusItemState } from 'ng-primitives/r
   selector: '[ngpContextMenuItemCheckbox]',
   exportAs: 'ngpContextMenuItemCheckbox',
   providers: [
+    provideButtonState({ inherit: false }),
     provideMenuItemCheckboxState(),
     provideMenuItemState({ inherit: false }),
     provideRovingFocusItemState(),

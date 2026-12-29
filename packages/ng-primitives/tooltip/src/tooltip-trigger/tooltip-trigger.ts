@@ -74,7 +74,8 @@ export class NgpTooltipTrigger<T = null> {
   });
 
   /**
-   * Define the delay before the tooltip is displayed.
+   * Define the delay before the tooltip is displayed on hover or by `show()`. Keyboard,
+   * screen-reader and programmatic focus skip it.
    * @default 500
    */
   readonly showDelay = input<number, NumberInput>(this.config.showDelay, {
@@ -203,6 +204,16 @@ export class NgpTooltipTrigger<T = null> {
     transform: booleanAttribute,
   });
 
+  /**
+   * Whether pressing the trigger closes the tooltip, including one still waiting for its show
+   * delay. A press is a pointer down, Enter or Space, except in a text field.
+   * @default false
+   */
+  readonly closeOnPress = input<boolean, BooleanInput>(this.config.closeOnPress, {
+    alias: 'ngpTooltipTriggerCloseOnPress',
+    transform: booleanAttribute,
+  });
+
   protected readonly state = ngpTooltipTrigger({
     tooltip: this.tooltip,
     disabled: this.disabled,
@@ -222,13 +233,15 @@ export class NgpTooltipTrigger<T = null> {
     scrollBehavior: this.scrollBehavior,
     cooldown: this.cooldown,
     hoverableContent: this.hoverableContent,
+    closeOnPress: this.closeOnPress,
   });
 
   /**
    * Show the tooltip programmatically (skips cooldown so multiple tooltips can coexist).
+   * @param immediate Skip the show delay.
    */
-  show(): void {
-    return this.state.show();
+  show(immediate = false): void {
+    return this.state.show(immediate);
   }
 
   /**
