@@ -123,6 +123,21 @@ describe('NgpOverlay direction', () => {
     expect(await screen.findByTestId('popover')).not.toHaveAttribute('dir');
   });
 
+  it('should keep a dir set on kept mounted content after it was open', async () => {
+    const { rerender } = await render(PopoverComponent, {
+      inputs: { dir: 'rtl', keepMounted: true },
+    });
+    await toggle();
+    expect(directionOf(await screen.findByTestId('popover'))).toBe('rtl');
+    await toggle();
+    await waitFor(() => expect(screen.queryByTestId('popover')).toBeNull());
+
+    await rerender({ inputs: { dir: 'rtl', contentDir: 'ltr', keepMounted: true } });
+    await toggle();
+
+    expect(directionOf(await screen.findByTestId('popover'))).toBe('ltr');
+  });
+
   it('should pass the direction on to a submenu', async () => {
     await render(SubmenuComponent);
     await toggle();

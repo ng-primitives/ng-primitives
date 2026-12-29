@@ -416,8 +416,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    */
   private openContainer: HTMLElement | null = null;
 
-  /** The elements given a `dir` by `syncDirection`, to tell it from one set by the author. */
-  private readonly directedElements = new Set<HTMLElement>();
+  /** The `dir` that `syncDirection` gave each element, to tell it from one set by the author. */
+  private readonly appliedDirections = new WeakMap<HTMLElement, string>();
 
   /** This overlay's place in the registry stack, restored when a close is interrupted. */
   private registryOrder?: number;
@@ -1560,13 +1560,14 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
     for (const element of portal.getElements()) {
       // kept mounted content still has the direction of the last time it was open
-      if (this.directedElements.delete(element)) {
+      if (element.getAttribute('dir') === this.appliedDirections.get(element)) {
         element.removeAttribute('dir');
       }
+      this.appliedDirections.delete(element);
 
       if (!inherited && !element.hasAttribute('dir')) {
         element.setAttribute('dir', direction);
-        this.directedElements.add(element);
+        this.appliedDirections.set(element, direction);
       }
     }
   }
