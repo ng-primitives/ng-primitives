@@ -228,7 +228,7 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
         } else if (isAllowedExternalTarget(target)) {
           // Don't interfere — see `isAllowedExternalTarget` for details.
         } else {
-          focus(lastFocusedElement);
+          pullFocusBack();
         }
       }
 
@@ -246,8 +246,14 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
           !element.nativeElement.contains(relatedTarget) &&
           !isAllowedExternalTarget(relatedTarget)
         ) {
-          focus(lastFocusedElement);
+          pullFocusBack();
         }
+      }
+
+      /** Return focus to where it last was in the trap, or to the container once that is gone. */
+      function pullFocusBack(): void {
+        const removed = lastFocusedElement && !element.nativeElement.contains(lastFocusedElement);
+        focus(removed ? element.nativeElement : lastFocusedElement);
       }
 
       /**
