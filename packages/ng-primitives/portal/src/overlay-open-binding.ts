@@ -1,11 +1,4 @@
-import {
-  afterNextRender,
-  afterRenderEffect,
-  inject,
-  Injector,
-  Signal,
-  untracked,
-} from '@angular/core';
+import { afterNextRender, effect, inject, Injector, Signal } from '@angular/core';
 
 /**
  * What a trigger with a two-way open input gives `overlayOpenBinding`.
@@ -80,8 +73,11 @@ export function overlayOpenBinding({
   let defaultOpenApplied = false;
   const injector = inject(Injector);
 
-  // Runs after render, so a bound or default open never runs during server rendering.
-  afterRenderEffect(() => {
+  let applyScheduled = false;
+
+  // An `afterRenderEffect` would make every trigger, bound or not, add to the work Angular does
+  // after each render, so a change schedules a single after-render pass instead.
+  effect(() => {
     const bound = open?.();
 
     // Nothing is left to do for a trigger that does not bind its open state.
@@ -90,18 +86,28 @@ export function overlayOpenBinding({
     }
 
     // Tracked so that a binding already `true`, or `defaultOpen`, opens once the content arrives.
+    hasContent();
+
+    if (!applyScheduled) {
+      applyScheduled = true;
+      afterNextRender(applyBinding, { injector });
+    }
+  });
+
+  /** Runs after render, so a bound or default open never runs during server rendering. */
+  function applyBinding(): void {
+    applyScheduled = false;
+    const bound = open?.();
     const content = hasContent();
     const applyDefaultOpen = content && !defaultOpenApplied;
     defaultOpenApplied ||= content;
 
-    untracked(() => {
-      if (bound === false) {
-        closeOverlay(takeRequest(false));
-      } else if (content && (bound === true || (applyDefaultOpen && defaultOpen()))) {
-        openOverlay(takeRequest(true));
-      }
-    });
-  });
+    if (bound === false) {
+      closeOverlay(takeRequest(false));
+    } else if (content && (bound === true || (applyDefaultOpen && defaultOpen()))) {
+      openOverlay(takeRequest(true));
+    }
+  }
 
   /** Whether a change of the binding answers the last request, which it then settles. */
   function takeRequest(next: boolean): boolean {
@@ -122,9 +128,9 @@ export function overlayOpenBinding({
     }
 
     requested = next;
-    // Runs after the effect above in the next render, so a request the binding has not answered
-    // by then lapses, and a later change of the binding starts fresh.
-    afterNextRender(() => (requested = null), { injector });
+    // The `read` phase runs after `applyBinding` in the next render, so a request the binding has
+    // not answered by then lapses, and a later change of the binding starts fresh.
+    afterNextRender({ read: () => void (requested = null) }, { injector });
     onOpenChange?.(next);
     return false;
   }
