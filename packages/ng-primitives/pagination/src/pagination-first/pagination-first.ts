@@ -1,5 +1,6 @@
 import { BooleanInput } from '@angular/cdk/coercion';
 import { booleanAttribute, Directive, input } from '@angular/core';
+import { provideButtonState } from 'ng-primitives/button';
 import { ngpPaginationFirst } from './pagination-first-state';
 
 /**
@@ -8,6 +9,7 @@ import { ngpPaginationFirst } from './pagination-first-state';
 @Directive({
   selector: '[ngpPaginationFirst]',
   exportAs: 'ngpPaginationFirst',
+  providers: [provideButtonState({ inherit: false })],
 })
 export class NgpPaginationFirst {
   /**

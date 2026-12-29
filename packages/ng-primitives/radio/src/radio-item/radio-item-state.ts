@@ -1,4 +1,4 @@
-import { computed, Signal, signal } from '@angular/core';
+import { computed, HOST_TAG_NAME, inject, Signal, signal } from '@angular/core';
 import { ngpInteractions } from 'ng-primitives/interactions';
 import { injectElementRef } from 'ng-primitives/internal';
 import {
@@ -76,9 +76,30 @@ export const [NgpRadioItemStateToken, ngpRadioItem, _injectRadioItemState, provi
         radioGroup().select(value());
       }
 
+      // Arrow keys, Home and End check the item they move focus to. Focus that arrives any other way
+      // (Tab, a script) leaves the value alone, as with native radios.
+      function selectOnNavigation(): void {
+        if (radioGroup().isNavigating()) {
+          select();
+        }
+      }
+
       // Event listeners
-      listener(element, 'focus', select);
+      listener(element, 'focus', selectOnNavigation);
       listener(element, 'click', select);
+
+      // A native button already turns Space into a click.
+      if (inject(HOST_TAG_NAME) !== 'button') {
+        listener(element, 'keydown', (event: KeyboardEvent) => {
+          if (event.key === ' ' && event.composedPath()[0] === element.nativeElement) {
+            event.preventDefault();
+
+            if (!event.repeat) {
+              select();
+            }
+          }
+        });
+      }
 
       return { value, disabled, checked } satisfies NgpRadioItemState<T>;
     },

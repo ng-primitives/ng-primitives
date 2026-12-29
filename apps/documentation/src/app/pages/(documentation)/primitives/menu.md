@@ -344,6 +344,8 @@ The following directives are available to import from the `ng-primitives/menu` p
 
 <api-docs name="NgpMenuItem"></api-docs>
 
+A disabled item cancels clicks and middle clicks, so a disabled `<a href>` or `routerLink` item does not navigate.
+
 <api-reference-props name="NgpMenuItem"></api-reference-props>
 
 <api-reference-attributes>

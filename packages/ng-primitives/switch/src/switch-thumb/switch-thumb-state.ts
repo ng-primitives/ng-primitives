@@ -16,6 +16,10 @@ export interface NgpSwitchThumbState {
    * Whether the switch is disabled.
    */
   readonly disabled: Signal<boolean>;
+  /**
+   * Whether the switch is read-only.
+   */
+  readonly readonly: Signal<boolean>;
 }
 
 /**
@@ -34,10 +38,12 @@ export const [
 
   const checked = computed(() => switchState().checked());
   const disabled = computed(() => switchState().disabled());
+  const readonly = computed(() => switchState().readonly());
 
   // Host bindings
   dataBinding(element, 'data-checked', checked);
   dataBinding(element, 'data-disabled', disabled);
+  dataBinding(element, 'data-readonly', readonly);
 
   ngpInteractions({
     hover: true,
@@ -46,5 +52,5 @@ export const [
     disabled,
   });
 
-  return { checked, disabled } satisfies NgpSwitchThumbState;
+  return { checked, disabled, readonly } satisfies NgpSwitchThumbState;
 });

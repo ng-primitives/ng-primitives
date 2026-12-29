@@ -61,6 +61,12 @@ The switch automatically integrates with the form field primitives.
 
 <docs-example name="switch-form-field"></docs-example>
 
+### Read-only
+
+Set `ngpSwitchReadonly` to show a value that the user cannot change. Unlike `ngpSwitchDisabled`, a read-only switch stays focusable and is not announced as unavailable. It ignores clicks, <kbd>Space</kbd>, <kbd>Enter</kbd>, its label and `toggle()`, while `setChecked` can still update its value programmatically. Used with a form control, it keeps its value in the form, which a disabled control does not.
+
+<docs-example name="switch-readonly"></docs-example>
+
 ## API Reference
 
 The following directives are available to import from the `ng-primitives/switch` package:
@@ -74,6 +80,7 @@ The following directives are available to import from the `ng-primitives/switch`
 <api-reference-attributes>
   <api-attribute name="data-checked" description="Applied when the switch is checked." />
   <api-attribute name="data-disabled" description="Applied when the switch is disabled." />
+  <api-attribute name="data-readonly" description="Applied when the switch is read-only." />
   <api-attribute name="data-hover" description="Applied when the switch is hovered." />
   <api-attribute name="data-focus-visible" description="Applied when the switch is focused." />
   <api-attribute name="data-press" description="Applied when the switch is pressed." />
@@ -88,6 +95,7 @@ The following directives are available to import from the `ng-primitives/switch`
 <api-reference-attributes>
   <api-attribute name="data-checked" description="Applied when the switch is checked." />
   <api-attribute name="data-disabled" description="Applied when the switch is disabled." />
+  <api-attribute name="data-readonly" description="Applied when the switch is read-only." />
   <api-attribute name="data-hover" description="Applied when the switch thumb is hovered." />
   <api-attribute name="data-focus-visible" description="Applied when the switch thumb is focused." />
   <api-attribute name="data-press" description="Applied when the switch thumb is pressed." />
@@ -117,3 +125,5 @@ Adheres to the [WAI-ARIA switch design pattern](https://www.w3.org/WAI/ARIA/apg/
 
 - <kbd>Space</kbd> - Toggle the switch state.
 - <kbd>Enter</kbd> - Toggle the switch state, unless `ngpSwitchToggleOnEnter` is `false`; it defaults to the `toggleOnEnter` option from `provideSwitchConfig`.
+
+Both keys do nothing when the switch is read-only.

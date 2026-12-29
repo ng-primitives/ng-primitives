@@ -1,3 +1,4 @@
+import { Component, Directive, signal, viewChild } from '@angular/core';
 import { render } from '@testing-library/angular';
 import {
   NgpMeter,
@@ -5,6 +6,7 @@ import {
   NgpMeterLabel,
   NgpMeterTrack,
   NgpMeterValue,
+  ngpMeterLabel,
 } from 'ng-primitives/meter';
 import { describe, expect, it } from 'vitest';
 
@@ -275,6 +277,72 @@ describe('NgpMeter', () => {
       const label = container.getByTestId('label');
       expect(label).toHaveAttribute('id');
       expect(label.textContent).toContain('CPU Usage');
+    });
+
+    it('should remove the registered id when destroyed before an id change is seen', async () => {
+      @Directive({ selector: '[appMeterLabel]' })
+      class AppMeterLabel {
+        readonly id = signal('meter-first');
+
+        constructor() {
+          ngpMeterLabel({ id: this.id });
+        }
+      }
+
+      @Component({
+        imports: [NgpMeter, AppMeterLabel],
+        template: `
+          <div ngpMeter data-testid="meter">
+            @if (showLabel()) {
+              <span appMeterLabel>CPU Usage</span>
+            }
+          </div>
+        `,
+      })
+      class TestComponent {
+        readonly showLabel = signal(true);
+        readonly label = viewChild(AppMeterLabel);
+      }
+
+      const { getByTestId, fixture } = await render(TestComponent);
+      const meter = getByTestId('meter');
+      expect(meter).toHaveAttribute('aria-labelledby', 'meter-first');
+
+      fixture.componentInstance.label()!.id.set('meter-second');
+      fixture.componentInstance.showLabel.set(false);
+      fixture.detectChanges();
+
+      expect(meter).not.toHaveAttribute('aria-labelledby');
+    });
+
+    it('should follow the label id when it changes', async () => {
+      @Directive({ selector: '[appMeterLabel]' })
+      class AppMeterLabel {
+        readonly id = signal('meter-first');
+
+        constructor() {
+          ngpMeterLabel({ id: this.id });
+        }
+      }
+
+      @Component({
+        imports: [NgpMeter, AppMeterLabel],
+        template: `
+          <div ngpMeter data-testid="meter">
+            <span appMeterLabel>CPU Usage</span>
+          </div>
+        `,
+      })
+      class TestComponent {
+        readonly label = viewChild.required(AppMeterLabel);
+      }
+
+      const { getByTestId, fixture } = await render(TestComponent);
+
+      fixture.componentInstance.label().id.set('meter-second');
+      fixture.detectChanges();
+
+      expect(getByTestId('meter')).toHaveAttribute('aria-labelledby', 'meter-second');
     });
   });
 

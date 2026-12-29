@@ -144,14 +144,16 @@ export const [NgpButtonStateToken, ngpButton, injectButtonState, provideButtonSt
       // Capture runs before the consumer's `(click)` on the same element. Cancelling the click
       // keeps a submit button from submitting its form, including on Enter in a form field,
       // while it stays the form's default button. `auxclick` covers a middle click on a link.
-      function cancelWhilePending(event: Event): void {
-        if (pending()) {
+      // A fully disabled `<button>` ignores presses natively; any other host, such as a link,
+      // needs the same cancellation or it still navigates.
+      function cancelWhileInert(event: Event): void {
+        if (pending() || (!isButton && hardDisabled())) {
           event.preventDefault();
           event.stopImmediatePropagation();
         }
       }
-      listener(element, 'click', cancelWhilePending, { config: { capture: true } });
-      listener(element, 'auxclick', cancelWhilePending, { config: { capture: true } });
+      listener(element, 'click', cancelWhileInert, { config: { capture: true } });
+      listener(element, 'auxclick', cancelWhileInert, { config: { capture: true } });
 
       onChange(pending, (_, previous) => {
         if (previous === null || !element.nativeElement.matches(':focus')) {
