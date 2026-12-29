@@ -1,4 +1,4 @@
-import { DestroyRef, Injector, Signal, TemplateRef, inject, signal } from '@angular/core';
+import { DestroyRef, Injector, NgZone, Signal, TemplateRef, inject, signal } from '@angular/core';
 import { injectElementRef } from 'ng-primitives/internal';
 import { NgpDismissGuard, NgpOverlay } from 'ng-primitives/portal';
 import {
@@ -87,6 +87,7 @@ export const [
     // Pass the trigger's injector so dialog content resolves DI from the component
     // subtree, not the root injector. See #823.
     const injector = inject(Injector);
+    const ngZone = inject(NgZone);
 
     const closed = emitter<T>();
 
@@ -96,8 +97,9 @@ export const [
     // Host bindings
     attrBinding(elementRef, 'aria-expanded', () => (openDialog() ? 'true' : 'false'));
 
-    // Listener
-    listener(elementRef, 'click', handleClick);
+    // `listener` runs outside the Angular zone, and the dialog's own listeners and timers stay in
+    // the zone that creates it.
+    listener(elementRef, 'click', () => ngZone.run(handleClick));
 
     function handleClick(): void {
       // A non-modal dialog leaves its trigger usable: a second click closes it.

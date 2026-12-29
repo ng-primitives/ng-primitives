@@ -1,4 +1,4 @@
-import { computed, Directive, input } from '@angular/core';
+import { computed, Directive, input, OnDestroy } from '@angular/core';
 import { injectElementRef, observeResize, preventFocusLossOnPress } from 'ng-primitives/internal';
 import { provideControlContainerIsolation } from 'ng-primitives/portal';
 import { uniqueId } from 'ng-primitives/utils';
@@ -25,7 +25,7 @@ import { takesFocusOnPress } from '../utils';
     '[style.--ngp-combobox-button-width.px]': 'buttonDimensions().width',
   },
 })
-export class NgpComboboxDropdown {
+export class NgpComboboxDropdown implements OnDestroy {
   /** Access the combobox state. */
   protected readonly state = injectComboboxState();
 
@@ -61,6 +61,10 @@ export class NgpComboboxDropdown {
     // The combobox's own overlay, not one injected: a dropdown rendered in place would find an
     // enclosing overlay and replace that overlay's properties.
     this.state().overlay()?.registerAvailableSizePrefix('--ngp-combobox');
+  }
+
+  ngOnDestroy(): void {
+    this.state().unregisterDropdown(this);
   }
 
   /**

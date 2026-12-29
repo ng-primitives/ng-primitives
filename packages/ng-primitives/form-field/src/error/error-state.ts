@@ -1,8 +1,7 @@
 import { Signal, computed, signal } from '@angular/core';
-import { injectElementRef } from 'ng-primitives/internal';
+import { injectElementRef, keepIdRegistered } from 'ng-primitives/internal';
 import { attrBinding, createPrimitive, dataBinding } from 'ng-primitives/state';
 import { injectFormFieldState } from '../form-field/form-field-state';
-import { keepIdRegistered } from '../form-field/keep-id-registered';
 
 /**
  * The state interface for the Error primitive.

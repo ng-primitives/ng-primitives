@@ -13,6 +13,7 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
         'ngpCheckboxChecked:checked',
         'ngpCheckboxIndeterminate:indeterminate',
         'ngpCheckboxDisabled:disabled',
+        'ngpCheckboxReadonly:readonly',
       ],
       outputs: [
         'ngpCheckboxCheckedChange:checkedChange',

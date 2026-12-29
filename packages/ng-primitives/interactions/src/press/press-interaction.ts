@@ -1,5 +1,5 @@
 import { inject, Injector, Signal, signal } from '@angular/core';
-import { injectElementRef } from 'ng-primitives/internal';
+import { injectElementRef, isTextEntryTarget } from 'ng-primitives/internal';
 import { dataBinding, listener } from 'ng-primitives/state';
 import { isPressEnabled } from '../config/interactions-config';
 
@@ -12,18 +12,6 @@ interface NgpPressProps {
   onPressStart?: () => void;
   onPressEnd?: () => void;
 }
-
-const NON_TEXT_INPUT_TYPES = new Set([
-  'button',
-  'checkbox',
-  'color',
-  'file',
-  'image',
-  'radio',
-  'range',
-  'reset',
-  'submit',
-]);
 
 /**
  * @internal
@@ -123,7 +111,7 @@ export function ngpPress({
       return;
     }
 
-    if (isEditableTarget(event)) {
+    if (isTextEntryTarget(event.target)) {
       return;
     }
 
@@ -163,25 +151,6 @@ export function ngpPress({
     ) {
       reset();
     }
-  }
-
-  function isEditableTarget(event: KeyboardEvent): boolean {
-    const target = event.target;
-
-    if (!(target instanceof HTMLElement)) {
-      return false;
-    }
-
-    if (target.isContentEditable || target instanceof HTMLTextAreaElement) {
-      return true;
-    }
-
-    if (!(target instanceof HTMLInputElement)) {
-      return false;
-    }
-
-    const inputType = target.type.toLowerCase();
-    return !NON_TEXT_INPUT_TYPES.has(inputType);
   }
 
   return { pressed };

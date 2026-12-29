@@ -70,6 +70,12 @@ import { ChangeFn, provideValueAccessor, TouchedFn } from 'ng-primitives/utils';
       transform: translateX(-50%);
     }
 
+    [ngpSliderThumb][data-orientation='horizontal'] {
+      transform: none;
+      /* must be half the thumb width to center the thumb on its value */
+      margin-inline-start: -10px;
+    }
+
     [ngpSliderThumb][data-focus-visible] {
       outline: 2px solid var(--ngp-focus-ring);
       outline-offset: 0;
