@@ -237,6 +237,7 @@ describe('NgpOverlay requestOpenChange', () => {
 
     overlay.hide({ origin: 'keyboard', immediate: true });
 
+    expect(bound).toBe(false);
     await waitFor(() => expect(overlay!.isOpen()).toBe(false));
     expect(document.activeElement).toBe(trigger().nativeElement);
   });
