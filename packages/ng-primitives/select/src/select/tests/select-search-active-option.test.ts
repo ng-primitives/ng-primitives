@@ -129,4 +129,136 @@ describe('NgpSelect active option after a search', () => {
     await waitFor(() => expect(listed()).toEqual(['acerola', 'apple', 'banana']));
     expect(active()).toBe('apple');
   });
+
+  it('follows the active option when the user moved away and back after typing', async () => {
+    const { fixture } = await render(SearchableSelect);
+    fixture.componentInstance.options.set(['apple', 'banana']);
+    fixture.detectChanges();
+    await openSelect('apple');
+    await userEvent.keyboard('a');
+    await userEvent.keyboard('{ArrowDown}');
+    await waitFor(() => expect(active()).toBe('banana'));
+    await userEvent.keyboard('{ArrowUp}');
+    await waitFor(() => expect(active()).toBe('apple'));
+
+    fixture.componentInstance.options.set(['acerola', 'apple', 'banana']);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(listed()).toEqual(['acerola', 'apple', 'banana']));
+    expect(active()).toBe('apple');
+  });
+});
+
+interface Item {
+  id: string;
+  disabled?: boolean;
+}
+
+@Component({
+  template: `
+    <div
+      [ngpSelectOptions]="items()"
+      [ngpSelectCompareWith]="sameId"
+      ngpSelect
+      data-testid="select"
+    >
+      <div *ngpSelectPortal ngpSelectDropdown>
+        <input ngpSelectInput data-testid="search" />
+        @for (item of items().slice(from(), from() + 4); track item.id) {
+          <div
+            [ngpSelectOptionValue]="item"
+            [ngpSelectOptionIndex]="from() + $index"
+            [ngpSelectOptionDisabled]="!!item.disabled"
+            ngpSelectOption
+          >
+            {{ item.id }}
+          </div>
+        }
+      </div>
+    </div>
+  `,
+  imports: [NgpSelect, NgpSelectDropdown, NgpSelectInput, NgpSelectOption, NgpSelectPortal],
+})
+class WindowedItems {
+  readonly items = signal<Item[]>([]);
+  readonly from = signal(0);
+  // reads its arguments without a guard, as most consumers do
+  readonly sameId = (a: Item, b: Item) => a.id === b.id;
+}
+
+describe('NgpSelect active option in a virtual list', () => {
+  afterEach(async () => {
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(listed()).toEqual([]));
+  });
+
+  async function setup(items: Item[]) {
+    const { fixture } = await render(WindowedItems);
+    fixture.componentInstance.items.set(items);
+    fixture.detectChanges();
+    await openSelect(items.find(item => !item.disabled)!.id);
+    return {
+      host: fixture.componentInstance,
+      detectChanges: () => fixture.detectChanges(),
+    };
+  }
+
+  const items = (...ids: string[]): Item[] => ids.map(id => ({ id }));
+
+  it('keeps the active option when the list scrolls after typing', async () => {
+    const { host, detectChanges } = await setup(items('a', 'b', 'c', 'd', 'e', 'f'));
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    await waitFor(() => expect(active()).toBe('c'));
+    await userEvent.keyboard('x');
+
+    host.from.set(2);
+    detectChanges();
+
+    await waitFor(() => expect(listed()).toEqual(['c', 'd', 'e', 'f']));
+    expect(active()).toBe('c');
+  });
+
+  it('follows the active option to an index where a disabled option was', async () => {
+    const { host, detectChanges } = await setup([{ id: 'a' }, { id: 'b', disabled: true }]);
+
+    host.items.set([{ id: 'new' }, { id: 'a' }, { id: 'b', disabled: true }]);
+    detectChanges();
+
+    await waitFor(() => expect(listed()).toEqual(['new', 'a', 'b']));
+    expect(active()).toBe('a');
+  });
+
+  it('activates the first result when the first option was disabled before the search', async () => {
+    const { host, detectChanges } = await setup([{ id: 'x', disabled: true }, { id: 'b' }]);
+    await userEvent.keyboard('a');
+
+    host.items.set(items('a', 'ab', 'ac'));
+    detectChanges();
+
+    await waitFor(() => expect(listed()).toEqual(['a', 'ab', 'ac']));
+    expect(active()).toBe('a');
+  });
+
+  it('skips a first result that turns out to be disabled', async () => {
+    const { host, detectChanges } = await setup(items('x', 'y'));
+    await userEvent.keyboard('a');
+
+    host.items.set([{ id: 'a', disabled: true }, { id: 'ab' }]);
+    detectChanges();
+
+    await waitFor(() => expect(listed()).toEqual(['a', 'ab']));
+    await waitFor(() => expect(active()).toBe('ab'));
+  });
+
+  it('follows the active option when the list becomes shorter than its index', async () => {
+    const { host, detectChanges } = await setup(items('a', 'b', 'c', 'd'));
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+    await waitFor(() => expect(active()).toBe('d'));
+
+    host.items.set(items('a', 'd'));
+    detectChanges();
+
+    await waitFor(() => expect(listed()).toEqual(['a', 'd']));
+    expect(active()).toBe('d');
+  });
 });

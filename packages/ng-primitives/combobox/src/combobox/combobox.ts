@@ -223,6 +223,15 @@ export class NgpCombobox {
   // active option, for as long as the active index is still `index`.
   private startOver: { index: number } | null = null;
 
+  // Whether the dropdown is opening and has not chosen its active option yet.
+  private opening = false;
+
+  // Whether the options that registered as typing opened the dropdown are still to be handled.
+  private awaitingFirstOptions = false;
+
+  // Whether the values changed before the rows of a virtual list were rendered for them.
+  private rowsMayBeStale = false;
+
   /**
    * The open state of the combobox. A dropdown that is closing counts as closed, so
    * input that arrives during its exit animation opens it again.
@@ -252,7 +261,10 @@ export class NgpCombobox {
     wrap: signal(true),
     count: computed(() => this.state.allOptions()?.length ?? this.options().length),
     getItemId: index => this.getOptionAtIndex(index)?.id(),
-    isItemDisabled: index => this.getOptionAtIndex(index)?.disabled() ?? false,
+    isItemDisabled: index => {
+      const option = this.getOptionAtIndex(index);
+      return !!option?.disabled() && !this.isStaleRow(option, index);
+    },
     scrollIntoView: index => {
       const isPositioned = this.portal()?.overlay()?.isPositioned() ?? false;
 
@@ -300,13 +312,23 @@ export class NgpCombobox {
         const isVirtualScroll =
           currentValues !== undefined && currentValues === this.previousValues;
         const optionsChanged =
-          currentOptions !== this.previousOptions || currentValues !== this.previousValues;
+          !isVirtualScroll &&
+          (currentOptions !== this.previousOptions || currentValues !== this.previousValues);
 
         untracked(() => this.updateActiveOption(isVirtualScroll, optionsChanged));
       }
 
       this.previousOptions = currentOptions;
       this.previousValues = currentValues;
+    });
+
+    // Moving to another option ends the search, even when the user comes back to the same one.
+    effect(() => {
+      const index = this.activeDescendantManager.index();
+
+      if (!this.opening && this.startOver?.index !== index) {
+        this.startOver = null;
+      }
     });
 
     // The exit animation has ended once the overlay stops reporting itself open, so the
@@ -349,15 +371,42 @@ export class NgpCombobox {
       await Promise.resolve();
     }
 
+    this.opening = true;
+    this.awaitingFirstOptions = false;
     this.openChange.emit(true);
     await this.portal()?.show();
+    this.opening = false;
 
     if (!this.open()) {
       return;
     }
 
+    if (this.activateForSearch()) {
+      return;
+    }
+
     this.activateOnOpen(options);
-    this.startOverAfterOpen();
+
+    // the options that registered while opening are the ones it chose from, not a change
+    this.previousOptions = this.sortedOptions();
+    this.previousValues = this.state.allOptions();
+  }
+
+  /**
+   * When typing opened the dropdown, start from the first option rather than the selected one. The
+   * first options may be those from before the search, so its results can still follow.
+   */
+  private activateForSearch(): boolean {
+    if (!this.startOver) {
+      return false;
+    }
+
+    this.activeDescendantManager.first();
+    this.startOver.index = this.activeDescendantManager.index();
+    this.awaitingFirstOptions =
+      this.previousOptions !== this.sortedOptions() ||
+      this.previousValues !== this.state.allOptions();
+    return true;
   }
 
   private activateOnOpen(options?: NgpComboboxOpenOptions): void {
@@ -396,7 +445,7 @@ export class NgpCombobox {
 
     // No option was chosen, so a filter reset as the dropdown opens still starts from the first.
     const opening = { index: -1 };
-    this.startOver ??= opening;
+    this.startOver = opening;
     afterNextRender(
       () => {
         if (this.startOver === opening) {
@@ -408,13 +457,7 @@ export class NgpCombobox {
 
     // activate the selected option or the first option
     this.activeDescendantManager.first();
-  }
-
-  /** Typing opened the dropdown before anything was active, so point it at what now is. */
-  private startOverAfterOpen(): void {
-    if (this.startOver) {
-      this.startOver.index = this.activeDescendantManager.index();
-    }
+    opening.index = this.activeDescendantManager.index();
   }
 
   /**
@@ -990,6 +1033,8 @@ export class NgpCombobox {
       return;
     }
 
+    // rows render after this, so until then they can still show the previous values
+    this.rowsMayBeStale = optionsChanged;
     let expectedIndex = previousIndex;
     let needsScroll = false;
 
@@ -1000,11 +1045,16 @@ export class NgpCombobox {
       expectedIndex = this.activeDescendantManager.index();
     }
 
-    if (optionsChanged) {
-      this.startOver = null;
-    }
-
     this.activeDescendantManager.validate({ scroll: false });
+    this.rowsMayBeStale = false;
+
+    if (optionsChanged && !this.opening) {
+      this.startOver =
+        this.startOver && this.awaitingFirstOptions
+          ? { index: this.activeDescendantManager.index() }
+          : null;
+      this.awaitingFirstOptions = false;
+    }
 
     const index = this.activeDescendantManager.index();
     if (!isVirtualScroll && index !== -1 && (needsScroll || index !== expectedIndex)) {
@@ -1031,9 +1081,10 @@ export class NgpCombobox {
       const activeValue = this.previousValues[index];
       const compareWith = this.state.compareWith();
       // stay put while the value still matches, e.g. on a virtual scroll or with duplicates
-      nextIndex = compareWith(values[index], activeValue)
-        ? index
-        : values.findIndex(value => compareWith(value, activeValue));
+      nextIndex =
+        index < values.length && compareWith(values[index], activeValue)
+          ? index
+          : values.findIndex(value => compareWith(value, activeValue));
       previousOption = this.previousOptions.find(option =>
         compareWith(option.value(), activeValue),
       );
@@ -1056,6 +1107,12 @@ export class NgpCombobox {
     }
 
     return false;
+  }
+
+  /** Whether the row at this index still shows the option that was there before the values changed. */
+  private isStaleRow(option: NgpComboboxOption, index: number): boolean {
+    const values = this.rowsMayBeStale ? this.state.allOptions() : undefined;
+    return !!values && !this.state.compareWith()(option.value(), values[index]);
   }
 
   private getOptionAtIndex(index: number): NgpComboboxOption | undefined {

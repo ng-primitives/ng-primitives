@@ -449,7 +449,10 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         wrap: signal(true),
         count: computed(() => allOptions()?.length ?? options().length),
         getItemId: index => getOptionAtIndex(index)?.id(),
-        isItemDisabled: index => getOptionAtIndex(index)?.disabled() ?? false,
+        isItemDisabled: index => {
+          const option = getOptionAtIndex(index);
+          return !!option?.disabled() && !isStaleRow(option, index);
+        },
         scrollIntoView: index => {
           const isPositioned = portal()?.overlay()?.isPositioned() ?? false;
 
@@ -470,6 +473,12 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
       // active option, for as long as the active index is still `index`.
       let startOver: { index: number } | null = null;
 
+      // Whether the dropdown is opening and has not chosen its active option yet.
+      let opening = false;
+
+      // Whether the values changed before the rows of a virtual list were rendered for them.
+      let rowsMayBeStale = false;
+
       // When the options change while open, follow the active option to its new index and
       // revalidate. Keep a cleared (-1) index during virtual
       // scrolling (only rendered rows changed), and defer scrolling until after the new rows render.
@@ -485,7 +494,8 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         if (open()) {
           const isVirtualScroll = currentValues !== undefined && currentValues === previousValues;
           const optionsChanged =
-            currentOptions !== previousOptions || currentValues !== previousValues;
+            !isVirtualScroll &&
+            (currentOptions !== previousOptions || currentValues !== previousValues);
 
           untracked(() => updateActiveOption(isVirtualScroll, optionsChanged));
         }
@@ -493,6 +503,21 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         previousOptions = currentOptions;
         previousValues = currentValues;
       });
+
+      // Moving to another option ends the search, even when the user comes back to the same one.
+      effect(() => {
+        const index = activeDescendantManagerInstance.index();
+
+        if (!opening && startOver?.index !== index) {
+          startOver = null;
+        }
+      });
+
+      /** Whether the row at this index still shows the option that was there before the values changed. */
+      function isStaleRow(option: NgpSelectOptionState, index: number): boolean {
+        const values = rowsMayBeStale ? allOptions() : undefined;
+        return !!values && !compareWith()(option.value(), values[index]);
+      }
 
       /**
        * Report that the user typed in the input: the options that answer it are a new search.
@@ -509,6 +534,8 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           return;
         }
 
+        // rows render after this, so until then they can still show the previous values
+        rowsMayBeStale = optionsChanged;
         let expectedIndex = previousIndex;
         let needsScroll = false;
 
@@ -519,11 +546,12 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           expectedIndex = activeDescendantManagerInstance.index();
         }
 
-        if (optionsChanged) {
+        if (optionsChanged && !opening) {
           startOver = null;
         }
 
         activeDescendantManagerInstance.validate({ scroll: false });
+        rowsMayBeStale = false;
 
         const index = activeDescendantManagerInstance.index();
         if (!isVirtualScroll && index !== -1 && (needsScroll || index !== expectedIndex)) {
@@ -549,9 +577,10 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         if (values && previousValues && index < previousValues.length) {
           const activeValue = previousValues[index];
           // stay put while the value still matches, e.g. on a virtual scroll or with duplicates
-          nextIndex = compareWith()(values[index], activeValue)
-            ? index
-            : values.findIndex(value => compareWith()(value, activeValue));
+          nextIndex =
+            index < values.length && compareWith()(values[index], activeValue)
+              ? index
+              : values.findIndex(value => compareWith()(value, activeValue));
           previousOption = previousOptions.find(option =>
             compareWith()(option.value(), activeValue),
           );
@@ -636,8 +665,10 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         }
 
         startOver = null;
+        opening = true;
         onOpenChange?.(true);
         await portal()?.show();
+        opening = false;
 
         input()?.focus();
 
@@ -647,6 +678,10 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         if (startOver) {
           (startOver as { index: number }).index = activeDescendantManagerInstance.index();
         }
+
+        // the options that registered while opening are the ones it chose from, not a change
+        previousOptions = sortedOptions();
+        previousValues = allOptions();
       }
 
       function activateOnOpen(options?: NgpSelectOpenOptions): void {
