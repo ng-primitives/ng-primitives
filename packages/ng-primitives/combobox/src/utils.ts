@@ -125,6 +125,6 @@ function hasModifier({ altKey, ctrlKey, metaKey, shiftKey }: KeyboardEvent): boo
  * Safari reports the Enter that commits a composition as `Enter` after the composition has ended,
  * with only the key code left to tell it from an Enter of its own.
  */
-function isPartOfComposition({ isComposing, keyCode }: KeyboardEvent): boolean {
+export function isPartOfComposition({ isComposing, keyCode }: KeyboardEvent): boolean {
   return isComposing || keyCode === 229;
 }

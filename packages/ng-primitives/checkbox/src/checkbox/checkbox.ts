@@ -74,6 +74,15 @@ export class NgpCheckbox {
   });
 
   /**
+   * Whether the checkbox is read-only. A read-only checkbox keeps its value and stays focusable,
+   * but cannot be changed by the user.
+   */
+  readonly readonly = input<boolean, BooleanInput>(false, {
+    alias: 'ngpCheckboxReadonly',
+    transform: booleanAttribute,
+  });
+
+  /**
    * The state of the checkbox.
    */
   protected readonly state = ngpCheckbox({
@@ -82,6 +91,7 @@ export class NgpCheckbox {
     defaultChecked: this.defaultChecked,
     indeterminate: this.indeterminate,
     disabled: this.disabled,
+    readonly: this.readonly,
     required: this.required,
     onCheckedChange: value => this.checkedChange.emit(value),
     onIndeterminateChange: value => this.indeterminateChange.emit(value),
@@ -117,5 +127,12 @@ export class NgpCheckbox {
    */
   setDisabled(value: boolean): void {
     this.state.setDisabled(value);
+  }
+
+  /**
+   * Set the read-only state.
+   */
+  setReadonly(value: boolean): void {
+    this.state.setReadonly(value);
   }
 }

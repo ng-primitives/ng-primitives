@@ -1,4 +1,12 @@
-import { Component, TemplateRef, ViewContainerRef, inject, viewChild } from '@angular/core';
+import {
+  Component,
+  Directive,
+  TemplateRef,
+  ViewContainerRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, waitFor } from '@testing-library/angular';
 import {
@@ -10,6 +18,8 @@ import {
   NgpDialogOverlay,
   NgpDialogTitle,
   NgpDialogTrigger,
+  ngpDialogDescription,
+  ngpDialogTitle,
 } from 'ng-primitives/dialog';
 import { NgpMenu, NgpMenuItem, NgpMenuTrigger } from 'ng-primitives/menu';
 import { NgpPopover, NgpPopoverTrigger } from 'ng-primitives/popover';
@@ -114,6 +124,70 @@ class AutofocusDialogHost {
   readonly viewContainerRef = inject(ViewContainerRef);
 }
 
+@Directive({ selector: '[appDialogTitle]' })
+class AppDialogTitle {
+  readonly id = signal('dialog-title-first');
+
+  constructor() {
+    ngpDialogTitle({ id: this.id });
+  }
+}
+
+@Directive({ selector: '[appDialogDescription]' })
+class AppDialogDescription {
+  readonly id = signal('dialog-description-first');
+
+  constructor() {
+    ngpDialogDescription({ id: this.id });
+  }
+}
+
+@Component({
+  template: `
+    <ng-template #dialogTemplate>
+      <div ngpDialogOverlay>
+        <div ngpDialog data-testid="dialog">
+          @if (showParts()) {
+            <h2 appDialogTitle>Dialog Title</h2>
+            <p appDialogDescription>Dialog Description</p>
+          }
+        </div>
+      </div>
+    </ng-template>
+  `,
+  imports: [NgpDialog, NgpDialogOverlay, AppDialogTitle, AppDialogDescription],
+})
+class ComposedPartsDialogHost {
+  readonly dialogTemplate = viewChild.required<TemplateRef<NgpDialogContext>>('dialogTemplate');
+  readonly viewContainerRef = inject(ViewContainerRef);
+  readonly showParts = signal(true);
+  readonly title = viewChild(AppDialogTitle);
+  readonly description = viewChild(AppDialogDescription);
+}
+
+@Component({
+  template: `
+    <ng-template #dialogTemplate>
+      <div ngpDialogOverlay>
+        <div ngpDialog aria-labelledby="heading" aria-describedby="hint" data-testid="dialog">
+          <h2 id="heading">Settings</h2>
+          <p id="hint">Changes are saved automatically.</p>
+          @if (showParts()) {
+            <h3 id="title" ngpDialogTitle>Profile</h3>
+            <p id="description" ngpDialogDescription>Edit your profile.</p>
+          }
+        </div>
+      </div>
+    </ng-template>
+  `,
+  imports: [NgpDialog, NgpDialogOverlay, NgpDialogTitle, NgpDialogDescription],
+})
+class ConsumerAriaDialogHost {
+  readonly dialogTemplate = viewChild.required<TemplateRef<NgpDialogContext>>('dialogTemplate');
+  readonly viewContainerRef = inject(ViewContainerRef);
+  readonly showParts = signal(false);
+}
+
 describe('NgpDialog', () => {
   let dialogManager: NgpDialogManager | undefined;
 
@@ -151,6 +225,17 @@ describe('NgpDialog', () => {
     });
     await view.fixture.whenStable();
     return { view, ref };
+  }
+
+  async function openComposedPartsDialog() {
+    const view = await render(ComposedPartsDialogHost);
+    dialogManager = TestBed.inject(NgpDialogManager);
+    const component = view.fixture.componentInstance;
+    dialogManager.open(component.dialogTemplate(), {
+      viewContainerRef: component.viewContainerRef,
+    });
+    await view.fixture.whenStable();
+    return view;
   }
 
   function dispatchPointerDown(element: HTMLElement): void {
@@ -238,6 +323,66 @@ describe('NgpDialog', () => {
       await openBareDialog();
       const dialog = document.querySelector('[data-testid="dialog"]');
       expect(dialog?.hasAttribute('aria-describedby')).toBe(false);
+    });
+
+    it('should remove the registered title id when destroyed before an id change is seen', async () => {
+      const { fixture } = await openComposedPartsDialog();
+      const dialog = document.querySelector('[data-testid="dialog"]');
+      expect(dialog).toHaveAttribute('aria-labelledby', 'dialog-title-first');
+
+      fixture.componentInstance.title()!.id.set('dialog-title-second');
+      fixture.componentInstance.showParts.set(false);
+      fixture.detectChanges();
+
+      expect(dialog).not.toHaveAttribute('aria-labelledby');
+    });
+
+    it('should remove the registered description id when destroyed before an id change is seen', async () => {
+      const { fixture } = await openComposedPartsDialog();
+      const dialog = document.querySelector('[data-testid="dialog"]');
+      expect(dialog).toHaveAttribute('aria-describedby', 'dialog-description-first');
+
+      fixture.componentInstance.description()!.id.set('dialog-description-second');
+      fixture.componentInstance.showParts.set(false);
+      fixture.detectChanges();
+
+      expect(dialog).not.toHaveAttribute('aria-describedby');
+    });
+
+    it('should follow the title and description ids when they change', async () => {
+      const { fixture } = await openComposedPartsDialog();
+      const dialog = document.querySelector('[data-testid="dialog"]');
+
+      fixture.componentInstance.title()!.id.set('dialog-title-second');
+      fixture.componentInstance.description()!.id.set('dialog-description-second');
+      fixture.detectChanges();
+
+      expect(dialog).toHaveAttribute('aria-labelledby', 'dialog-title-second');
+      expect(dialog).toHaveAttribute('aria-describedby', 'dialog-description-second');
+    });
+
+    it("should keep the consumer's ids next to the title and description ids", async () => {
+      const { fixture } = await render(ConsumerAriaDialogHost);
+      const host = fixture.componentInstance;
+      dialogManager = TestBed.inject(NgpDialogManager);
+      dialogManager.open(host.dialogTemplate(), { viewContainerRef: host.viewContainerRef });
+      await fixture.whenStable();
+
+      const dialog = document.querySelector('[data-testid="dialog"]');
+      expect(dialog).toHaveAttribute('aria-labelledby', 'heading');
+      expect(dialog).toHaveAttribute('aria-describedby', 'hint');
+
+      host.showParts.set(true);
+      await waitFor(() => {
+        expect(dialog).toHaveAttribute('aria-labelledby', 'heading title');
+        expect(dialog).toHaveAttribute('aria-describedby', 'hint description');
+      });
+
+      host.showParts.set(false);
+      await waitFor(() => {
+        expect(dialog).toHaveAttribute('aria-labelledby', 'heading');
+        expect(dialog).toHaveAttribute('aria-describedby', 'hint');
+      });
     });
   });
 

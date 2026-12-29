@@ -117,8 +117,7 @@ export const [
     }
 
     function answersBackdropPress(overlay: NgpOverlay): boolean {
-      const press = overlay.closingPressTarget();
-      return press !== null && containsComposed(elementRef.nativeElement, press);
+      return overlay.closingPressTarget() === elementRef.nativeElement;
     }
 
     /**

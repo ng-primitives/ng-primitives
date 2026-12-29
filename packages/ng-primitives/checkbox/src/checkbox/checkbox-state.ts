@@ -37,6 +37,10 @@ export interface NgpCheckboxState {
    */
   readonly disabled: WritableSignal<boolean>;
   /**
+   * Whether the checkbox is read-only.
+   */
+  readonly readonly: WritableSignal<boolean>;
+  /**
    * Emits when the checked state changes.
    */
   readonly checkedChange: Observable<boolean>;
@@ -64,6 +68,10 @@ export interface NgpCheckboxState {
    * Set the disabled value.
    */
   setDisabled(value: boolean): void;
+  /**
+   * Set the read-only state.
+   */
+  setReadonly(readonly: boolean): void;
 }
 
 /**
@@ -91,6 +99,10 @@ export interface NgpCheckboxProps {
    */
   readonly disabled?: Signal<boolean>;
   /**
+   * Whether the checkbox is read-only.
+   */
+  readonly readonly?: Signal<boolean>;
+  /**
    * Whether the checkbox is required.
    */
   readonly required?: Signal<boolean>;
@@ -113,6 +125,7 @@ export const [NgpCheckboxStateToken, ngpCheckbox, injectCheckboxState, provideCh
       defaultChecked: _defaultChecked,
       indeterminate: _indeterminate = signal(false),
       disabled: _disabled = signal(false),
+      readonly: _readonly = signal(false),
       required: _required = signal(false),
       onCheckedChange,
       onIndeterminateChange,
@@ -126,6 +139,7 @@ export const [NgpCheckboxStateToken, ngpCheckbox, injectCheckboxState, provideCh
       });
       const indeterminate = controlled(_indeterminate);
       const disabled = controlled(_disabled);
+      const readonly = controlled(_readonly);
       const indeterminateChange = emitter<boolean>();
       const tabindex = computed(() => (disabled() ? -1 : 0));
 
@@ -141,6 +155,8 @@ export const [NgpCheckboxStateToken, ngpCheckbox, injectCheckboxState, provideCh
       dataBinding(element, 'data-checked', checked);
       dataBinding(element, 'data-indeterminate', indeterminate);
       attrBinding(element, 'aria-disabled', disabled);
+      attrBinding(element, 'aria-readonly', () => (readonly() ? 'true' : null));
+      dataBinding(element, 'data-readonly', readonly);
       attrBinding(element, 'aria-required', () => (_required() ? 'true' : null));
       attrBinding(element, 'tabindex', () => tabindex().toString());
 
@@ -166,6 +182,11 @@ export const [NgpCheckboxStateToken, ngpCheckbox, injectCheckboxState, provideCh
         // prevent this firing twice in cases where the label is clicked and the checkbox is clicked by the one event
         event?.preventDefault();
 
+        // read-only stays focusable, so the event is still prevented above (no page scroll on Space)
+        if (readonly()) {
+          return;
+        }
+
         const nextChecked = indeterminate() ? true : !checked();
         setChecked(nextChecked);
 
@@ -185,11 +206,16 @@ export const [NgpCheckboxStateToken, ngpCheckbox, injectCheckboxState, provideCh
         disabled.set(value);
       }
 
+      function setReadonly(value: boolean): void {
+        readonly.set(value);
+      }
+
       return {
         id,
         checked: deprecatedSetter(checked, 'setChecked', setChecked),
         indeterminate: deprecatedSetter(indeterminate, 'setIndeterminate', setIndeterminate),
         disabled: deprecatedSetter(disabled, 'setDisabled', setDisabled),
+        readonly: deprecatedSetter(readonly, 'setReadonly', setReadonly),
         checkedChange,
         indeterminateChange: indeterminateChange.asObservable(),
         toggle,
@@ -197,6 +223,7 @@ export const [NgpCheckboxStateToken, ngpCheckbox, injectCheckboxState, provideCh
         setDefaultChecked: defaultChecked.set,
         setIndeterminate,
         setDisabled,
+        setReadonly,
       } satisfies NgpCheckboxState;
     },
   );

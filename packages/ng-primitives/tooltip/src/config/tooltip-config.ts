@@ -16,7 +16,8 @@ export interface NgpTooltipConfig {
   placement: NgpPlacement;
 
   /**
-   * Define the delay before the tooltip is shown.
+   * Define the delay before the tooltip is shown on hover or by `show()`. Keyboard,
+   * screen-reader and programmatic focus skip it.
    * @default 0
    */
   showDelay: number;
@@ -85,6 +86,13 @@ export interface NgpTooltipConfig {
    * @default false
    */
   hoverableContent: boolean;
+
+  /**
+   * Whether pressing the trigger closes the tooltip, including one still waiting for its show
+   * delay. A press is a pointer down, Enter or Space, except in a text field.
+   * @default false
+   */
+  closeOnPress: boolean;
 }
 
 export const defaultTooltipConfig: NgpTooltipConfig = {
@@ -101,6 +109,7 @@ export const defaultTooltipConfig: NgpTooltipConfig = {
   scrollBehavior: 'reposition',
   cooldown: 300,
   hoverableContent: false,
+  closeOnPress: false,
 };
 
 export const NgpTooltipConfigToken = new InjectionToken<NgpTooltipConfig>('NgpTooltipConfigToken');
