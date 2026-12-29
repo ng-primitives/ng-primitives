@@ -164,20 +164,29 @@ interface Item {
     >
       <div *ngpSelectPortal ngpSelectDropdown>
         <input ngpSelectInput data-testid="search" />
-        @for (item of items().slice(from(), from() + 4); track item.id) {
-          <div
-            [ngpSelectOptionValue]="item"
-            [ngpSelectOptionIndex]="from() + $index"
-            [ngpSelectOptionDisabled]="!!item.disabled"
-            ngpSelectOption
-          >
-            {{ item.id }}
-          </div>
-        }
+        <div ngpSelectList>
+          @for (item of items().slice(from(), from() + 4); track item.id) {
+            <div
+              [ngpSelectOptionValue]="item"
+              [ngpSelectOptionIndex]="from() + $index"
+              [ngpSelectOptionDisabled]="!!item.disabled"
+              ngpSelectOption
+            >
+              {{ item.id }}
+            </div>
+          }
+        </div>
       </div>
     </div>
   `,
-  imports: [NgpSelect, NgpSelectDropdown, NgpSelectInput, NgpSelectOption, NgpSelectPortal],
+  imports: [
+    NgpSelect,
+    NgpSelectDropdown,
+    NgpSelectInput,
+    NgpSelectList,
+    NgpSelectOption,
+    NgpSelectPortal,
+  ],
 })
 class WindowedItems {
   readonly items = signal<Item[]>([]);
