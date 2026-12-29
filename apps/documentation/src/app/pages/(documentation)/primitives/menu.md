@@ -261,6 +261,7 @@ Enable keyboard triggers to allow users to open menus using Enter or arrow keys:
   - `right-*` placement: ArrowRight opens (ArrowLeft in RTL)
   - `left-*` placement: ArrowLeft opens (ArrowRight in RTL)
 - Automatically respects RTL text direction
+- The menu takes the text direction of its trigger, also when only a part of the page is RTL
 - Only works when trigger is focused
 - Perfect for sidebar/navigation menus
 
