@@ -112,6 +112,32 @@ class SubmenuFinalFocusComponent {
 })
 class SubmenuNoFinalFocusComponent {}
 
+@Component({
+  template: `
+    <button [ngpMenuTrigger]="menu" data-testid="trigger">Actions</button>
+
+    <ng-template #menu>
+      <div ngpMenu ngpMenuEscapeClosesOnlySubmenu data-testid="menu">
+        <button [ngpSubmenuTrigger]="submenu" ngpMenuItem data-testid="share">Share</button>
+      </div>
+    </ng-template>
+
+    <ng-template #submenu>
+      <div ngpMenu data-testid="submenu">
+        <button [ngpSubmenuTrigger]="nested" ngpMenuItem data-testid="email">Email</button>
+      </div>
+    </ng-template>
+
+    <ng-template #nested>
+      <div ngpMenu data-testid="nested">
+        <button ngpMenuItem data-testid="work">Work address</button>
+      </div>
+    </ng-template>
+  `,
+  imports: [NgpMenuTrigger, NgpMenu, NgpMenuItem, NgpSubmenuTrigger],
+})
+class NestedOptedInMenuComponent {}
+
 const byId = (id: string) => screen.getByTestId(id);
 const present = (id: string) => !!screen.queryByTestId(id);
 const open = () => ({ menu: present('menu'), submenu: present('submenu') });
@@ -304,6 +330,29 @@ describe('Escape in a submenu when opted in', () => {
   });
 });
 
+describe('Escape in a nested submenu when opted in', () => {
+  it('closes one level per Escape and focuses the trigger of each level', async () => {
+    await renderMenu(NestedOptedInMenuComponent);
+    const levels = () => ({ ...open(), nested: present('nested') });
+    await openSubmenuWithKeyboard();
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() => expect(document.activeElement).toBe(byId('work')));
+
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(present('nested')).toBe(false));
+    expect(document.activeElement).toBe(byId('email'));
+
+    await userEvent.keyboard('{Escape}');
+    await submenuClosed();
+    expect(levels()).toEqual({ menu: true, submenu: false, nested: false });
+    expect(document.activeElement).toBe(byId('share'));
+
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(present('menu')).toBe(false));
+    expect(document.activeElement).toBe(byId('trigger'));
+  });
+});
+
 describe('Escape in a submenu by default', () => {
   it('closes the whole menu from a submenu opened by keyboard and focuses the root trigger', async () => {
     await renderMenu(MenuComponent);
@@ -327,6 +376,31 @@ describe('Escape in a submenu by default', () => {
 
     await waitFor(() => expect(open()).toEqual({ menu: false, submenu: false }));
     expect(document.activeElement).toBe(byId('trigger'));
+  });
+});
+
+describe('Disabled submenu trigger', () => {
+  async function hoverSubmenuThenDisable(): Promise<NgpSubmenuTrigger> {
+    const { fixture } = await renderMenu(MenuComponent);
+    await userEvent.click(byId('trigger'));
+    await waitFor(() => expect(present('menu')).toBe(true));
+    await userEvent.hover(byId('share'));
+    await waitFor(() => expect(present('submenu')).toBe(true));
+    fixture.componentInstance.shareDisabled.set(true);
+    fixture.detectChanges();
+    return fixture.debugElement
+      .queryAllNodes(By.directive(NgpSubmenuTrigger))[0]
+      .injector.get(NgpSubmenuTrigger);
+  }
+
+  it.each([
+    ['is clicked', () => fireEvent.click(byId('share'))],
+    ['is asked to hide it', (trigger: NgpSubmenuTrigger) => trigger.hide()],
+  ])('keeps a hover-opened submenu open when it %s', async (_, act) => {
+    act(await hoverSubmenuThenDisable());
+
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(open()).toEqual({ menu: true, submenu: true });
   });
 });
 

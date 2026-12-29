@@ -480,18 +480,18 @@ A modal menu makes the rest of the page `inert`, so screen readers only reach th
 
 ### Keyboard Interactions
 
-| Key                   | Description                                                                                    |
-| --------------------- | ---------------------------------------------------------------------------------------------- |
-| <kbd>Enter</kbd>      | Activates the focused menu item. Closes all menus unless the item is a checkbox or radio item. |
-| <kbd>Escape</kbd>     | Closes all menus, or just the focused submenu with `ngpMenuEscapeClosesOnlySubmenu`.           |
-| <kbd>ArrowDown</kbd>  | Moves focus to the next menu item.                                                             |
-| <kbd>ArrowUp</kbd>    | Moves focus to the previous menu item.                                                         |
-| <kbd>ArrowRight</kbd> | Opens a submenu when focused on a submenu trigger and moves focus into it (ArrowLeft in RTL).  |
-| <kbd>ArrowLeft</kbd>  | Closes the current submenu and moves focus to the parent submenu trigger (ArrowRight in RTL).  |
-| <kbd>Home</kbd>       | Moves focus to the first menu item.                                                            |
-| <kbd>End</kbd>        | Moves focus to the last menu item.                                                             |
-| A character           | Moves focus to the next item whose visible text starts with the characters typed.              |
-| <kbd>Space</kbd>      | Activates the focused menu item, or continues a search started by typing.                      |
+| Key                   | Description                                                                                                                                    |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| <kbd>Enter</kbd>      | Activates the focused menu item. Closes all menus unless the item is a checkbox or radio item.                                                 |
+| <kbd>Escape</kbd>     | Closes all menus, or just the focused submenu with `ngpMenuEscapeClosesOnlySubmenu`, and returns focus as described in Focus Management below. |
+| <kbd>ArrowDown</kbd>  | Moves focus to the next menu item.                                                                                                             |
+| <kbd>ArrowUp</kbd>    | Moves focus to the previous menu item.                                                                                                         |
+| <kbd>ArrowRight</kbd> | Opens a submenu when focused on a submenu trigger and moves focus into it (ArrowLeft in RTL).                                                  |
+| <kbd>ArrowLeft</kbd>  | Closes the current submenu and moves focus to the parent submenu trigger (ArrowRight in RTL).                                                  |
+| <kbd>Home</kbd>       | Moves focus to the first menu item.                                                                                                            |
+| <kbd>End</kbd>        | Moves focus to the last menu item.                                                                                                             |
+| A character           | Moves focus to the next item whose visible text starts with the characters typed.                                                              |
+| <kbd>Space</kbd>      | Activates the focused menu item, or continues a search started by typing.                                                                      |
 
 ### Focus Management
 

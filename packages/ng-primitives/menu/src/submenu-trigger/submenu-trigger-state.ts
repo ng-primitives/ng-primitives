@@ -91,6 +91,12 @@ export interface NgpSubmenuTriggerState {
   hide(origin?: FocusOrigin): void;
 
   /**
+   * Close the submenu from inside it, even while the trigger is disabled.
+   * @internal
+   */
+  hideFromInside(origin: FocusOrigin): void;
+
+  /**
    * Toggle the menu.
    * @param event - The mouse event
    */
@@ -386,6 +392,15 @@ export const [
     }
 
     function hide(origin: FocusOrigin = 'program'): void {
+      // If the trigger is disabled, leave the submenu as it is
+      if (disabled?.()) {
+        return;
+      }
+
+      hideFromInside(origin);
+    }
+
+    function hideFromInside(origin: FocusOrigin): void {
       if (!open()) {
         return;
       }
@@ -565,6 +580,7 @@ export const [
       openOrigin,
       show,
       hide,
+      hideFromInside,
       toggle,
       setDisabled,
       setMenu,

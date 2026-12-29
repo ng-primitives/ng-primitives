@@ -147,7 +147,12 @@ export const [NgpMenuStateToken, ngpMenu, injectMenuState, provideMenuState] = c
         // A second close would restore focus again once the menu, and its final focus, are gone.
         escapeClosesThisMenu = true;
         if (!overlay.isClosing()) {
-          menuTrigger().hide('keyboard');
+          const trigger = menuTrigger();
+          if (trigger.hideFromInside) {
+            trigger.hideFromInside('keyboard');
+          } else {
+            trigger.hide('keyboard');
+          }
         }
         // A `false` final focus leaves focus alone. A function is left to `resolveFinalFocus`,
         // as calling it here too would report the close origin twice.
