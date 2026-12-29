@@ -828,7 +828,9 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       return;
     }
 
-    // A press that reopens it names where focus returns, as a press that opens it does.
+    // A press that reopens it names where focus returns, as a press that opens it does. When it
+    // lands on nothing focusable, the first target stays: unlike in `createOverlay()`, the active
+    // element may be inside the content that is closing.
     if (press) {
       this.focusBeforeOpen = this.findFocusableAncestor(press) ?? this.focusBeforeOpen;
       this.openedByPress = true;
