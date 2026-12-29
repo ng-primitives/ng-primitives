@@ -164,6 +164,6 @@ The following directives are available to import from the `ng-primitives/form-fi
 
 ## Accessibility
 
-The label and description elements should be associated with the form control using the `aria-labelledby` and `aria-describedby` attributes, respectively. This will ensure that screen readers can provide the necessary context to users.
+The label and description elements should be associated with the form control using the `aria-labelledby` and `aria-describedby` attributes, respectively. This will ensure that screen readers can provide the necessary context to users. The form control's own `aria-labelledby` and `aria-describedby` are kept next to the label and description ids. Set them as static attributes, or bind them to values that stay the same: a binding that changes its value later writes the whole attribute, and the label and description ids are only added back the next time they change.
 
 The form control exposes `aria-invalid="true"` to assistive technology once it is invalid and has been touched, so validation errors are not announced before the user has had a chance to interact with the field.

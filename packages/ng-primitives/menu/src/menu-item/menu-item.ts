@@ -1,5 +1,6 @@
 import { BooleanInput } from '@angular/cdk/coercion';
 import { booleanAttribute, Directive, input } from '@angular/core';
+import { provideButtonState } from 'ng-primitives/button';
 import { ngpRovingFocusItem, provideRovingFocusItemState } from 'ng-primitives/roving-focus';
 import { ngpMenuItem, provideMenuItemState } from './menu-item-state';
 
@@ -9,7 +10,11 @@ import { ngpMenuItem, provideMenuItemState } from './menu-item-state';
 @Directive({
   selector: '[ngpMenuItem]',
   exportAs: 'ngpMenuItem',
-  providers: [provideMenuItemState({ inherit: false }), provideRovingFocusItemState()],
+  providers: [
+    provideButtonState({ inherit: false }),
+    provideMenuItemState({ inherit: false }),
+    provideRovingFocusItemState(),
+  ],
 })
 export class NgpMenuItem {
   /** Whether the menu item is disabled */

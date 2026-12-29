@@ -1,4 +1,5 @@
 import { computed, Directive } from '@angular/core';
+import { provideButtonState } from 'ng-primitives/button';
 import {
   ngpDatePickerNextMonth,
   provideDatePickerNextMonthState,
@@ -10,7 +11,7 @@ import {
 @Directive({
   selector: '[ngpDatePickerNextMonth]',
   exportAs: 'ngpDatePickerNextMonth',
-  providers: [provideDatePickerNextMonthState()],
+  providers: [provideButtonState({ inherit: false }), provideDatePickerNextMonthState()],
 })
 export class NgpDatePickerNextMonth<T> {
   /**
