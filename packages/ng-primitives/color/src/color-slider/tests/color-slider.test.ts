@@ -111,6 +111,20 @@ describe('NgpColorSlider', () => {
     expect(bg).toContain('rgba(');
   });
 
+  it('paints the horizontal gradient from the right in RTL', async () => {
+    const { getByTestId } = await setup({ extra: 'dir="rtl"' });
+    const bg = getByTestId('slider').style.getPropertyValue('--ngp-color-slider-background');
+    expect(bg).toContain('linear-gradient(to left');
+  });
+
+  it('does not mirror the vertical gradient in RTL', async () => {
+    const { getByTestId } = await setup({
+      extra: 'dir="rtl" ngpColorSliderOrientation="vertical"',
+    });
+    const bg = getByTestId('slider').style.getPropertyValue('--ngp-color-slider-background');
+    expect(bg).toContain('linear-gradient(to top');
+  });
+
   it('does not respond to keyboard when disabled', async () => {
     const { getByTestId, onChange } = await setup({ extra: '[ngpColorSliderDisabled]="true"' });
     const thumb = getByTestId('thumb');

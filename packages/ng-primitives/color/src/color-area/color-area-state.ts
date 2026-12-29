@@ -26,6 +26,7 @@ import { uniqueId } from 'ng-primitives/utils';
 import { Observable } from 'rxjs';
 import { injectColorPickerState } from '../color-picker/color-picker-state';
 import { Color, ColorChannel, ColorChannelRange, ColorSpace } from '../color/color';
+import { injectIsRtl } from '../utils/is-rtl';
 
 /**
  * Public state surface for the Color Area primitive - a 2D surface adjusting two channels
@@ -151,6 +152,7 @@ export const [NgpColorAreaStateToken, ngpColorArea, injectColorAreaState, provid
       const disabled = controlled(_disabled);
       const valueChange = emitter<Color>();
       const thumb = signal<ElementRef<HTMLElement> | undefined>(undefined);
+      const isRtl = injectIsRtl(element);
 
       const status = ngpFormControl({ id, disabled });
 
@@ -166,7 +168,7 @@ export const [NgpColorAreaStateToken, ngpColorArea, injectColorAreaState, provid
       const yPercentage = computed(() => percentage(yValue(), yRange()));
 
       const gradient = computed(() =>
-        areaGradient(converted(), xChannel(), yChannel(), xRange(), yRange()),
+        areaGradient(converted(), xChannel(), yChannel(), xRange(), yRange(), isRtl()),
       );
 
       // Host bindings
@@ -216,7 +218,11 @@ export const [NgpColorAreaStateToken, ngpColorArea, injectColorAreaState, provid
 
       function setFromPointer(event: PointerEvent): void {
         const rect = element.nativeElement.getBoundingClientRect();
-        const xPct = rect.width === 0 ? 0 : (event.clientX - rect.left) / rect.width;
+        // use the direction of the thumb, as that is what its inline offset resolves against
+        const direction = getComputedStyle((thumb() ?? element).nativeElement).direction;
+        const offsetX =
+          direction === 'rtl' ? rect.right - event.clientX : event.clientX - rect.left;
+        const xPct = rect.width === 0 ? 0 : offsetX / rect.width;
         // invert y so the top of the surface is the channel maximum
         const yPct = rect.height === 0 ? 0 : 1 - (event.clientY - rect.top) / rect.height;
         const x = xRange().min + (xRange().max - xRange().min) * Math.max(0, Math.min(1, xPct));
@@ -304,10 +310,12 @@ function areaGradient(
   yChannel: ColorChannel,
   xRange: ColorChannelRange,
   yRange: ColorChannelRange,
+  isRtl: boolean,
 ): string {
   const base = color
     .withChannelValue(xChannel, xRange.max)
     .withChannelValue(yChannel, yRange.max)
     .toRgb();
-  return `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), ${base}`;
+  const xDirection = isRtl ? 'to left' : 'to right';
+  return `linear-gradient(to top, #000, transparent), linear-gradient(${xDirection}, #fff, transparent), ${base}`;
 }

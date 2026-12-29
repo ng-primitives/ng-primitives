@@ -101,6 +101,26 @@ describe('NgpColorArea', () => {
     expect(bg).toContain('linear-gradient(to right, #fff');
   });
 
+  describe('RTL', () => {
+    it('maps the pointer to the mirrored x channel so the thumb lands under it', async () => {
+      const { getByTestId, last } = await setup({
+        extra: 'dir="rtl" style="width: 100px; height: 100px"',
+      });
+      const area = getByTestId('area');
+      const { left, top } = area.getBoundingClientRect();
+
+      fireEvent.pointerDown(area, { clientX: left + 25, clientY: top + 75 });
+      expect(last().getChannelValue('saturation')).toBe(75);
+      expect(last().getChannelValue('brightness')).toBe(25);
+    });
+
+    it('paints the x channel from the right', async () => {
+      const { getByTestId } = await setup({ extra: 'dir="rtl"' });
+      const bg = getByTestId('area').style.getPropertyValue('--ngp-color-area-background');
+      expect(bg).toContain('linear-gradient(to left, #fff');
+    });
+  });
+
   it('does not respond when disabled', async () => {
     const { getByTestId, onChange } = await setup({ extra: '[ngpColorAreaDisabled]="true"' });
     const thumb = getByTestId('thumb');

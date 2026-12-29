@@ -15,6 +15,7 @@ import { uniqueId } from 'ng-primitives/utils';
 import { Observable } from 'rxjs';
 import { injectColorPickerState } from '../color-picker/color-picker-state';
 import { Color, ColorChannel, ColorChannelRange, ColorSpace } from '../color/color';
+import { injectIsRtl } from '../utils/is-rtl';
 
 /**
  * Public state surface for the Color Slider primitive.
@@ -118,6 +119,7 @@ export const [
     onValueChange,
   }: NgpColorSliderProps): NgpColorSliderState => {
     const element = injectElementRef();
+    const isRtl = injectIsRtl(element);
     // Bind to a parent color picker when present, otherwise own the value locally.
     const picker = injectColorPickerState({ optional: true });
     const defaultValue = controlled(_defaultValue, Color.parse('#ff0000'));
@@ -149,7 +151,7 @@ export const [
     });
 
     const gradient = computed(() =>
-      channelGradient(converted(), channel(), channelRange(), slider.orientation()),
+      channelGradient(converted(), channel(), channelRange(), slider.orientation(), isRtl()),
     );
 
     // Expose the channel gradient as a custom property; it inherits down to the track.
@@ -195,11 +197,13 @@ function channelGradient(
   channel: ColorChannel,
   range: ColorChannelRange,
   orientation: NgpOrientation,
+  isRtl: boolean,
 ): string {
   // ponytail: fixed stop counts — hue needs many samples to render the spectrum,
   // lightness needs a midpoint (black→color→white), the rest read fine as endpoints.
   const stops = channel === 'hue' ? 12 : channel === 'lightness' ? 2 : 1;
-  const direction = orientation === 'horizontal' ? 'to right' : 'to top';
+  const inlineDirection = isRtl ? 'to left' : 'to right';
+  const direction = orientation === 'horizontal' ? inlineDirection : 'to top';
   const parts: string[] = [];
   for (let i = 0; i <= stops; i++) {
     const channelValue = range.min + ((range.max - range.min) * i) / stops;
