@@ -1,4 +1,11 @@
-import { afterRenderEffect, Signal, signal, untracked } from '@angular/core';
+import {
+  afterNextRender,
+  afterRenderEffect,
+  inject,
+  Injector,
+  Signal,
+  untracked,
+} from '@angular/core';
 
 /**
  * What a trigger with a two-way open input gives `overlayOpenBinding`.
@@ -24,8 +31,12 @@ export interface NgpOverlayOpenBindingProps {
    */
   readonly openOverlay: (answering: boolean) => void;
 
-  /** Closes the overlay for the binding (`hide({ immediate: true, fromOwner: true })`). */
-  readonly closeOverlay: () => void;
+  /**
+   * Closes the overlay for the binding, without a delay. `answering` is true when the close
+   * answers a request the binding declined, so it may return focus as that request would have
+   * (`hide({ immediate: true, fromOwner: answering })`).
+   */
+  readonly closeOverlay: (answering: boolean) => void;
 }
 
 /**
@@ -63,15 +74,21 @@ export function overlayOpenBinding({
   openOverlay,
   closeOverlay,
 }: NgpOverlayOpenBindingProps): NgpOverlayOpenBinding {
-  // Set while the binding has an open request to answer: only an open in the render right
+  // What the binding was last asked for, until it answers: only a change in the render right
   // after the request answers it.
-  let answeringOpenRequest = false;
-  const declinedRequests = signal(0);
+  let requested: boolean | null = null;
   let defaultOpenApplied = false;
+  const injector = inject(Injector);
 
   // Runs after render, so a bound or default open never runs during server rendering.
   afterRenderEffect(() => {
     const bound = open?.();
+
+    // Nothing is left to do for a trigger that does not bind its open state.
+    if (bound === undefined && defaultOpenApplied) {
+      return;
+    }
+
     // Tracked so that a binding already `true`, or `defaultOpen`, opens once the content arrives.
     const content = hasContent();
     const applyDefaultOpen = content && !defaultOpenApplied;
@@ -79,21 +96,19 @@ export function overlayOpenBinding({
 
     untracked(() => {
       if (bound === false) {
-        closeOverlay();
+        closeOverlay(takeRequest(false));
       } else if (content && (bound === true || (applyDefaultOpen && defaultOpen()))) {
-        const answering = answeringOpenRequest;
-        answeringOpenRequest = false;
-        openOverlay(answering);
+        openOverlay(takeRequest(true));
       }
     });
   });
 
-  // Runs after the effect above in the same render, so a request the binding has not answered
-  // by then lapses, and a later open from the binding starts fresh.
-  afterRenderEffect(() => {
-    declinedRequests();
-    answeringOpenRequest = false;
-  });
+  /** Whether a change of the binding answers the last request, which it then settles. */
+  function takeRequest(next: boolean): boolean {
+    const answering = requested === next;
+    requested = null;
+    return answering;
+  }
 
   function isOpenControlled(): boolean {
     return open?.() !== undefined;
@@ -101,14 +116,15 @@ export function overlayOpenBinding({
 
   function requestOpenChange(next: boolean): boolean {
     const bound = open?.();
-    answeringOpenRequest = false;
 
     if (bound === undefined || bound === next) {
       return true;
     }
 
-    answeringOpenRequest = next;
-    declinedRequests.update(count => count + 1);
+    requested = next;
+    // Runs after the effect above in the next render, so a request the binding has not answered
+    // by then lapses, and a later change of the binding starts fresh.
+    afterNextRender(() => (requested = null), { injector });
     onOpenChange?.(next);
     return false;
   }

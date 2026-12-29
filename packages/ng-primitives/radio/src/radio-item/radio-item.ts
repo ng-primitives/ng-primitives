@@ -47,8 +47,7 @@ export class NgpRadioItem<T> implements OnInit {
     const group = injectRovingFocusGroupState();
 
     // the checked radio holds the roving tab stop so Tab enters the group on it rather than
-    // on the first item - which, because a radio group selects on focus, would otherwise
-    // change the value. setTabStop claims it without stealing focus; roving focus takes over
+    // on the first item. setTabStop claims it without stealing focus; roving focus takes over
     // on keyboard nav.
     effect(() => {
       const groupState = group();

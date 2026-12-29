@@ -61,6 +61,7 @@ export const [
     let dragging = false;
     let activePointerId: number | null = null;
     let grabOffset = 0;
+    let isRTL = false;
     let cleanupDocumentListeners: (() => void)[] = [];
 
     // aria-valuenow must stay within [min, max] even if the bound value is out of
@@ -117,6 +118,8 @@ export const [
       dragging = true;
       activePointerId = event.pointerId;
       grabOffset = offset;
+      // the direction does not change during a drag, so read it once instead of on every move
+      isRTL = getComputedStyle(elementRef.nativeElement).direction === 'rtl';
       onDragStart?.();
 
       // Clean up any existing listeners
@@ -152,10 +155,15 @@ export const [
         return;
       }
 
-      const percentage =
-        slider().orientation() === 'horizontal'
-          ? (event.clientX - grabOffset - rect.left) / rect.width
-          : 1 - (event.clientY - grabOffset - rect.top) / rect.height;
+      let percentage: number;
+      if (slider().orientation() === 'horizontal') {
+        const offsetX = isRTL
+          ? rect.right - (event.clientX - grabOffset)
+          : event.clientX - grabOffset - rect.left;
+        percentage = offsetX / rect.width;
+      } else {
+        percentage = 1 - (event.clientY - grabOffset - rect.top) / rect.height;
+      }
 
       const value =
         slider().min() + (slider().max() - slider().min()) * Math.max(0, Math.min(1, percentage));

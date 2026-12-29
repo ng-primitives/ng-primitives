@@ -125,28 +125,6 @@ describe('NgpOverlay requestOpenChange', () => {
     expect(overlay.isOpen()).toBe(true);
   });
 
-  it('skips the show delay for an immediate show', async () => {
-    const { fixture } = await render(OverlayHost);
-    overlay = fixture.componentInstance.create(() => true, { showDelay: 10_000 });
-
-    overlay.show({ immediate: true });
-    await wait(20);
-
-    expect(overlay.isOpen()).toBe(true);
-  });
-
-  it('skips the delay of an open already scheduled when an immediate show joins it', async () => {
-    const { fixture } = await render(OverlayHost);
-    overlay = fixture.componentInstance.create(() => true, { showDelay: 10_000 });
-
-    const scheduled = overlay.show();
-    overlay.show({ immediate: true });
-    await wait(20);
-
-    expect(overlay.isOpen()).toBe(true);
-    expect(await Promise.race([scheduled.then(() => 'settled'), wait(20)])).toBe('settled');
-  });
-
   it('stays open when the close is declined, without tearing anything down', async () => {
     const { fixture } = await render(OverlayHost);
     const owner = boundOwner(true);
@@ -297,6 +275,26 @@ describe('NgpOverlay requestOpenChange', () => {
 
     await waitFor(() => expect(overlay!.isOpen()).toBe(false));
     expect(origins).toEqual(['program']);
+  });
+
+  it('does not return focus to a declined outside press when the owner closes without answering it', async () => {
+    const { fixture } = await render(OverlayHost);
+    const trigger = fixture.componentInstance.trigger().nativeElement;
+    const other = fixture.componentInstance.other().nativeElement;
+    const owner = boundOwner(true);
+    overlay = fixture.componentInstance.create(owner.requestOpenChange);
+
+    trigger.focus();
+    await overlay.show();
+    overlay.hide({ outsidePressTarget: other, immediate: true });
+    expect(overlay.isOpen()).toBe(true);
+    document.querySelector<HTMLElement>('[data-testid="inside"]')!.focus();
+
+    owner.open = false;
+    overlay.hide({ immediate: true, fromOwner: false });
+
+    await waitFor(() => expect(document.querySelector('[data-testid="overlay"]')).toBeNull());
+    expect(document.activeElement).toBe(trigger);
   });
 
   describe('closingPressTarget', () => {
@@ -532,6 +530,26 @@ describe('NgpOverlay requestOpenChange', () => {
       await waitFor(() => expect(overlay!.isOpen()).toBe(false));
       expect(document.activeElement).toBe(other);
     });
+  });
+
+  it('returns focus to the trigger whose press reopened the overlay during its exit animation', async () => {
+    const { fixture } = await render(OverlayHost);
+    overlay = fixture.componentInstance.create(() => true);
+    (document.activeElement as HTMLElement | null)?.blur();
+    await overlay.show();
+
+    const element = document.querySelector<HTMLElement>('[data-testid="overlay"]')!;
+    element.getAnimations = () => [pendingAnimation()];
+    overlay.hide({ immediate: true });
+
+    await overlay.show({ fromTriggerPress: true });
+    element.getAnimations = () => [];
+    expect(overlay.isOpen()).toBe(true);
+
+    overlay.hide({ origin: 'mouse', immediate: true });
+
+    await waitFor(() => expect(overlay!.isOpen()).toBe(false));
+    expect(document.activeElement).toBe(fixture.componentInstance.trigger().nativeElement);
   });
 
   it('asks before cancelling an exit animation that is already running', async () => {

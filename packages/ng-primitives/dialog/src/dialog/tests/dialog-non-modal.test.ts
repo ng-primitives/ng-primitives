@@ -148,6 +148,23 @@ class DefaultHost {}
 })
 class DrawerFromModalHost {}
 
+@Component({
+  template: `
+    <button [ngpDialogTrigger]="drawer" ngpDialogTriggerModal="false" data-testid="open">
+      Open
+    </button>
+    <div style="height: 4000px"></div>
+
+    <ng-template #drawer let-close="close">
+      <div ngpDialog data-testid="drawer">
+        <button (click)="close()" data-testid="close">Close</button>
+      </div>
+    </ng-template>
+  `,
+  imports: [NgpDialogTrigger, NgpDialog],
+})
+class TallPageHost {}
+
 describe('Non-modal dialog', () => {
   let page: HTMLElement;
 
@@ -280,6 +297,21 @@ describe('Non-modal dialog', () => {
 
     expect(TestBed.inject(NgpDialogManager).openDialogs.length).toBe(0);
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('does not scroll the page back to the trigger when it closes', async () => {
+    await render(TallPageHost, { providers: [provideDialogConfig({ scrollStrategy })] });
+    fireEvent.click(screen.getByTestId('open'));
+    const drawer = await screen.findByTestId('drawer');
+    await waitFor(() => expect(drawer.contains(document.activeElement)).toBe(true));
+
+    window.scrollTo(0, 1500);
+    await waitFor(() => expect(window.scrollY).toBe(1500));
+
+    fireEvent.click(screen.getByTestId('close'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('open')));
+
+    expect(window.scrollY).toBe(1500);
   });
 
   it('leaves focus on the page when it closes after the user moved there', async () => {

@@ -20,7 +20,7 @@ class BindingHost {
     hasContent: this.hasContent,
     onOpenChange: open => this.changes.push(open),
     openOverlay: answering => this.calls.push(answering ? 'open:answering' : 'open'),
-    closeOverlay: () => this.calls.push('close'),
+    closeOverlay: answering => this.calls.push(answering ? 'close:answering' : 'close'),
   });
 }
 
@@ -93,6 +93,29 @@ describe('overlayOpenBinding', () => {
     await settle();
 
     expect(host.calls).toEqual(['open:answering']);
+  });
+
+  it('lets the close that answers a declined request take its press', async () => {
+    const { host, settle } = await setup({ open: true });
+    host.calls.length = 0;
+
+    host.binding.requestOpenChange(false);
+    host.open.set(false);
+    await settle();
+
+    expect(host.calls).toEqual(['close:answering']);
+  });
+
+  it('lets a declined close lapse when the binding does not answer it in the next render', async () => {
+    const { host, settle } = await setup({ open: true });
+    host.calls.length = 0;
+
+    host.binding.requestOpenChange(false);
+    await settle();
+    host.open.set(false);
+    await settle();
+
+    expect(host.calls).toEqual(['close']);
   });
 
   it('lets a declined request lapse when the binding does not answer it in the next render', async () => {
