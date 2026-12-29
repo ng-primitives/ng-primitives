@@ -69,7 +69,7 @@ export function overlayOpenBinding({
 }: NgpOverlayOpenBindingProps): NgpOverlayOpenBinding {
   // What the binding was last asked for, until it answers: only a change in the render right
   // after the request answers it.
-  let requested: boolean | null = null;
+  let requested: { open: boolean } | null = null;
   let defaultOpenApplied = false;
   const injector = inject(Injector);
 
@@ -111,7 +111,7 @@ export function overlayOpenBinding({
 
   /** Whether a change of the binding answers the last request, which it then settles. */
   function takeRequest(next: boolean): boolean {
-    const answering = requested === next;
+    const answering = requested?.open === next;
     requested = null;
     return answering;
   }
@@ -127,10 +127,21 @@ export function overlayOpenBinding({
       return true;
     }
 
-    requested = next;
+    const request = { open: next };
+    requested = request;
     // The `read` phase runs after `applyBinding` in the next render, so a request the binding has
     // not answered by then lapses, and a later change of the binding starts fresh.
-    afterNextRender({ read: () => void (requested = null) }, { injector });
+    afterNextRender(
+      {
+        read: () => {
+          // a newer request, made during that render, lapses on its own
+          if (requested === request) {
+            requested = null;
+          }
+        },
+      },
+      { injector },
+    );
     onOpenChange?.(next);
     return false;
   }

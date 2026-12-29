@@ -220,6 +220,27 @@ describe('NgpOverlay requestOpenChange', () => {
     expect(document.activeElement).toBe(fixture.componentInstance.trigger().nativeElement);
   });
 
+  it('returns focus the way the declined close would have when the owner closes it while asked', async () => {
+    const { fixture } = await render(OverlayHost);
+    const { trigger } = fixture.componentInstance;
+    let bound = true;
+    overlay = fixture.componentInstance.create(open => {
+      if (open === bound) {
+        return true;
+      }
+      // as an owner does that updates its state and renders inside its handler
+      bound = open;
+      overlay!.hide({ immediate: true, fromOwner: true });
+      return false;
+    });
+    await overlay.show();
+
+    overlay.hide({ origin: 'keyboard', immediate: true });
+
+    await waitFor(() => expect(overlay!.isOpen()).toBe(false));
+    expect(document.activeElement).toBe(trigger().nativeElement);
+  });
+
   it('does not take the origin of a declined close for a close of its own without one', async () => {
     const { fixture } = await render(OverlayHost);
     const owner = boundOwner(true);
