@@ -136,8 +136,11 @@ export const [NgpMenuStateToken, ngpMenu, injectMenuState, provideMenuState] = c
         event.stopPropagation();
 
         if (!escapesSubmenuOnly()) {
-          // A second close would restore focus again once the menu, and its final focus, are gone.
-          if (!overlay.isClosing()) {
+          // A second close would restore focus again once the menu, and its final focus, are gone,
+          // so a menu already closing on its own leaves only the ones above it to close.
+          if (overlay.isClosing()) {
+            parentMenu()?.closeAllMenus('keyboard');
+          } else {
             closeAllMenus('keyboard');
           }
           return;

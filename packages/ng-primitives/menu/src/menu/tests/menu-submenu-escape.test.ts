@@ -112,12 +112,11 @@ class SubmenuFinalFocusComponent {
 })
 class SubmenuNoFinalFocusComponent {}
 
-@Component({
-  template: `
+const nestedTemplate = (rootMenuAttributes: string) => `
     <button [ngpMenuTrigger]="menu" data-testid="trigger">Actions</button>
 
     <ng-template #menu>
-      <div ngpMenu ngpMenuEscapeClosesOnlySubmenu data-testid="menu">
+      <div ${rootMenuAttributes} ngpMenu data-testid="menu">
         <button [ngpSubmenuTrigger]="submenu" ngpMenuItem data-testid="share">Share</button>
       </div>
     </ng-template>
@@ -133,7 +132,16 @@ class SubmenuNoFinalFocusComponent {}
         <button ngpMenuItem data-testid="work">Work address</button>
       </div>
     </ng-template>
-  `,
+  `;
+
+@Component({
+  template: nestedTemplate(''),
+  imports: [NgpMenuTrigger, NgpMenu, NgpMenuItem, NgpSubmenuTrigger],
+})
+class NestedMenuComponent {}
+
+@Component({
+  template: nestedTemplate('ngpMenuEscapeClosesOnlySubmenu'),
   imports: [NgpMenuTrigger, NgpMenu, NgpMenuItem, NgpSubmenuTrigger],
 })
 class NestedOptedInMenuComponent {}
@@ -149,6 +157,22 @@ async function openSubmenuWithKeyboard(): Promise<void> {
   byId('share').focus();
   await userEvent.keyboard('{ArrowRight}');
   await waitFor(() => expect(document.activeElement).toBe(byId('email')));
+}
+
+/** Gives a menu an exit animation that keeps it closing until `finish` is called. */
+function holdExitAnimation(menu: HTMLElement): () => void {
+  let finish!: () => void;
+  const finished = new Promise<void>(resolve => (finish = resolve));
+  menu.getAnimations = () =>
+    [
+      {
+        finished,
+        cancel: () => undefined,
+        finish: () => finish(),
+        effect: { getComputedTiming: () => ({ iterations: 1, endTime: 100_000 }) },
+      },
+    ] as unknown as Animation[];
+  return () => finish();
 }
 
 /** Waits for the submenu to close, then a little longer, so a root menu closing with it shows. */
@@ -379,6 +403,34 @@ describe('Escape in a submenu by default', () => {
   });
 });
 
+describe('Escape in a submenu that is already closing, by default', () => {
+  it('closes the menus above it', async () => {
+    const { fixture } = await renderMenu(NestedMenuComponent);
+    await openSubmenuWithKeyboard();
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() => expect(document.activeElement).toBe(byId('work')));
+    const nested = byId('nested');
+    const finish = holdExitAnimation(nested);
+
+    try {
+      fixture.debugElement
+        .queryAllNodes(By.directive(NgpSubmenuTrigger))
+        .map(node => node.injector.get(NgpSubmenuTrigger))
+        .at(-1)!
+        .hide();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(open()).toEqual({ menu: true, submenu: true });
+
+      fireEvent.keyDown(nested, { key: 'Escape' });
+
+      await waitFor(() => expect(open()).toEqual({ menu: false, submenu: false }));
+    } finally {
+      finish();
+    }
+    await waitFor(() => expect(present('nested')).toBe(false));
+  });
+});
+
 describe('Disabled submenu trigger', () => {
   async function hoverSubmenuThenDisable(): Promise<NgpSubmenuTrigger> {
     const { fixture } = await renderMenu(MenuComponent);
@@ -411,17 +463,7 @@ describe('Escape in a root menu', () => {
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(document.activeElement).toBe(byId('rename')));
     // an exit animation keeps the menu open, and closing, after the Escape
-    let finish!: () => void;
-    const finished = new Promise<void>(resolve => (finish = resolve));
-    byId('menu').getAnimations = () =>
-      [
-        {
-          finished,
-          cancel: () => undefined,
-          finish: () => finish(),
-          effect: { getComputedTiming: () => ({ iterations: 1, endTime: 100_000 }) },
-        },
-      ] as unknown as Animation[];
+    const finish = holdExitAnimation(byId('menu'));
 
     try {
       await userEvent.keyboard('{Escape}');
