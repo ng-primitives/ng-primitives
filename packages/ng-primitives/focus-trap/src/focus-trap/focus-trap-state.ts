@@ -208,14 +208,18 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
       }
 
       function handleFocusIn(event: FocusEvent): void {
-        if (!focusTrap.active || disabled?.()) {
+        if (!focusTrap.active) {
           return;
         }
 
         const target = event.target as HTMLElement | null;
 
         if (element.nativeElement.contains(target)) {
+          // Recorded while disabled too: focus can already be inside when the trap is enabled,
+          // and then no other `focusin` names the element to bring it back to.
           lastFocusedElement = target;
+        } else if (disabled?.()) {
+          return;
         } else if (isAllowedExternalTarget(target)) {
           // Don't interfere — see `isAllowedExternalTarget` for details.
         } else {
