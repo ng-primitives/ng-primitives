@@ -30,7 +30,10 @@ export class NgpMenuItemRadio {
     transform: booleanAttribute,
   });
 
-  /** Whether choosing the item closes the menu */
+  /**
+   * Whether choosing the item closes the menu.
+   * @default false
+   */
   readonly closeOnSelect = input<boolean, BooleanInput>(false, {
     alias: 'ngpMenuItemRadioCloseOnSelect',
     transform: booleanAttribute,

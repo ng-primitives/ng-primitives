@@ -14,6 +14,7 @@ import {
   NgpMenuItemRadio,
   NgpMenuItemRadioGroup,
   NgpMenuTrigger,
+  NgpSubmenuTrigger,
   provideMenuItemCheckboxState,
 } from 'ng-primitives/menu';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -98,6 +99,37 @@ class MenuComponent {
   ],
 })
 class ContextMenuComponent {}
+
+@Component({
+  template: `
+    <button [ngpMenuTrigger]="menu" data-testid="trigger">View</button>
+
+    <ng-template #menu>
+      <div ngpMenu data-testid="menu">
+        <div ngpMenuItemRadioGroup>
+          <button
+            [ngpSubmenuTrigger]="submenu"
+            ngpMenuItemRadio
+            ngpMenuItemRadioValue="sort"
+            data-testid="sort"
+          >
+            Sort by
+          </button>
+        </div>
+      </div>
+    </ng-template>
+
+    <ng-template #submenu>
+      <div ngpMenu data-testid="submenu">
+        <div ngpMenuItemRadioGroup>
+          <button ngpMenuItemRadio ngpMenuItemRadioValue="size" data-testid="size">Size</button>
+        </div>
+      </div>
+    </ng-template>
+  `,
+  imports: [NgpMenuTrigger, NgpMenu, NgpSubmenuTrigger, NgpMenuItemRadioGroup, NgpMenuItemRadio],
+})
+class SubmenuRadioComponent {}
 
 /** A checkbox item built on the state alone, as a consumer would. */
 @Directive({
@@ -188,6 +220,33 @@ describe('Menu item closeOnSelect', () => {
       await settle();
       expect(present('menu')).toBe(true);
       expect(byId('date')).toHaveAttribute('aria-checked', 'true');
+    });
+  });
+
+  describe('radio item with a submenu, by default', () => {
+    it('keeps the menu open when the item that opens the submenu is chosen', async () => {
+      await render(SubmenuRadioComponent);
+      await openMenu();
+
+      await userEvent.click(byId('sort'));
+
+      await waitFor(() => expect(present('submenu')).toBe(true));
+      await settle();
+      expect(present('menu')).toBe(true);
+    });
+
+    it('keeps both menus open when an item in the submenu is chosen', async () => {
+      await render(SubmenuRadioComponent);
+      await openMenu();
+      await userEvent.click(byId('sort'));
+      await waitFor(() => expect(present('submenu')).toBe(true));
+
+      await userEvent.click(byId('size'));
+
+      await settle();
+      expect(present('menu')).toBe(true);
+      expect(present('submenu')).toBe(true);
+      expect(byId('size')).toHaveAttribute('aria-checked', 'true');
     });
   });
 

@@ -39,7 +39,10 @@ export class NgpContextMenuItemCheckbox {
     transform: booleanAttribute,
   });
 
-  /** Whether toggling the item closes the menu. */
+  /**
+   * Whether toggling the item closes the menu.
+   * @default false
+   */
   readonly closeOnSelect = input<boolean, BooleanInput>(false, {
     alias: 'ngpContextMenuItemCheckboxCloseOnSelect',
     transform: booleanAttribute,
