@@ -1,3 +1,4 @@
+import { BidiModule, Direction } from '@angular/cdk/bidi';
 import { fireEvent, render } from '@testing-library/angular';
 import { Color, NgpColorArea, NgpColorAreaThumb } from 'ng-primitives/color';
 import { describe, expect, it, vi } from 'vitest';
@@ -118,6 +119,22 @@ describe('NgpColorArea', () => {
       const { getByTestId } = await setup({ extra: 'dir="rtl"' });
       const bg = getByTestId('area').style.getPropertyValue('--ngp-color-area-background');
       expect(bg).toContain('linear-gradient(to left, #fff');
+    });
+
+    it('repaints the x channel when the direction changes', async () => {
+      const properties = { value: Color.parse('hsb(0, 100%, 100%)'), onChange: vi.fn() };
+      const { getByTestId, rerender } = await render(`<div [dir]="dir">${template()}</div>`, {
+        imports: [...imports, BidiModule],
+        componentProperties: { ...properties, dir: 'ltr' as Direction },
+      });
+      const bg = () => getByTestId('area').style.getPropertyValue('--ngp-color-area-background');
+      expect(bg()).toContain('linear-gradient(to right, #fff');
+
+      await rerender({ componentProperties: { ...properties, dir: 'rtl' } });
+      await vi.waitFor(() => expect(bg()).toContain('linear-gradient(to left, #fff'));
+
+      await rerender({ componentProperties: { ...properties, dir: 'ltr' } });
+      await vi.waitFor(() => expect(bg()).toContain('linear-gradient(to right, #fff'));
     });
   });
 
