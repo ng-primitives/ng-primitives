@@ -234,6 +234,24 @@ export interface NgpOverlayConfig<T = unknown> {
    * @internal
    */
   onClose?: (origin: FocusOrigin) => void;
+
+  /**
+   * Asked before a show or hide takes effect, once any delay has passed. Returning false
+   * leaves the overlay as it is, so a trigger whose open state is bound can report the
+   * request and wait for the binding instead. Closes the overlay cannot refuse - its trigger
+   * disappearing, its content being cleared, its parent closing - are not asked.
+   * @internal
+   */
+  requestOpenChange?: (open: boolean) => boolean;
+
+  /**
+   * Whether the owner's open state is bound. `requestOpenChange` is only asked while it is, so
+   * an overlay whose open state is not bound opens and closes as it would without the hook.
+   * Defaults to bound whenever `requestOpenChange` is set.
+   * @internal
+   */
+  isOpenControlled?: () => boolean;
+
   /** Additional middleware for floating UI positioning */
   additionalMiddleware?: NgpMiddleware[];
 
@@ -340,7 +358,12 @@ interface OverlayCloseFocus {
 
 interface OverlayOpenRequest {
   isCurrent: () => boolean;
+  /** Where the press that asked for the open landed, if one did. */
   press: Element | null;
+  /** Whether the owner is among those who asked. */
+  fromOwner: boolean;
+  /** Set while the owner is asked, so an open it makes in answer is a request of its own. */
+  asking?: boolean;
   cancelTimer?: () => void;
   resolvers: (() => void)[];
 }
@@ -475,6 +498,13 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   /** Whether a press opened the overlay, which then decides where focus returns. */
   private openedByPress = false;
 
+  /**
+   * The last request `requestOpenChange` declined. The show or hide with which the owner answers
+   * it (`fromOwner`) handles focus as the request itself would have. `isOpenChangeAllowed()`
+   * sets it, and only `takeDeclinedRequest()` reads and clears it.
+   */
+  private declinedRequest: DeclinedRequest | null = null;
+
   /** Signal tracking whether the overlay is open */
   readonly isOpen = signal(false);
 
@@ -510,8 +540,14 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   /** The scroll strategy */
   private scrollStrategy = new NoopScrollStrategy();
 
-  /** An observable that emits when the overlay is closing */
+  /**
+   * An observable that emits when the overlay is closing - as soon as a hide starts, or while
+   * the owner's open state is bound, once `requestOpenChange` has allowed the close.
+   */
   readonly closing = new Subject<void>();
+
+  /** Where the outside press that the close now under way answers landed, if one did. */
+  private closingPress: Element | null = null;
 
   /**
    * Signal tracking whether the current transition is instant due to cooldown.
@@ -729,12 +765,15 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    * @param options.pressTarget Where in the trigger the press that opened it landed: focus returns
    * to the element that press would focus, if any.
    * @param options.immediate Whether to skip the show delay.
+   * @param options.fromOwner Whether the owner of the open state opens it to answer a declined
+   * open request; only then does focus return to that request's press.
    */
   show(options?: {
     skipCooldown?: boolean;
     fromTriggerPress?: boolean;
     pressTarget?: Element;
     immediate?: boolean;
+    fromOwner?: boolean;
   }): Promise<void> {
     return new Promise<void>(resolve => {
       const permission = this.captureOpenPermission();
@@ -753,7 +792,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       // If destruction is in progress (exit animation running), cancel it
       // and reuse the existing overlay instead of creating a new one.
       if (this.destroyingPortal) {
-        this.cancelDestruction();
+        this.cancelDestruction(this.pressOf(options), options?.fromOwner);
         resolve();
         return;
       }
@@ -767,10 +806,11 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
       // An open is already scheduled: join it rather than starting a second one, so this
       // caller settles when that open completes (or when it is cancelled).
-      const scheduled = this.opening?.isCurrent() ? this.opening : null;
+      const scheduled = this.opening?.isCurrent() && !this.opening.asking ? this.opening : null;
       const canReschedule = options?.immediate && scheduled?.cancelTimer !== undefined;
       if (scheduled && !canReschedule) {
         scheduled.press = this.pressOf(options) ?? scheduled.press;
+        scheduled.fromOwner ||= !!options?.fromOwner;
         scheduled.resolvers.push(resolve);
         return;
       }
@@ -805,6 +845,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       const request: OverlayOpenRequest = {
         isCurrent: () => this.opening === request && permission.isCurrent(),
         press: this.pressOf(options) ?? scheduled?.press ?? null,
+        fromOwner: !!options?.fromOwner || !!scheduled?.fromOwner,
         resolvers: [...waiting, resolve],
       };
       this.opening = request;
@@ -815,9 +856,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
           if (request.isCurrent()) {
             // Triggers listen outside the Angular zone, and the content's listeners and timers stay
             // in the zone that creates it.
-            this.ngZone.run(() =>
-              this.createOverlay(request.isCurrent, options?.skipCooldown, request.press),
-            );
+            this.ngZone.run(() => this.createOverlay(request, options?.skipCooldown));
           }
         } finally {
           this.releaseAttachment();
@@ -925,6 +964,48 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     return isCurrent() ? isCurrent : () => false;
   }
 
+  /** Whether `requestOpenChange` decides opens and closes: it is set and the open state is bound. */
+  private canDeclineOpenChange(): boolean {
+    return !!this.config.requestOpenChange && (this.config.isOpenControlled?.() ?? true);
+  }
+
+  /** Ask `requestOpenChange`, and keep the request when it is declined. */
+  private isOpenChangeAllowed(request: DeclinedRequest): boolean {
+    if (!this.canDeclineOpenChange()) {
+      return true;
+    }
+
+    // Kept before asking: an owner that renders inside its handler answers before this returns.
+    const previous = this.declinedRequest;
+    this.declinedRequest = request;
+    const allowed = this.config.requestOpenChange?.(request.open) ?? true;
+
+    if (allowed) {
+      this.declinedRequest = previous;
+    }
+
+    return allowed;
+  }
+
+  /**
+   * Called by every open and close that goes through, which ends the declined request. Returns
+   * the request when the change answers it: the owner's own change, in the direction asked for.
+   */
+  private takeDeclinedRequest(open: true, fromOwner?: boolean): DeclinedOpen | null;
+  private takeDeclinedRequest(open: false, fromOwner?: boolean): DeclinedClose | null;
+  private takeDeclinedRequest(open: boolean, fromOwner = false): DeclinedRequest | null {
+    const request = this.declinedRequest;
+    this.declinedRequest = null;
+    return fromOwner && request?.open === open ? request : null;
+  }
+
+  /** Emit `closing`, with the outside press the close answers readable while it does. */
+  private emitClosing(outsidePressTarget?: Element): void {
+    this.closingPress = outsidePressTarget ?? null;
+    this.closing.next();
+    this.closingPress = null;
+  }
+
   /**
    * Stop any pending close operation. This is useful for example, if we move the mouse from the tooltip trigger to the tooltip itself.
    * This will prevent the tooltip from closing immediately when the mouse leaves the trigger.
@@ -950,13 +1031,32 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    * restores the portal, and re-enables positioning and scroll strategy.
    * Used when show() or cancelPendingClose() is called during exit animation.
    */
-  private cancelDestruction(): void {
+  private cancelDestruction(press: Element | null = null, fromOwner = false): void {
     const portal = this.destroyingPortal;
 
     // Teardown is terminal - a destroyed overlay must not be brought back, and its portal
     // stays on the destroy path so the view is released when the detach settles.
     if (!portal || this.forceDestroyed) {
       return;
+    }
+
+    if (!this.isOpenChangeAllowed({ open: true, press })) {
+      // The exit carries on, unless the owner's answer has already brought the overlay back.
+      if (this.destroyingPortal) {
+        this.closeRequested.set(true);
+      }
+      return;
+    }
+
+    const answered = this.takeDeclinedRequest(true, fromOwner);
+    press ??= answered?.press ?? null;
+
+    // A press that reopens it names where focus returns, as a press that opens it does. When it
+    // lands on nothing focusable, the first target stays: unlike in `createOverlay()`, the active
+    // element may be inside the content that is closing.
+    if (press) {
+      this.focusBeforeOpen = this.findFocusableAncestor(press) ?? this.focusBeforeOpen;
+      this.openedByPress = true;
     }
 
     this.destroyingPortal = null;
@@ -1008,27 +1108,61 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     const replacement = this.replacement();
     const attachment = this.attaching;
     const closingReplacement = replacement && this.closeRequested();
-    this.invalidateOpening();
+    const canBeDeclined =
+      this.canDeclineOpenChange() &&
+      !closingReplacement &&
+      !attachment?.close &&
+      (this.isOpen() || attachment !== null);
+    const request: DeclinedClose = { open: false, options: options ?? {} };
 
-    const dispose = () =>
+    // A view that is still mounting has nothing to keep on screen, so its owner is asked at once.
+    const isMounting = attachment !== null || replacement !== null;
+    if (canBeDeclined && isMounting && !this.isOpenChangeAllowed(request)) {
+      return;
+    }
+
+    // Otherwise the owner is asked when the close commits. Until then the overlay stays in its
+    // current cycle, as a declined close leaves its focus trap and nested overlays as they were.
+    const asksOnCommit = canBeDeclined && !isMounting;
+    if (asksOnCommit) {
+      this.cancelOpening();
+    } else {
+      this.invalidateOpening();
+    }
+
+    const dispose = (announce: boolean) => {
+      if (asksOnCommit && !this.isOpenChangeAllowed(request)) {
+        // Content changes wait while a close is pending, so catch up now it stays open.
+        this.replaceContent();
+        return;
+      }
+
+      const answered = this.takeDeclinedRequest(false, options?.fromOwner);
+      const close = answered ? { ...answered.options, ...options } : options;
+
+      if (asksOnCommit) {
+        this.invalidateOpening();
+      }
+      if (announce) {
+        this.emitClosing(close?.outsidePressTarget);
+      }
+
       this.closePortal(
-        options?.origin ?? 'program',
-        options?.restoreFocus === false
+        close?.origin ?? 'program',
+        close?.restoreFocus === false
           ? undefined
           : {
-              outsidePressTarget: options?.outsidePressTarget,
-              forceRestore: options?.restoreFocus,
+              outsidePressTarget: close?.outsidePressTarget,
+              forceRestore: close?.restoreFocus,
               triggerGone: this.forceDestroyed,
             },
       );
+    };
 
     // Angular can still be building the view. Return focus once its roots are available,
     // before the provisional portal is detached.
     if (attachment) {
-      attachment.close ??= () => {
-        this.closing.next();
-        dispose();
-      };
+      attachment.close ??= () => dispose(true);
       return;
     }
 
@@ -1043,7 +1177,11 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       this.closeTimeout = undefined;
     }
 
-    this.closing.next();
+    // A close that can still be declined is announced once it commits - a focus trap tears
+    // down on it, and a declined close leaves the overlay open.
+    if (!asksOnCommit) {
+      this.emitClosing(options?.outsidePressTarget);
+    }
 
     // Check cooldown BEFORE recording, then record for the next overlay
     let delay = readOption(this.config.hideDelay) ?? 0;
@@ -1061,7 +1199,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
     if (options?.immediate || replacement) {
       // A replacement has no mounted view to keep on screen during a delay or exit.
-      dispose();
+      dispose(asksOnCommit);
     } else {
       // Reset instant transition for normal closes so exit animations can play.
       // When being replaced by another overlay during cooldown, hideImmediate()
@@ -1073,7 +1211,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       this.closeTimeout = this.disposables.setTimeout(() => {
         this.closeTimeout = undefined;
         if (!this.opening) {
-          dispose();
+          dispose(asksOnCommit);
         }
       }, delay);
     }
@@ -1100,6 +1238,15 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     }
 
     void this.destroyOverlay(destroyOptions);
+  }
+
+  /**
+   * The outside press the close under way answers, read while `closing` emits. An owner's close
+   * answers the outside press it commits.
+   * @internal
+   */
+  closingPressTarget(): Element | null {
+    return this.closingPress;
   }
 
   /**
@@ -1310,7 +1457,13 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   private replaceContent(): void {
     // A close that is already under way owns the current portal - rebuilding it here
     // would put the overlay back on screen after it was dismissed.
-    if (!this.isOpen() || this.closeRequested() || this.destroyingPortal || this.replacement()) {
+    if (
+      !this.isOpen() ||
+      this.closeRequested() ||
+      this.closeTimeout ||
+      this.destroyingPortal ||
+      this.replacement()
+    ) {
       return;
     }
 
@@ -1425,6 +1578,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     const shouldAnnounce =
       this.portal() !== null || (this.replacement() !== null && !this.closeRequested());
     this.invalidateOpening();
+    this.takeDeclinedRequest(false);
     if (this.closeTimeout) {
       this.closeTimeout();
       this.closeTimeout = undefined;
@@ -1629,21 +1783,28 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
 
   /**
    * Internal method to create the overlay
-   * @param isCurrent Whether the opening request still owns the attach
+   * @param request The open request, which still has to own the attach
    * @param skipCooldown If true, skip registering with the cooldown manager
    */
-  private createOverlay(
-    isCurrent: () => boolean,
-    skipCooldown?: boolean,
-    press?: Element | null,
-  ): void {
+  private createOverlay(request: OverlayOpenRequest, skipCooldown?: boolean): void {
     const content = this.config.content();
 
     // Nothing to render: either the trigger never had content, or it was cleared while
     // the show delay was running. Either way there is nothing to open with.
-    if (!content || !isCurrent()) {
+    if (!content || !request.isCurrent()) {
       return;
     }
+
+    // The open the owner commits afterwards is the one the press asked for.
+    request.asking = true;
+    const isAllowed = this.isOpenChangeAllowed({ open: true, press: request.press });
+    request.asking = false;
+    if (!isAllowed || !request.isCurrent()) {
+      return;
+    }
+
+    const answered = this.takeDeclinedRequest(true, request.fromOwner);
+    const press = request.press ?? answered?.press;
 
     // A press names the control it landed on: Safari does not focus a clicked button, and an
     // open overlay's focus trap pulls focus back from a trigger pressed outside it. A press on
@@ -1655,7 +1816,7 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
     this.openedByPress = !!press;
 
     // Skip the enter animation delay if this is an instant transition
-    if (!this.attachPortal(content, this.instantTransition(), isCurrent)) {
+    if (!this.attachPortal(content, this.instantTransition(), request.isCurrent)) {
       return;
     }
 
@@ -1827,7 +1988,14 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       case 'close':
         return new CloseScrollStrategy(
           this.referenceElement,
-          () => this.ngZone.run(() => this.hide({ immediate: true })),
+          () =>
+            this.ngZone.run(() => {
+              this.hide({ immediate: true });
+              // The strategy stops listening before it closes, so a declined close re-arms it.
+              if (this.portal() && this.isOpen()) {
+                this.scrollStrategy.enable();
+              }
+            }),
           () => this.getElements(),
         );
       default:
@@ -2309,7 +2477,27 @@ export interface OverlayTriggerOptions {
    * @internal
    */
   outsidePressTarget?: Element;
+  /**
+   * Whether the owner of the open state closes the overlay, committing a close that
+   * `requestOpenChange` declined.
+   * @internal
+   */
+  fromOwner?: boolean;
 }
+
+/** An open `requestOpenChange` declined, and where the press that asked for it landed, if any. */
+interface DeclinedOpen {
+  readonly open: true;
+  readonly press: Element | null;
+}
+
+/** A close `requestOpenChange` declined, with the options it was asked with. */
+interface DeclinedClose {
+  readonly open: false;
+  readonly options: OverlayTriggerOptions;
+}
+
+type DeclinedRequest = DeclinedOpen | DeclinedClose;
 
 /** The host of the shadow root the element is in, so a walk up can leave the shadow tree. */
 function shadowHostOf(element: Element): Element | null {
