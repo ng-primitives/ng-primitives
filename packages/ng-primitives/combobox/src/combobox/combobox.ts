@@ -3,6 +3,7 @@ import {
   afterNextRender,
   booleanAttribute,
   computed,
+  DestroyRef,
   Directive,
   effect,
   HostListener,
@@ -214,6 +215,11 @@ export class NgpCombobox {
    */
   private readonly closing = signal(false);
 
+  /** Whether the last open was reported and not yet taken back or closed. */
+  private announcedOpen = false;
+
+  private readonly destroyRef = inject(DestroyRef);
+
   /**
    * The open state of the combobox. A dropdown that is closing counts as closed, so
    * input that arrives during its exit animation opens it again.
@@ -345,10 +351,25 @@ export class NgpCombobox {
       await Promise.resolve();
     }
 
-    this.openChange.emit(true);
+    if (!this.portal()?.canShow()) {
+      this.closing.set(wasClosing);
+      return;
+    }
+
+    if (!this.announcedOpen) {
+      this.announcedOpen = true;
+      this.openChange.emit(true);
+    }
     await this.portal()?.show();
 
     if (!this.open()) {
+      // The open was cancelled before the dropdown mounted, so nothing closes to report it.
+      // The report stands when another open has taken its place.
+      const replaced = this.overlay()?.isOpenPending() ?? false;
+      if (this.announcedOpen && !replaced && !this.destroyRef.destroyed) {
+        this.announcedOpen = false;
+        this.openChange.emit(false);
+      }
       return;
     }
 
@@ -407,6 +428,7 @@ export class NgpCombobox {
    */
   onOverlayClosed(): void {
     this.closing.set(true);
+    this.announcedOpen = false;
     this.openChange.emit(false);
     // clear the active descendant
     this.activeDescendantManager.reset();

@@ -274,7 +274,7 @@ Adheres to the [WAI-ARIA design pattern](https://www.w3.org/WAI/ARIA/apg/pattern
 
 Add `autofocus` to one or more usable elements to focus the first one when the dialog opens; otherwise the first tabbable element is focused, or the dialog itself if there is none. If focus is already inside the dialog when it opens, it stays there and `autofocus` is ignored.
 
-When a dialog closes, focus returns to the element that opened it. If that element is gone, for example a menu item whose menu closed on select, focus goes to the trigger of the menu or popover it was in.
+When a dialog closes, focus returns to the element that opened it. If that element is gone, for example a menu item whose menu closed on select, focus goes to the trigger of the menu or popover it was in. When a confirmation dialog closes together with its parent dialog, focus returns to the control that opened the parent.
 
 ### Keyboard Interactions
 

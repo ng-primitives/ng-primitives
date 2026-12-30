@@ -63,7 +63,9 @@ export default defineConfig(({ mode }) => ({
     include: [
       '@analogjs/vitest-angular/setup-snapshots',
       '@angular/cdk/bidi',
+      '@angular/cdk/dialog',
       '@angular/core/testing',
+      '@angular/platform-browser/animations',
       '@floating-ui/dom',
       '@testing-library/user-event',
       '@oxc-project/runtime/helpers/asyncToGenerator',

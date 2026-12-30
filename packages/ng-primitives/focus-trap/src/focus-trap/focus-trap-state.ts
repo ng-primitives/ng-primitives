@@ -1,5 +1,13 @@
 import { FocusMonitor, FocusOrigin, InteractivityChecker } from '@angular/cdk/a11y';
-import { afterNextRender, inject, Injector, NgZone, signal, Signal } from '@angular/core';
+import {
+  AfterRenderRef,
+  afterNextRender,
+  inject,
+  Injector,
+  NgZone,
+  signal,
+  Signal,
+} from '@angular/core';
 import {
   createFocusFilter,
   explicitEffect,
@@ -143,6 +151,7 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
       // Setup and teardown can each be reached more than once (an overlay closing, then
       // being shown again with the same view), so both are idempotent.
       let armed = false;
+      let initialFocusRender: AfterRenderRef | undefined;
 
       // Host bindings
       attrBinding(element, 'tabindex', '-1');
@@ -177,9 +186,14 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
         if (!hasFocusedCandidate && !disabled?.()) {
           // we do this to ensure the content is rendered before we try to find the first focusable element
           // and focus it
-          afterNextRender(
+          const isCurrent = overlay?.captureOpenCycle();
+          initialFocusRender = afterNextRender(
             {
               write: () => {
+                initialFocusRender = undefined;
+                if (isInInjectedOverlay() && isCurrent?.() === false) {
+                  return;
+                }
                 if (!focusAutofocusElement() && !focusInitialElement()) {
                   focusFirst();
                 }
@@ -201,6 +215,8 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
         }
 
         armed = false;
+        initialFocusRender?.destroy();
+        initialFocusRender = undefined;
 
         // Remove from stack (this also deactivates the trap)
         focusTrapStack.remove(focusTrap);
@@ -420,7 +436,7 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
       }
 
       function focus(element: HTMLElement | null): void {
-        if (!element) {
+        if (!armed || !element) {
           return;
         }
         // Use the provided focus origin if available, otherwise fall back to FocusMonitor's last origin
@@ -479,6 +495,20 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
         }
       }
 
+      /** Content of a dialog opened from a menu item injects the menu without being in it. */
+      function isInInjectedOverlay(): boolean {
+        let current = element.nativeElement;
+        let owner = overlayRegistry.findPanelOwner(current);
+
+        // `findPanelOwner` does not see into shadow roots, so go on from their hosts.
+        for (let root = current.getRootNode(); !owner && root instanceof ShadowRoot; ) {
+          current = root.host as HTMLElement;
+          owner = overlayRegistry.findPanelOwner(current);
+          root = current.getRootNode();
+        }
+        return owner?.overlay === overlay;
+      }
+
       // Setup the focus trap
       setupFocusTrap();
 
@@ -491,14 +521,18 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
       // if this is used within an overlay we must tear the focus trap down as soon as the
       // overlay is closing rather than waiting for destruction - this prevents reactivation
       // of parent focus traps during component destruction
-      overlay?.closing.pipe(safeTakeUntilDestroyed()).subscribe(() => teardownFocusTrap());
+      overlay?.closing.pipe(safeTakeUntilDestroyed()).subscribe(() => {
+        if (isInInjectedOverlay()) {
+          teardownFocusTrap();
+        }
+      });
 
       // An overlay that keeps its content mounted reuses this view when shown again, so the
       // factory - and the `setupFocusTrap()` above - does not run a second time. Re-arm on
       // each open instead, or a reopened overlay would neither move focus inside nor trap it.
       if (overlay) {
-        explicitEffect([overlay.isOpen], ([isOpen]) => {
-          if (isOpen) {
+        explicitEffect([overlay.activeOpenGeneration], ([generation]) => {
+          if (generation !== null) {
             setupFocusTrap();
           }
         });
