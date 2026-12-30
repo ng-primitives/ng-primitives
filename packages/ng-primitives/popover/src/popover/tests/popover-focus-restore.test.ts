@@ -1,7 +1,7 @@
-import { Component, signal } from '@angular/core';
+import { afterNextRender, Component, signal } from '@angular/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
-import { NgpPopover, NgpPopoverTrigger } from 'ng-primitives/popover';
+import { injectPopoverTriggerState, NgpPopover, NgpPopoverTrigger } from 'ng-primitives/popover';
 import { describe, expect, it } from 'vitest';
 
 @Component({
@@ -61,6 +61,38 @@ class NestedPopoverFocusComponent {}
 class ClearedContentComponent {
   readonly showContent = signal(true);
 }
+
+/** Closes the popover as it renders and sends the user to a field on the page. */
+@Component({
+  selector: 'test-redirect',
+  template: '',
+})
+class Redirect {
+  constructor() {
+    const trigger = injectPopoverTriggerState();
+
+    afterNextRender(() => {
+      trigger().hide();
+      screen.getByTestId('outside-input').focus();
+    });
+  }
+}
+
+@Component({
+  template: `
+    <button [ngpPopoverTrigger]="content" data-testid="trigger">Open</button>
+    <input data-testid="outside-input" />
+
+    <ng-template #content>
+      <div ngpPopover data-testid="popover">
+        <test-redirect />
+        <button>Inside</button>
+      </div>
+    </ng-template>
+  `,
+  imports: [NgpPopoverTrigger, NgpPopover, Redirect],
+})
+class RedirectingPopoverComponent {}
 
 async function open() {
   await render(PopoverFocusComponent);
@@ -228,5 +260,13 @@ describe('NgpPopover focus on close', () => {
     await closed();
 
     expect(input).toHaveFocus();
+  });
+
+  it('keeps focus where content that closes the popover as it renders put it', async () => {
+    await render(RedirectingPopoverComponent);
+    await userEvent.click(screen.getByTestId('trigger'));
+    await waitFor(() => expect(screen.queryByTestId('popover')).not.toBeInTheDocument());
+
+    expect(screen.getByTestId('outside-input')).toHaveFocus();
   });
 });
