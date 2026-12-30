@@ -1,6 +1,7 @@
 import {
   afterNextRender,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -425,6 +426,10 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
         disabled,
       });
 
+      // Whether the last open was reported and not yet taken back or closed.
+      let announcedOpen = false;
+      const destroyRef = inject(DestroyRef);
+
       const portal = signal<NgpSelectPortalState | undefined>(undefined);
       const dropdown = signal<NgpSelectDropdownState | undefined>(undefined);
       const input = signal<NgpSelectInputState | undefined>(undefined);
@@ -664,11 +669,30 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           return;
         }
 
+        if (!portal()?.canShow()) {
+          return;
+        }
+
         startOver = null;
         opening = true;
-        onOpenChange?.(true);
+
+        if (!announcedOpen) {
+          announcedOpen = true;
+          onOpenChange?.(true);
+        }
         await portal()?.show();
         opening = false;
+
+        if (!open()) {
+          // The open was cancelled before the dropdown mounted, so nothing closes to report it.
+          // The report stands when another open has taken its place.
+          const replaced = overlay()?.isOpenPending() ?? false;
+          if (announcedOpen && !replaced && !destroyRef.destroyed) {
+            announcedOpen = false;
+            onOpenChange?.(false);
+          }
+          return;
+        }
 
         input()?.focus();
 
@@ -766,6 +790,7 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
        * @internal
        */
       function onOverlayClose(): void {
+        announcedOpen = false;
         onOpenChange?.(false);
         activeDescendantManagerInstance.reset();
       }

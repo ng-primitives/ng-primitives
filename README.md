@@ -129,6 +129,8 @@ We welcome contributions from the community. Please refer to our [contributing g
     <tr>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/Mikeyp170"><img src="https://avatars.githubusercontent.com/u/196074860?v=4&size=100" width="100px" height="100px" alt="Mikeyp170"/><br /><sub><b>Mikeyp170</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=Mikeyp170" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://jaychauhan.vercel.app/"><img src="https://avatars.githubusercontent.com/u/163558479?v=4&size=100" width="100px" height="100px" alt="Jay Chauhan"/><br /><sub><b>Jay Chauhan</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=JayChauhan2" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/oriebalzyuot96"><img src="https://avatars.githubusercontent.com/u/62809321?v=4&size=100" width="100px" height="100px" alt="Orieb Ghassab ✨ og (optimitic girl )"/><br /><sub><b>Orieb Ghassab ✨ og (optimitic girl )</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=oriebalzyuot96" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="http://www.ramizwebti.com"><img src="https://avatars.githubusercontent.com/u/218027949?v=4&size=100" width="100px" height="100px" alt="Rami Zwebti"/><br /><sub><b>Rami Zwebti</b></sub></a><br /><a href="https://github.com/ng-primitives/ng-primitives/commits?author=ramizwebti" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
