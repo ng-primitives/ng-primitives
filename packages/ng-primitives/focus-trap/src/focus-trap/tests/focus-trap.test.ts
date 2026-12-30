@@ -1139,6 +1139,82 @@ describe('Tab handling cost', () => {
   });
 });
 
+describe('Tab already handled inside the trap', () => {
+  /** Stands in for a part that moves focus on Tab itself. */
+  function moveFocusOnTab(from: HTMLElement, to: HTMLElement): void {
+    from.addEventListener('keydown', event => {
+      event.preventDefault();
+      to.focus();
+    });
+  }
+
+  it('should leave a Tab whose default a handler inside the trap prevented', async () => {
+    const { getByTestId } = await render(TestFocusTrapComponent);
+    const button1 = getByTestId('button1');
+    const button2 = getByTestId('button2');
+
+    moveFocusOnTab(button1, button2);
+
+    button1.focus();
+    fireEvent.keyDown(button1, { key: 'Tab' });
+
+    expect(button2).toHaveFocus();
+  });
+
+  it('should pull focus back when the handler moves it outside the trap', async () => {
+    const { getByTestId } = await render(TestFocusTrapComponent);
+    const button1 = getByTestId('button1');
+    moveFocusOnTab(button1, getByTestId('another-outside'));
+
+    button1.focus();
+    fireEvent.keyDown(button1, { key: 'Tab' });
+
+    expect(button1).toHaveFocus();
+  });
+
+  it('should pull focus back on the first Tab after the trap is enabled around the focused element', async () => {
+    const { getByTestId, fixture } = await render(TestFocusTrapComponent, {
+      componentProperties: { disabled: signal(true) },
+    });
+    const button1 = getByTestId('button1');
+    moveFocusOnTab(button1, getByTestId('another-outside'));
+    button1.focus();
+
+    fixture.componentInstance.disabled.set(false);
+    fixture.detectChanges();
+    fireEvent.keyDown(button1, { key: 'Tab' });
+
+    expect(button1).toHaveFocus();
+  });
+
+  it('should keep focus in the trap when the last focused element was removed while disabled', async () => {
+    const { getByTestId, fixture } = await render(TestFocusTrapComponent, {
+      componentProperties: { disabled: signal(true) },
+    });
+    const button1 = getByTestId('button1');
+    const trap = button1.closest<HTMLElement>('[ngpFocusTrap]')!;
+    button1.focus();
+    button1.remove();
+    fixture.componentInstance.disabled.set(false);
+    fixture.detectChanges();
+
+    getByTestId('another-outside').focus();
+
+    expect(trap.contains(document.activeElement)).toBe(true);
+  });
+
+  it('should still wrap a Tab that no handler prevented', async () => {
+    const { getByTestId } = await render(TestFocusTrapComponent);
+    const button1 = getByTestId('button1');
+    const button2 = getByTestId('button2');
+
+    button2.focus();
+    fireEvent.keyDown(button2, { key: 'Tab' });
+
+    expect(button1).toHaveFocus();
+  });
+});
+
 describe('Focus-in with CDK overlays and external traps', () => {
   it('should not redirect focus when it moves to a [data-focus-trap] element', async () => {
     const { getByTestId, fixture } = await render(TestFocusTrapWithExternalTrapComponent);
