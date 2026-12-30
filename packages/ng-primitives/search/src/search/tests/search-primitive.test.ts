@@ -443,6 +443,28 @@ describe('NgpSearch', () => {
       expect(getByTestId('search')).not.toHaveAttribute('data-empty');
     });
 
+    it.each([
+      ['isComposing', { key: 'Escape', isComposing: true }],
+      ['the key code of a composition', { key: 'Escape', keyCode: 229 }],
+    ])(
+      'should not clear the input on an Escape that is part of a composition (%s)',
+      async (_, init) => {
+        const { getByTestId, getByRole } = await render(
+          `
+        <div data-testid="search" ngpSearch>
+          <input ngpInput type="search" value="hello" />
+        </div>
+        `,
+          { imports: [NgpSearch, NgpInput] },
+        );
+
+        fireEvent.keyDown(getByRole('searchbox'), init);
+
+        expect(getByRole('searchbox')).toHaveValue('hello');
+        expect(getByTestId('search')).not.toHaveAttribute('data-empty');
+      },
+    );
+
     it('should not dispatch an input event when the field is already empty', async () => {
       const onInput = vi.fn();
       const { getByRole } = await render(
