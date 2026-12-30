@@ -1,5 +1,6 @@
 import { BooleanInput } from '@angular/cdk/coercion';
 import { booleanAttribute, Directive, input } from '@angular/core';
+import { provideButtonState } from 'ng-primitives/button';
 import {
   ngpMenuItemRadio,
   provideMenuItemRadioState,
@@ -14,6 +15,7 @@ import { ngpRovingFocusItem, provideRovingFocusItemState } from 'ng-primitives/r
   selector: '[ngpContextMenuItemRadio]',
   exportAs: 'ngpContextMenuItemRadio',
   providers: [
+    provideButtonState({ inherit: false }),
     provideMenuItemRadioState(),
     provideMenuItemState({ inherit: false }),
     provideRovingFocusItemState(),
@@ -31,8 +33,21 @@ export class NgpContextMenuItemRadio {
     transform: booleanAttribute,
   });
 
+  /**
+   * Whether choosing the item closes the menu.
+   * @default false
+   */
+  readonly closeOnSelect = input<boolean, BooleanInput>(false, {
+    alias: 'ngpContextMenuItemRadioCloseOnSelect',
+    transform: booleanAttribute,
+  });
+
   constructor() {
-    ngpMenuItemRadio({ value: this.value, disabled: this.disabled });
+    ngpMenuItemRadio({
+      value: this.value,
+      disabled: this.disabled,
+      closeOnSelect: this.closeOnSelect,
+    });
     ngpRovingFocusItem({ disabled: this.disabled });
   }
 }
