@@ -612,6 +612,15 @@
       "contributions": [
         "code"
       ]
+    },
+    {
+      "login": "ramizwebti",
+      "name": "Rami Zwebti",
+      "avatar_url": "https://avatars.githubusercontent.com/u/218027949?v=4",
+      "profile": "http://www.ramizwebti.com",
+      "contributions": [
+        "code"
+      ]
     }
   ],
   "contributorsPerLine": 7,
