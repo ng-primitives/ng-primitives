@@ -196,6 +196,19 @@ export interface NgpMenuTriggerState<T = unknown> {
    * @internal
    */
   isOpenControlled?(): boolean;
+
+  /**
+   * Focus the trigger. Only a submenu trigger, which also provides this state, has it.
+   * @internal
+   */
+  focus?(origin: FocusOrigin): void;
+
+  /**
+   * Close the submenu from inside it, even while its trigger is disabled. Only a submenu trigger
+   * has it.
+   * @internal
+   */
+  hideFromInside?(origin: FocusOrigin): void;
 }
 
 export interface NgpMenuTriggerProps<T = unknown> {

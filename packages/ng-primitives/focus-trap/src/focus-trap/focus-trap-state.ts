@@ -208,18 +208,22 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
       }
 
       function handleFocusIn(event: FocusEvent): void {
-        if (!focusTrap.active || disabled?.()) {
+        if (!focusTrap.active) {
           return;
         }
 
         const target = event.target as HTMLElement | null;
 
         if (element.nativeElement.contains(target)) {
+          // Recorded while disabled too: focus can already be inside when the trap is enabled,
+          // and then no other `focusin` names the element to bring it back to.
           lastFocusedElement = target;
+        } else if (disabled?.()) {
+          return;
         } else if (isAllowedExternalTarget(target)) {
           // Don't interfere — see `isAllowedExternalTarget` for details.
         } else {
-          focus(lastFocusedElement);
+          pullFocusBack();
         }
       }
 
@@ -237,8 +241,14 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
           !element.nativeElement.contains(relatedTarget) &&
           !isAllowedExternalTarget(relatedTarget)
         ) {
-          focus(lastFocusedElement);
+          pullFocusBack();
         }
+      }
+
+      /** Return focus to where it last was in the trap, or to the container once that is gone. */
+      function pullFocusBack(): void {
+        const removed = lastFocusedElement && !element.nativeElement.contains(lastFocusedElement);
+        focus(removed ? element.nativeElement : lastFocusedElement);
       }
 
       /**
@@ -297,7 +307,9 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
        * Handles the `keydown` event.
        */
       function handleKeyDown(event: KeyboardEvent): void {
-        if (!focusTrap.active || disabled?.()) {
+        // Leave a Tab that a handler inside the trap has already handled, for example by
+        // moving focus itself.
+        if (!focusTrap.active || disabled?.() || event.defaultPrevented) {
           return;
         }
 
