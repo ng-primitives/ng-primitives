@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const imports = [NgpColorArea, NgpColorAreaThumb];
 
-function template(extra = ''): string {
+function template(extra = '', thumbExtra = ''): string {
   return `
     <div
       ngpColorArea
@@ -13,14 +13,14 @@ function template(extra = ''): string {
       [ngpColorAreaDefaultValue]="value"
       ${extra}
       (ngpColorAreaValueChange)="onChange($event)">
-      <div ngpColorAreaThumb data-testid="thumb"></div>
+      <div ngpColorAreaThumb data-testid="thumb" ${thumbExtra}></div>
     </div>
   `;
 }
 
-async function setup(props: { value?: Color; extra?: string } = {}) {
+async function setup(props: { value?: Color; extra?: string; thumbExtra?: string } = {}) {
   const onChange = vi.fn<(c: Color) => void>();
-  const view = await render(template(props.extra), {
+  const view = await render(template(props.extra, props.thumbExtra), {
     imports,
     componentProperties: {
       value: props.value ?? Color.parse('hsb(0, 100%, 100%)'),
@@ -119,6 +119,24 @@ describe('NgpColorArea', () => {
       const { getByTestId } = await setup({ extra: 'dir="rtl"' });
       const bg = getByTestId('area').style.getPropertyValue('--ngp-color-area-background');
       expect(bg).toContain('linear-gradient(to left, #fff');
+    });
+
+    it('keeps the pointer, the thumb and the gradient together when the thumb has its own direction', async () => {
+      const { getByTestId, last } = await setup({
+        extra: 'dir="rtl" style="position: relative; width: 100px; height: 100px"',
+        thumbExtra: 'dir="ltr" style="position: absolute; width: 0; height: 0"',
+      });
+      const area = getByTestId('area');
+      const { left, top } = area.getBoundingClientRect();
+
+      fireEvent.pointerDown(area, { clientX: left + 25, clientY: top + 75 });
+      expect(last().getChannelValue('saturation')).toBe(25);
+      await vi.waitFor(() =>
+        expect(getByTestId('thumb').getBoundingClientRect().left).toBeCloseTo(left + 25),
+      );
+      expect(area.style.getPropertyValue('--ngp-color-area-background')).toContain(
+        'linear-gradient(to right, #fff',
+      );
     });
 
     it('repaints the x channel when the direction changes', async () => {

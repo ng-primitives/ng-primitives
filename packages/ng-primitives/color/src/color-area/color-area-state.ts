@@ -152,7 +152,7 @@ export const [NgpColorAreaStateToken, ngpColorArea, injectColorAreaState, provid
       const disabled = controlled(_disabled);
       const valueChange = emitter<Color>();
       const thumb = signal<ElementRef<HTMLElement> | undefined>(undefined);
-      const isRtl = injectIsRtl(element);
+      const isRtl = injectIsRtl(() => thumb() ?? element);
 
       const status = ngpFormControl({ id, disabled });
 

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const imports = [NgpColorSlider, NgpColorSliderTrack, NgpColorSliderThumb];
 
-function template(extra = ''): string {
+function template(extra = '', thumbExtra = ''): string {
   return `
     <div
       ngpColorSlider
@@ -15,14 +15,16 @@ function template(extra = ''): string {
       ${extra}
       (ngpColorSliderValueChange)="onChange($event)">
       <div ngpColorSliderTrack data-testid="track"></div>
-      <div ngpColorSliderThumb data-testid="thumb"></div>
+      <div ngpColorSliderThumb data-testid="thumb" ${thumbExtra}></div>
     </div>
   `;
 }
 
-async function setup(props: { value?: Color; channel?: string; extra?: string } = {}) {
+async function setup(
+  props: { value?: Color; channel?: string; extra?: string; thumbExtra?: string } = {},
+) {
   const onChange = vi.fn<(c: Color) => void>();
-  const view = await render(template(props.extra), {
+  const view = await render(template(props.extra, props.thumbExtra), {
     imports,
     componentProperties: {
       value: props.value ?? Color.parse('#ff0000'),
@@ -115,6 +117,12 @@ describe('NgpColorSlider', () => {
     const { getByTestId } = await setup({ extra: 'dir="rtl"' });
     const bg = getByTestId('slider').style.getPropertyValue('--ngp-color-slider-background');
     expect(bg).toContain('linear-gradient(to left');
+  });
+
+  it('paints the gradient in the direction of the thumb when it has its own', async () => {
+    const { getByTestId } = await setup({ extra: 'dir="rtl"', thumbExtra: 'dir="ltr"' });
+    const bg = getByTestId('slider').style.getPropertyValue('--ngp-color-slider-background');
+    expect(bg).toContain('linear-gradient(to right');
   });
 
   it('does not mirror the vertical gradient in RTL', async () => {

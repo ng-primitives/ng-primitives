@@ -119,7 +119,6 @@ export const [
     onValueChange,
   }: NgpColorSliderProps): NgpColorSliderState => {
     const element = injectElementRef();
-    const isRtl = injectIsRtl(element);
     // Bind to a parent color picker when present, otherwise own the value locally.
     const picker = injectColorPickerState({ optional: true });
     const defaultValue = controlled(_defaultValue, Color.parse('#ff0000'));
@@ -150,6 +149,7 @@ export const [
         setValue(converted().withChannelValue(channel(), channelNumber)),
     });
 
+    const isRtl = injectIsRtl(() => slider.thumb() ?? element);
     const gradient = computed(() =>
       channelGradient(converted(), channel(), channelRange(), slider.orientation(), isRtl()),
     );
