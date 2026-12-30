@@ -20,6 +20,11 @@ export {
 } from './overlay';
 export { NgpOverlayCooldownManager } from './overlay-cooldown';
 export {
+  NgpOverlayOpenBinding,
+  NgpOverlayOpenBindingProps,
+  overlayOpenBinding,
+} from './overlay-open-binding';
+export {
   dismissGuardAttribute,
   NGP_MODAL_EXEMPT_ATTRIBUTE,
   NgpDismissGuard,
