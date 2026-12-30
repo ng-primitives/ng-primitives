@@ -1907,37 +1907,62 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
       return roots.length > 0 || !outlet ? roots : [outlet];
     });
 
-    const options = { immediate, canEnter: () => this.portal() === portal };
-    if (canReuse) {
-      portal.reattach(container, options);
-    } else {
-      portal.attach(container, options);
-    }
-
-    if (this.instantTransition() && isCurrent()) {
-      for (const element of portal.getElements()) {
-        element.setAttribute('data-instant', '');
+    let outletElement: HTMLElement | null;
+    let abandoned = false;
+    try {
+      const options = { immediate, canEnter: () => this.portal() === portal };
+      if (canReuse) {
+        portal.reattach(container, options);
+      } else {
+        portal.attach(container, options);
       }
-    }
 
-    // Construction and change detection can synchronously close the overlay.
-    if (isCurrent()) {
-      portal.detectChanges();
-    }
-    if (!isCurrent()) {
-      this.abandonAttachment(attachment);
-      return false;
-    }
+      if (this.instantTransition() && isCurrent()) {
+        for (const element of portal.getElements()) {
+          element.setAttribute('data-instant', '');
+        }
+      }
 
-    // find a dedicated outlet element
-    // this is the element that has the `data-overlay` attribute
-    // if no such element exists, we use the first element in the portal
-    const outletElement = this.findOutletElement(portal);
+      // Construction and change detection can synchronously close the overlay.
+      if (isCurrent()) {
+        portal.detectChanges();
+      }
+      if (!isCurrent()) {
+        abandoned = true;
+        this.abandonAttachment(attachment);
+        return false;
+      }
 
-    if (!outletElement) {
-      throw new Error(
-        'Overlay element is not available. The overlay content must render an element at its root; move any condition inside that element.',
-      );
+      // find a dedicated outlet element
+      // this is the element that has the `data-overlay` attribute
+      // if no such element exists, we use the first element in the portal
+      outletElement = this.findOutletElement(portal);
+
+      if (!outletElement) {
+        throw new Error(
+          'Overlay element is not available. The overlay content must render an element at its root; move any condition inside that element.',
+        );
+      }
+    } catch (error) {
+      // Work captured by this mount must not count as current once a retry opens.
+      this.invalidatePanel();
+      // The failed view is not kept for reuse.
+      attachment.reused = undefined;
+
+      try {
+        // Close while the panel is still there, so focus inside it is returned.
+        if (!abandoned) {
+          attachment.close?.();
+        }
+      } finally {
+        // Nothing else holds the view until it is published, so a failed mount would leave an
+        // orphaned panel in the DOM that a retry renders a second time.
+        if (this.portal() !== portal) {
+          void portal.detach({ immediate: true });
+          this.registeredOutletElement = null;
+        }
+      }
+      throw error;
     }
 
     this.portal.set(portal);

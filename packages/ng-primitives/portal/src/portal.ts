@@ -293,7 +293,10 @@ export class NgpTemplatePortal<T> extends NgpPortal {
 
     // Init hooks can open overlays whose triggers must already resolve to this panel.
     viewRef.detectChanges();
-    if (this.viewRef !== viewRef || viewRef.destroyed) {
+    if (viewRef.destroyed) {
+      this.viewRef = null;
+    }
+    if (this.viewRef !== viewRef) {
       return this;
     }
 
