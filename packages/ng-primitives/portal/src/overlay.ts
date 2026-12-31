@@ -477,6 +477,9 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
    */
   private openContainer: HTMLElement | null = null;
 
+  /** The `dir` that `syncDirection` gave each element, to tell it from one set by the author. */
+  private readonly appliedDirections = new WeakMap<HTMLElement, string>();
+
   /** This overlay's place in the registry stack, restored when a close is interrupted. */
   private registryOrder?: number;
 
@@ -1933,6 +1936,8 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
         return false;
       }
 
+      this.syncDirection(portal, container);
+
       // find a dedicated outlet element
       // this is the element that has the `data-overlay` attribute
       // if no such element exists, we use the first element in the portal
@@ -1993,6 +1998,29 @@ export class NgpOverlay<T = unknown> implements CooldownOverlay {
   private releaseAttachment(): void {
     this.attaching?.releaseOwner?.();
     this.attaching = null;
+  }
+
+  /**
+   * Give the overlay the text direction of its trigger. It is attached outside the trigger, so it
+   * would otherwise take the direction of the container, which is wrong when only a part of the
+   * page is right to left. A `dir` set on the content itself is left alone.
+   */
+  private syncDirection(portal: NgpPortal, container: HTMLElement): void {
+    const direction = getComputedStyle(this.config.triggerElement).direction;
+    const inherited = getComputedStyle(container).direction === direction;
+
+    for (const element of portal.getElements()) {
+      // kept mounted content still has the direction of the last time it was open
+      if (element.getAttribute('dir') === this.appliedDirections.get(element)) {
+        element.removeAttribute('dir');
+      }
+      this.appliedDirections.delete(element);
+
+      if (!inherited && !element.hasAttribute('dir')) {
+        element.setAttribute('dir', direction);
+        this.appliedDirections.set(element, direction);
+      }
+    }
   }
 
   /**
