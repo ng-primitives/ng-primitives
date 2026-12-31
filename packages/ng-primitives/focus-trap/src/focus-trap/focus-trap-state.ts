@@ -259,9 +259,9 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
           const target = event.composedPath()[0];
           if (
             target instanceof HTMLElement &&
-            element.nativeElement.contains(target) &&
             target.matches(':disabled') &&
-            getFocusedElement() === document.body
+            getFocusedElement() === document.body &&
+            canRecoverToContainer(target)
           ) {
             focus(element.nativeElement);
           }
@@ -276,6 +276,22 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
         ) {
           pullFocusBack();
         }
+      }
+
+      function canRecoverToContainer(target: HTMLElement): boolean {
+        const container = element.nativeElement;
+        if (container.contains(target)) {
+          return true;
+        }
+
+        // Follow slots and shadow hosts, but leave navigation to the browser when
+        // the trap sees no tabbable edges. Tab would otherwise lock on the container.
+        for (let node = getFlatTreeParent(target); node; node = getFlatTreeParent(node)) {
+          if (node === container) {
+            return !!getTabbableEdges(container, target)[0];
+          }
+        }
+        return false;
       }
 
       /** Return focus to where it last was in the trap, or to the container if it is gone or disabled. */
