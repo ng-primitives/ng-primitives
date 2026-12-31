@@ -173,6 +173,7 @@ bootstrapApplication(AppComponent, {
       zIndex: 9999999,
       swipeDirections: ['left', 'right'],
       ariaLive: 'assertive',
+      ariaLabel: 'Notifications ({hotkey})',
       gap: 16,
       persistent: false,
     }),
@@ -196,5 +197,7 @@ The auto-dismiss timer pauses while the pointer is over the toasts or keyboard f
 
 - <kbd>F6</kbd>: Move focus to the region holding the newest toast, even while a dialog traps focus. Pressed again, return focus to where <kbd>F6</kbd> brought it from, or leave the toasts if nothing was focused; when focus came another way, the browser handles it.
 - <kbd>Esc</kbd>: After <kbd>F6</kbd> moves focus to the toasts, return it to where it was without closing an open dialog.
+
+Screen readers announce the toast container's name when <kbd>F6</kbd> moves focus to it. Set it with `ariaLabel` in the global configuration: the default is `'Notifications ({hotkey})'`, with `{hotkey}` replaced by <kbd>F6</kbd>. Use it to translate the name, or set it to an empty string to leave the container unnamed.
 
 When the toast that holds keyboard focus closes, focus moves to the next older toast at the same placement, or the newer one if it was the oldest. With no other toast at that placement, or after a pointer interaction, focus returns to the element focused before it entered the toasts.

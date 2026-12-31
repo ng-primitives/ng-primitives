@@ -58,6 +58,12 @@ export interface NgpToastConfig {
   ariaLive: string;
 
   /**
+   * The accessible name of each toast container. `{hotkey}` becomes F6; an empty string
+   * leaves it unnamed.
+   */
+  ariaLabel: string;
+
+  /**
    * The gap between each toast.
    */
   gap: number;
@@ -94,6 +100,7 @@ export const defaultToastConfig: NgpToastConfig = {
   maxToasts: 3,
   zIndex: 9999999,
   ariaLive: 'polite',
+  ariaLabel: 'Notifications ({hotkey})',
   sequential: false,
   persistent: false,
 };
