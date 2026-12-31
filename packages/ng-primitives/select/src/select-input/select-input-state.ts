@@ -85,6 +85,9 @@ export const [
     listener(elementRef, 'keydown', handleKeydown);
     listener(elementRef, 'blur', onBlur);
 
+    /** Whether Space was pressed in the input itself, as against held since before it had focus. */
+    let spacePressedHere = false;
+
     /** The input only exists while the dropdown is open, so no key here needs to open it. */
     function handleKeydown(event: KeyboardEvent): void {
       switch (event.key) {
@@ -102,7 +105,22 @@ export const [
         case 'End':
           // let the caret move within the search term
           break;
+        case ' ':
+          // pressed on the trigger to open the dropdown, and still held: it types nothing here
+          if (!event.repeat) {
+            spacePressedHere = true;
+          } else if (!spacePressedHere) {
+            event.preventDefault();
+          }
+          break;
         case 'Enter': {
+          event.preventDefault();
+
+          // the press that opened the dropdown moved focus here, and repeats while it is held
+          if (event.repeat) {
+            break;
+          }
+
           const activeId = selectState().activeDescendantManager.id();
           const option = activeId
             ? selectState()
@@ -112,7 +130,6 @@ export const [
 
           // a single selection closes the dropdown, which hands focus back to the trigger
           option?.select();
-          event.preventDefault();
           break;
         }
         case 'Tab':
