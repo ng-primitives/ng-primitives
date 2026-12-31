@@ -1639,6 +1639,26 @@ describe('Focus trap containing shadow roots', () => {
     expect(first).toHaveFocus();
   });
 
+  it.each(['first', 'last'])(
+    'should retain access to the inner button when only the %s outer button is tabbable',
+    async edge => {
+      const { getByTestId } = await render(TestFocusTrapNestedShadowComponent);
+      const root = getByTestId('nested').shadowRoot!;
+      const first = root.querySelector<HTMLButtonElement>('[data-testid="inner-first"]')!;
+      const last = root.querySelector<HTMLButtonElement>('[data-testid="inner-last"]')!;
+      const forward = edge === 'last';
+      getByTestId(forward ? 'first' : 'last').setAttribute('disabled', '');
+      const target = forward ? first : last;
+      target.addEventListener('click', () => target.setAttribute('disabled', ''));
+      target.focus();
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(root.activeElement).toBeNull());
+
+      await userEvent.keyboard(forward ? '{Tab}' : '{Shift>}{Tab}{/Shift}');
+      expect(root.activeElement).toBe(forward ? last : first);
+    },
+  );
+
   it('should leave Shift+Tab available when only the nested root has a remaining button', async () => {
     const { getByTestId } = await render(TestFocusTrapOnlyNestedShadowComponent);
     const root = getByTestId('nested').shadowRoot!;
