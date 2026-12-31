@@ -140,7 +140,7 @@ describe('ToggleGroup (reusable component) — reactive forms', () => {
 
     formControl.disable();
     fixture.detectChanges();
-    expect(getByRole('group')).toHaveAttribute('data-disabled');
+    expect(getByRole('radiogroup')).toHaveAttribute('data-disabled');
   });
 
   it('does not loop writeValue back through onChange (regression)', async () => {

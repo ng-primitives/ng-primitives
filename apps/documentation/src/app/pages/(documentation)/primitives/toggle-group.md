@@ -23,7 +23,7 @@ import { NgpToggleGroup, NgpToggleGroupItem } from 'ng-primitives/toggle-group';
 Assemble the toggle-group directives in your template.
 
 ```html
-<div ngpToggleGroup>
+<div ngpToggleGroup aria-label="Options">
   <button ngpToggleGroupItem ngpToggleGroupItemValue="1">Option 1</button>
   <button ngpToggleGroupItem ngpToggleGroupItemValue="2">Option 2</button>
   <button ngpToggleGroupItem ngpToggleGroupItemValue="3">Option 3</button>
@@ -113,7 +113,7 @@ bootstrapApplication(AppComponent, {
 
 ## Accessibility
 
-The toggle group uses `role="group"` on the container. In a single-select group each item uses `role="radio"` with `aria-checked`; in a multiple-select group the items are toggle buttons exposing `aria-pressed` instead. Keyboard navigation follows the roving tabindex pattern.
+The container's role follows the toggle group's type. A single-select group uses `role="radiogroup"` on the container and `role="radio"` with `aria-checked` on each item, so assistive technology announces that the items share one value. A multiple-select group uses `role="group"` on the container, and its items are toggle buttons exposing `aria-pressed` instead. Give the container an accessible name with `aria-label` or `aria-labelledby`. Keyboard navigation follows the roving tabindex pattern.
 
 ### Keyboard Interactions
 
