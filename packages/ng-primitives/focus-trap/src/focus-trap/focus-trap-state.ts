@@ -254,10 +254,13 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
         if (event.relatedTarget === null) {
           // Disabling the focused control leaves focus on the body, where the next Tab
           // would miss the trap's keydown handler.
+          // The document sees the shadow host and misses focus moves within the root,
+          // so the last recorded focus may not be the control that just lost it.
+          const target = event.composedPath()[0];
           if (
-            event.target === lastFocusedElement &&
-            lastFocusedElement?.matches(':disabled') &&
-            element.nativeElement.contains(lastFocusedElement) &&
+            target instanceof HTMLElement &&
+            element.nativeElement.contains(target) &&
+            target.matches(':disabled') &&
             getFocusedElement() === document.body
           ) {
             focus(element.nativeElement);

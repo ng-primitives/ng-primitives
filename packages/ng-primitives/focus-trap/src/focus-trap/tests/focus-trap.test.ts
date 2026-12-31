@@ -1442,6 +1442,25 @@ describe('Focus trap inside a shadow root', () => {
     return { shadowRoot, getByTestId };
   }
 
+  it('should recover focus when a button disables itself after Tab within the shadow root', async () => {
+    const { shadowRoot, getByTestId } = await renderInShadowRoot(
+      TestShadowFocusTrapAutofocusComponent,
+    );
+    const last = getByTestId('last');
+    last.addEventListener('click', () => last.setAttribute('disabled', ''));
+    await waitFor(() => expect(shadowRoot.activeElement).toBe(getByTestId('autofocus')));
+
+    await userEvent.keyboard('{Tab}');
+    expect(shadowRoot.activeElement).toBe(last);
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(shadowRoot.activeElement).toBe(last.parentElement));
+
+    await userEvent.keyboard('{Tab}');
+    expect(shadowRoot.activeElement).toBe(getByTestId('first'));
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(shadowRoot.activeElement).toBe(getByTestId('autofocus'));
+  });
+
   it('should wrap Tab inside a modal dialog in the same shadow root', async () => {
     const { shadowRoot, getByTestId } = await renderInShadowRoot(
       TestShadowFocusTrapModalDialogComponent,
