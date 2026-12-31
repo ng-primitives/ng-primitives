@@ -151,6 +151,8 @@ export const [
 
     // Cleanup on destroy
     onDestroy(() => {
+      triggerState?.()?.clearContentId();
+
       // Notify trigger that pointer left content
       if (isPointerOver) {
         triggerState?.()?.setPointerOverContent(false);
