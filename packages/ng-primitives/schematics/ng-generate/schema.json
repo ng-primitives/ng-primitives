@@ -37,6 +37,7 @@
         "slider",
         "switch",
         "tabs",
+        "tag-input",
         "textarea",
         "toast",
         "toggle",

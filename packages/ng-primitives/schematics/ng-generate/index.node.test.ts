@@ -355,6 +355,25 @@ describe('Component Schematic', () => {
     expect(content).toContain('provideValueAccessor(RatingComponent)');
   });
 
+  it('should generate a tag-input reusable component', async () => {
+    const options: AngularPrimitivesComponentSchema = {
+      primitive: 'tag-input',
+      path: 'projects/bar/src/app/tag-input',
+      fileSuffix: '',
+    };
+
+    const tree = await schematicRunner.runSchematic('primitive', options, appTree);
+    expect(tree.files).toContain('/projects/bar/src/app/tag-input/tag-input.ts');
+
+    const content = tree.readContent('/projects/bar/src/app/tag-input/tag-input.ts');
+    expect(content).toContain("selector: 'app-tag-input'");
+    expect(content).toContain('directive: NgpTagInput');
+    expect(content).toContain('ngpTagInputField');
+    expect(content).toContain('implements ControlValueAccessor');
+    expect(content).toContain('provideValueAccessor(TagInputComponent)');
+    expect(content).toContain("alias: 'aria-label'");
+  });
+
   describe('styles option', () => {
     // accordion-item is the busiest decorator (hostDirectives, providers, template) and its
     // styles block — carrying @keyframes and @media — sits last, so removing it exercises the
