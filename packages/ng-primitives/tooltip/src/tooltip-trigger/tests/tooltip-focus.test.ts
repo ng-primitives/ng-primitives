@@ -2,6 +2,14 @@ import { Component, signal } from '@angular/core';
 import { render, screen, waitFor } from '@testing-library/angular';
 import { NgpDialog, NgpDialogOverlay, NgpDialogTrigger } from 'ng-primitives/dialog';
 import { NgpMenu, NgpMenuItem, NgpMenuTrigger } from 'ng-primitives/menu';
+import {
+  NgpNavigationMenu,
+  NgpNavigationMenuContent,
+  NgpNavigationMenuContentItem,
+  NgpNavigationMenuItem,
+  NgpNavigationMenuList,
+  NgpNavigationMenuTrigger,
+} from 'ng-primitives/navigation-menu';
 import { NgpPopover, NgpPopoverTrigger } from 'ng-primitives/popover';
 import { NgpTooltip, NgpTooltipTrigger } from 'ng-primitives/tooltip';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -109,6 +117,46 @@ class DisabledTooltipFocusComponent {
   imports: [NgpMenuTrigger, NgpMenu, NgpMenuItem, NgpTooltipTrigger, NgpTooltip],
 })
 class MenuTooltipFocusComponent {}
+
+@Component({
+  template: `
+    <nav ngpNavigationMenu>
+      <ul ngpNavigationMenuList>
+        <li ngpNavigationMenuItem>
+          <button
+            [ngpNavigationMenuTrigger]="content"
+            [ngpTooltipTrigger]="tooltip"
+            ngpTooltipTriggerShowDelay="0"
+            data-testid="navigation-menu-trigger"
+          >
+            Products
+          </button>
+        </li>
+      </ul>
+    </nav>
+
+    <ng-template #tooltip>
+      <div ngpTooltip>Tooltip</div>
+    </ng-template>
+
+    <ng-template #content>
+      <div ngpNavigationMenuContent>
+        <a ngpNavigationMenuContentItem href="#" data-testid="content-item">Product 1</a>
+      </div>
+    </ng-template>
+  `,
+  imports: [
+    NgpNavigationMenu,
+    NgpNavigationMenuList,
+    NgpNavigationMenuItem,
+    NgpNavigationMenuTrigger,
+    NgpNavigationMenuContent,
+    NgpNavigationMenuContentItem,
+    NgpTooltipTrigger,
+    NgpTooltip,
+  ],
+})
+class NavigationMenuTooltipFocusComponent {}
 
 @Component({
   template: `
@@ -220,6 +268,23 @@ describe('NgpTooltipTrigger focus', () => {
     expect(trigger).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(document.querySelector('[ngpMenu]')).toBeInTheDocument());
+    await waitFor(() => expect(tooltip()).not.toBeInTheDocument());
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await settle();
+    expect(tooltip()).not.toBeInTheDocument();
+  });
+
+  it('stays closed when a navigation menu closed with Escape hands focus back', async () => {
+    const { getByTestId } = await render(NavigationMenuTooltipFocusComponent);
+    const trigger = getByTestId('navigation-menu-trigger');
+
+    await userEvent.keyboard('{Tab}');
+    expect(trigger).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByTestId('content-item')).toHaveFocus());
     await waitFor(() => expect(tooltip()).not.toBeInTheDocument());
 
     await userEvent.keyboard('{Escape}');
