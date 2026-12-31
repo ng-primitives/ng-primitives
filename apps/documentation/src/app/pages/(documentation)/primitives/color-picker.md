@@ -294,4 +294,5 @@ On the color area, the horizontal and vertical arrows adjust separate channels:
 For all of the above:
 
 - <kbd>Shift</kbd> + arrow: Adjust by a larger amount.
+- In RTL, <kbd>Left Arrow</kbd> and <kbd>Right Arrow</kbd> are swapped on the color area and on sliders, matching the mirrored gradients.
 - <kbd>Enter</kbd> / <kbd>Space</kbd>: Select the focused swatch (swatch picker).
