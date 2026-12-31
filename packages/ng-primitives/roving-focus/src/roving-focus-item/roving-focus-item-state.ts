@@ -68,12 +68,7 @@ export const [
     attrBinding(element, 'tabindex', () => tabindex().toString());
 
     // Setup keyboard event listener
-    listener(element, 'keydown', (event: KeyboardEvent) => {
-      if (disabled()) {
-        return;
-      }
-      group()?.onKeydown(event);
-    });
+    listener(element, 'keydown', (event: KeyboardEvent) => group()?.onKeydown(event));
 
     // Setup click event listener
     listener(element, 'click', () => {

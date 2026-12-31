@@ -307,7 +307,7 @@ describe('NgpToolbar', () => {
       expect(document.activeElement).toBe(getByTestId('item3'));
     });
 
-    it('should not move focus when a disabled item receives a key press', async () => {
+    it('should move focus on from a disabled item when it receives a key press', async () => {
       const { getByTestId, detectChanges } = await render(
         `<div ngpToolbar>
           <button data-testid="item1" ngpRovingFocusItem ngpRovingFocusItemDisabled>Item 1</button>
@@ -323,8 +323,7 @@ describe('NgpToolbar', () => {
       fireEvent.keyDown(item1, { key: 'ArrowRight' });
       detectChanges();
 
-      // the disabled item guards its own keydown so focus stays put
-      expect(document.activeElement).toBe(item1);
+      expect(document.activeElement).toBe(getByTestId('item2'));
     });
   });
 
