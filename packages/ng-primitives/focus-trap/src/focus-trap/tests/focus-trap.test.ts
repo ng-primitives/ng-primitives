@@ -14,6 +14,7 @@ import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, waitFor } from '@testing-library/angular';
 import { NgpFocusTrap, ngpFocusTrap } from 'ng-primitives/focus-trap';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 @Component({
   selector: 'test-focus-trap',
@@ -1248,6 +1249,35 @@ describe('Focus-in with CDK overlays and external traps', () => {
     fireEvent.focusIn(getByTestId('overlay-btn'));
 
     expect(focusViaSpy).not.toHaveBeenCalled();
+  });
+
+  it('should keep Tab inside when the focused button disables itself', async () => {
+    const { getByTestId } = await render(TestFocusTrapComponent);
+    const button = getByTestId('button2');
+    button.addEventListener('click', () => button.setAttribute('disabled', ''));
+
+    await waitFor(() => expect(getByTestId('button1')).toHaveFocus());
+    await userEvent.keyboard('{Tab}{Tab}');
+    expect(button).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(getByTestId('focus-trap')).toHaveFocus());
+
+    await userEvent.keyboard('{Tab}');
+    expect(getByTestId('button1')).toHaveFocus();
+
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(getByTestId('input1')).toHaveFocus();
+  });
+
+  it('should focus the container when the last focused button becomes disabled', async () => {
+    const { getByTestId } = await render(TestFocusTrapComponent);
+    const button = getByTestId('button2');
+    button.focus();
+    button.setAttribute('disabled', '');
+
+    getByTestId('another-outside').focus();
+
+    expect(getByTestId('focus-trap')).toHaveFocus();
   });
 
   it('should redirect focus back when it moves to a plain outside element', async () => {
