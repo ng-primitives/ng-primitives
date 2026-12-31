@@ -247,7 +247,24 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
        * Handles the `focusout` event.
        */
       function handleFocusOut(event: FocusEvent) {
-        if (!focusTrap.active || disabled?.() || event.relatedTarget === null) {
+        if (!focusTrap.active || disabled?.()) {
+          return;
+        }
+
+        if (event.relatedTarget === null) {
+          // Disabling the focused control leaves focus on the body, where the next Tab
+          // would miss the trap's keydown handler.
+          // The document sees the shadow host and misses focus moves within the root,
+          // so the last recorded focus may not be the control that just lost it.
+          const target = event.composedPath()[0];
+          if (
+            target instanceof HTMLElement &&
+            target.matches(':disabled') &&
+            getFocusedElement() === document.body &&
+            canRecoverToContainer(target)
+          ) {
+            focus(element.nativeElement);
+          }
           return;
         }
 
@@ -261,10 +278,30 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
         }
       }
 
-      /** Return focus to where it last was in the trap, or to the container once that is gone. */
+      function canRecoverToContainer(target: HTMLElement): boolean {
+        const container = element.nativeElement;
+        if (container.contains(target)) {
+          return true;
+        }
+
+        // The walker skips shadow content. After recovery, Tab can only reach
+        // the host if the trap's first and last tabbable elements surround it.
+        for (let node = getFlatTreeParent(target); node; node = getFlatTreeParent(node)) {
+          if (container.contains(node)) {
+            const [first, last] = getTabbableEdges(container, target);
+            return !!first && !!last && follows(node, first) && follows(last, node);
+          }
+        }
+        return false;
+      }
+
+      /** Return focus to where it last was in the trap, or to the container if it is gone or disabled. */
       function pullFocusBack(): void {
-        const removed = lastFocusedElement && !element.nativeElement.contains(lastFocusedElement);
-        focus(removed ? element.nativeElement : lastFocusedElement);
+        const unavailable =
+          lastFocusedElement &&
+          (!element.nativeElement.contains(lastFocusedElement) ||
+            lastFocusedElement.matches(':disabled'));
+        focus(unavailable ? element.nativeElement : lastFocusedElement);
       }
 
       /**
@@ -356,7 +393,8 @@ export const [NgpFocusTrapStateToken, ngpFocusTrap, injectFocusTrapState, provid
         // edges: focus can sit on a non-tabbable element, such as a `tabindex="-1"` autofocus
         // target or the container itself. Comparing with the edges is enough, and keeps the
         // layout reads of `isVisible()` to the two ends of the list.
-        if (!event.shiftKey && !follows(last, focusedElement)) {
+        // WebKit can still start Tab from the disabled control after we focus the container.
+        if (!event.shiftKey && (focusedElement === container || !follows(last, focusedElement))) {
           event.preventDefault();
           focus(first);
         } else if (event.shiftKey && !follows(focusedElement, first)) {

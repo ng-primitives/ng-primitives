@@ -14,6 +14,7 @@ import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, waitFor } from '@testing-library/angular';
 import { NgpFocusTrap, ngpFocusTrap } from 'ng-primitives/focus-trap';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 @Component({
   selector: 'test-focus-trap',
@@ -1250,6 +1251,35 @@ describe('Focus-in with CDK overlays and external traps', () => {
     expect(focusViaSpy).not.toHaveBeenCalled();
   });
 
+  it('should keep Tab inside when the focused button disables itself', async () => {
+    const { getByTestId } = await render(TestFocusTrapComponent);
+    const button = getByTestId('button2');
+    button.addEventListener('click', () => button.setAttribute('disabled', ''));
+
+    await waitFor(() => expect(getByTestId('button1')).toHaveFocus());
+    await userEvent.keyboard('{Tab}{Tab}');
+    expect(button).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(getByTestId('focus-trap')).toHaveFocus());
+
+    await userEvent.keyboard('{Tab}');
+    expect(getByTestId('button1')).toHaveFocus();
+
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(getByTestId('input1')).toHaveFocus();
+  });
+
+  it('should focus the container when the last focused button becomes disabled', async () => {
+    const { getByTestId } = await render(TestFocusTrapComponent);
+    const button = getByTestId('button2');
+    button.focus();
+    button.setAttribute('disabled', '');
+
+    getByTestId('another-outside').focus();
+
+    expect(getByTestId('focus-trap')).toHaveFocus();
+  });
+
   it('should redirect focus back when it moves to a plain outside element', async () => {
     const { getByTestId, fixture } = await render(TestFocusTrapWithCdkOverlayComponent);
     fixture.detectChanges();
@@ -1412,6 +1442,25 @@ describe('Focus trap inside a shadow root', () => {
     return { shadowRoot, getByTestId };
   }
 
+  it('should recover focus when a button disables itself after Tab within the shadow root', async () => {
+    const { shadowRoot, getByTestId } = await renderInShadowRoot(
+      TestShadowFocusTrapAutofocusComponent,
+    );
+    const last = getByTestId('last');
+    last.addEventListener('click', () => last.setAttribute('disabled', ''));
+    await waitFor(() => expect(shadowRoot.activeElement).toBe(getByTestId('autofocus')));
+
+    await userEvent.keyboard('{Tab}');
+    expect(shadowRoot.activeElement).toBe(last);
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(shadowRoot.activeElement).toBe(last.parentElement));
+
+    await userEvent.keyboard('{Tab}');
+    expect(shadowRoot.activeElement).toBe(getByTestId('first'));
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(shadowRoot.activeElement).toBe(getByTestId('autofocus'));
+  });
+
   it('should wrap Tab inside a modal dialog in the same shadow root', async () => {
     const { shadowRoot, getByTestId } = await renderInShadowRoot(
       TestShadowFocusTrapModalDialogComponent,
@@ -1571,6 +1620,56 @@ describe('Focus trap containing shadow roots', () => {
       true,
     );
     expect(nested.shadowRoot!.activeElement).toBe(innerFirst);
+  });
+
+  it('should recover focus when a button inside a nested shadow root disables itself', async () => {
+    const { getByTestId } = await render(TestFocusTrapNestedShadowComponent);
+    const first = getByTestId('first');
+    const root = getByTestId('nested').shadowRoot!;
+    const innerLast = root.querySelector<HTMLButtonElement>('[data-testid="inner-last"]')!;
+    innerLast.addEventListener('click', () => innerLast.setAttribute('disabled', ''));
+
+    await waitFor(() => expect(first).toHaveFocus());
+    await userEvent.keyboard('{Tab}{Tab}');
+    expect(root.activeElement).toBe(innerLast);
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(getByTestId('focus-trap')).toHaveFocus());
+
+    await userEvent.keyboard('{Tab}');
+    expect(first).toHaveFocus();
+  });
+
+  it.each(['first', 'last'])(
+    'should retain access to the inner button when only the %s outer button is tabbable',
+    async edge => {
+      const { getByTestId } = await render(TestFocusTrapNestedShadowComponent);
+      const root = getByTestId('nested').shadowRoot!;
+      const first = root.querySelector<HTMLButtonElement>('[data-testid="inner-first"]')!;
+      const last = root.querySelector<HTMLButtonElement>('[data-testid="inner-last"]')!;
+      const forward = edge === 'last';
+      getByTestId(forward ? 'first' : 'last').setAttribute('disabled', '');
+      const target = forward ? first : last;
+      target.addEventListener('click', () => target.setAttribute('disabled', ''));
+      target.focus();
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(root.activeElement).toBeNull());
+
+      await userEvent.keyboard(forward ? '{Tab}' : '{Shift>}{Tab}{/Shift}');
+      expect(root.activeElement).toBe(forward ? last : first);
+    },
+  );
+
+  it('should leave Shift+Tab available when only the nested root has a remaining button', async () => {
+    const { getByTestId } = await render(TestFocusTrapOnlyNestedShadowComponent);
+    const root = getByTestId('nested').shadowRoot!;
+    const last = root.querySelector<HTMLButtonElement>('[data-testid="inner-last"]')!;
+    last.addEventListener('click', () => last.setAttribute('disabled', ''));
+    last.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(root.activeElement).toBeNull());
+
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(root.activeElement).toBe(root.querySelector('[data-testid="inner-first"]'));
   });
 
   it('should not lock Tab when the only tabbable elements are inside a nested shadow root', async () => {
