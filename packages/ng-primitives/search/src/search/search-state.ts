@@ -48,7 +48,9 @@ export const [NgpSearchStateToken, ngpSearch, injectSearchState, provideSearchSt
     // Clear the field on Escape. The listener sits on the container, so the
     // keydown bubbles up from the input.
     listener(element, 'keydown', (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      // an Escape that cancels an IME composition is the IME's; Safari reports it
+      // after the composition has ended, with only the key code to tell it apart
+      if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) {
         clear();
       }
     });

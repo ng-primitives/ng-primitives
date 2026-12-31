@@ -76,6 +76,21 @@ describe('NgpSearch inside an overlay', () => {
     await dialogClosed();
   });
 
+  it.each([
+    ['isComposing', { key: 'Escape', isComposing: true }],
+    ['the key code of a composition', { key: 'Escape', keyCode: 229 }],
+  ])(
+    'keeps the text and the dialog on an Escape that is part of a composition (%s)',
+    async (_, init) => {
+      const input = await openDialog('abc');
+
+      fireEvent.keyDown(input, init);
+
+      expect(input.value).toBe('abc');
+      expect(openDialogCount()).toBe(1);
+    },
+  );
+
   it('closes the dialog on Escape when the field is empty', async () => {
     const input = await openDialog('');
 
