@@ -105,6 +105,8 @@ Use `ngpComboboxValue` to control the selection yourself. Selecting an option em
 
 A combobox whose `ngpComboboxValue` is `undefined` from the start is uncontrolled until it receives a value. After that, setting it back to `undefined` clears the selection.
 
+Use one or the other, not both. If you set both, the default value comes back when you set `ngpComboboxValue` to `undefined`.
+
 The combobox does not write the selected value into `ngpComboboxInput`. Set the text of the input yourself, including for a default value.
 
 ### Custom Offset

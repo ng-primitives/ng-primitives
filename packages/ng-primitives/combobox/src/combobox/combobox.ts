@@ -10,7 +10,6 @@ import {
   inject,
   Injector,
   input,
-  linkedSignal,
   output,
   signal,
   untracked,
@@ -52,9 +51,6 @@ import { comboboxState, provideComboboxState } from './combobox-state';
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type T = any;
-
-/** Stands for a controlled value the parent cleared, as `undefined` means uncontrolled. */
-const CLEARED = Symbol('CLEARED');
 
 @Directive({
   selector: '[ngpCombobox]',
@@ -290,18 +286,10 @@ export class NgpCombobox {
     this.input() ? this.input()?.controlStatus() : this.hostControlStatus(),
   );
 
-  // `controlledState` would bring back an earlier internal value once the binding is `undefined`
-  // again, but a parent writes `undefined` to clear the selection.
-  private readonly controlledValue = linkedSignal<T, T>({
-    source: this.value,
-    computation: (current, previous) =>
-      current === undefined && previous?.value !== undefined ? CLEARED : current,
-  });
-
   private readonly uncontrolledDefault = controlled<T>(this.defaultValue);
 
   private readonly selection = controlledState<T>({
-    value: this.controlledValue,
+    value: this.value,
     defaultValue: this.uncontrolledDefault,
   });
 
@@ -310,16 +298,12 @@ export class NgpCombobox {
 
   constructor() {
     // `createState` takes any bound value as controlled, even `undefined`, and has no default value.
-    const [selected] = this.selection;
-    const value = computed(() => (selected() === CLEARED ? undefined : selected()));
+    const [value] = this.selection;
     Object.assign(this.state, {
       value: deprecatedSetter<T>(value, 'setValue', newValue =>
         this.setValue(newValue, { emit: false }),
       ),
     });
-
-    // Read every bound value, so one that is replaced before anything else reads it still counts.
-    effect(() => void this.controlledValue());
 
     // When options change while open, revalidate. Keep a cleared (-1) index during virtual
     // scrolling (only rendered rows changed), and defer scrolling until after the new rows render.
