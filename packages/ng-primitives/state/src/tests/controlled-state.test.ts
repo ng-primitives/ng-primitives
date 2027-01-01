@@ -443,6 +443,25 @@ describe('controlledState', () => {
       expect(onChange).toHaveBeenCalledTimes(1);
     });
 
+    it.each([undefined, 'default'])(
+      'should not notify the parent of a clear it already made (default: %s)',
+      defaultValue => {
+        const value = signal<string | undefined>('controlled');
+        const onChange = vi.fn((newValue: string | undefined) => value.set(newValue));
+        const result = createControlledState<string | undefined>({
+          value,
+          defaultValue: signal(defaultValue),
+          onChange,
+        });
+
+        result.set(undefined);
+        expect(onChange).toHaveBeenCalledExactlyOnceWith(undefined);
+
+        result.set(undefined);
+        expect(onChange).toHaveBeenCalledTimes(1);
+      },
+    );
+
     it('should not bring back what the user set before the value was controlled', () => {
       const value = signal<string | undefined>(undefined);
       const onChange = vi.fn((newValue: string) => value.set(newValue));
