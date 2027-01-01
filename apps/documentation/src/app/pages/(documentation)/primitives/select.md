@@ -83,6 +83,8 @@ Use `ngpSelectValue` to control the selection yourself. Selecting an option emit
 
 A select whose `ngpSelectValue` is `undefined` from the start is uncontrolled until it receives a value. After that, setting it back to `undefined` clears the selection.
 
+Use one or the other, not both. If you set both, the default value comes back when you set `ngpSelectValue` to `undefined`.
+
 ### Custom Offset
 
 You can customize the offset using either a simple number or an object for more precise control:

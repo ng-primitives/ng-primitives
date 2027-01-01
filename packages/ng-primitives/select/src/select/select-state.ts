@@ -6,7 +6,6 @@ import {
   ElementRef,
   inject,
   Injector,
-  linkedSignal,
   Signal,
   signal,
   untracked,
@@ -376,9 +375,6 @@ export interface NgpSelectProps<T> {
   readonly allOptions?: Signal<T[] | undefined>;
 }
 
-/** Stands for a controlled value the parent cleared, as `undefined` means uncontrolled. */
-const CLEARED = Symbol('CLEARED');
-
 export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectState] =
   createPrimitive(
     'NgpSelect',
@@ -404,25 +400,11 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
       const disabledInput = controlled(_disabled, false);
       const container = controlled(_container, 'body');
 
-      // `controlledState` would bring back an earlier internal value once the binding is `undefined`
-      // again, but a parent writes `undefined` to clear the selection.
-      const controlledValue = linkedSignal<T | undefined, T | typeof CLEARED | undefined>({
-        source: _value,
-        computation: (current, previous) =>
-          current === undefined && previous?.value !== undefined ? CLEARED : current,
-      });
-      // Read every bound value, so one that is replaced before anything else reads it still counts.
-      effect(() => void controlledValue());
-
       const defaultValue = controlled<T | undefined>(_defaultValue, undefined);
       const valueChange = emitter<T | undefined>();
-      const [currentValue, setValueInternal] = controlledState<T | typeof CLEARED | undefined>({
-        value: controlledValue,
+      const [value, setValueInternal] = controlledState<T | undefined>({
+        value: _value,
         defaultValue,
-      });
-      const value = computed(() => {
-        const current = currentValue();
-        return current === CLEARED ? undefined : (current as T | undefined);
       });
 
       function setValue(newValue: T | undefined, options?: SetterOptions): void {
