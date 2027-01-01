@@ -457,9 +457,10 @@ export function controlledState<T>({
   effect(() => void resolved());
 
   function set(newValue: T, options?: SetterOptions) {
-    // the parent holds `undefined`, not the default shown in its place, so it still has to be told
-    const isCleared = isControlled && value() === undefined;
-    if (resolved() === newValue && !isCleared && options?.emit !== false) {
+    const shown = resolved();
+    // after a clear the parent holds `undefined`, not the default shown in its place
+    const current = isControlled ? value() : shown;
+    if (current === newValue && options?.emit !== false) {
       return;
     }
     if (!isControlled) {
