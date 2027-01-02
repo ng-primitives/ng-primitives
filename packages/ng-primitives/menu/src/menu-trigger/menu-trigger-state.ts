@@ -1,4 +1,4 @@
-import { FocusOrigin } from '@angular/cdk/a11y';
+import { FocusOrigin, InputModalityDetector } from '@angular/cdk/a11y';
 import { Directionality } from '@angular/cdk/bidi';
 import {
   computed,
@@ -24,6 +24,7 @@ import {
   NgpOverlayContent,
   NgpPlacement,
   NgpShift,
+  overlayOpenBinding,
 } from 'ng-primitives/portal';
 import {
   attrBinding,
@@ -32,6 +33,7 @@ import {
   dataBinding,
   deprecatedSetter,
   listener,
+  onDestroy,
   StateInjectionOptions,
 } from 'ng-primitives/state';
 import { injectDisposables, uniqueId } from 'ng-primitives/utils';
@@ -127,6 +129,13 @@ export interface NgpMenuTriggerState<T = unknown> {
   setContext(context: T): void;
 
   /**
+   * Set whether the menu opens on the first render that has content when its open state is
+   * not bound.
+   * @param defaultOpen - Whether the menu opens on the first render that has content
+   */
+  setDefaultOpen(defaultOpen: boolean): void;
+
+  /**
    * Set the anchor element the menu is positioned against. An open menu moves to the
    * new anchor.
    *
@@ -146,7 +155,7 @@ export interface NgpMenuTriggerState<T = unknown> {
   setContainer(container: HTMLElement | string | null): void;
 
   /**
-   * Show the menu.
+   * Show the menu. While `open` is bound, ask the binding to open it instead.
    * @param origin - The focus origin
    */
   show(origin?: FocusOrigin): void;
@@ -182,6 +191,13 @@ export interface NgpMenuTriggerState<T = unknown> {
   triggerElement(): HTMLElement | null;
 
   /**
+   * Whether `open` is bound, so the binding decides whether the menu closes. Optional because
+   * a submenu or context menu trigger also provides this state.
+   * @internal
+   */
+  isOpenControlled?(): boolean;
+
+  /**
    * Focus the trigger. Only a submenu trigger, which also provides this state, has it.
    * @internal
    */
@@ -196,6 +212,15 @@ export interface NgpMenuTriggerState<T = unknown> {
 }
 
 export interface NgpMenuTriggerProps<T = unknown> {
+  /**
+   * Whether the menu is open. Leave `undefined` to let the trigger manage it.
+   */
+  readonly open?: Signal<boolean | undefined>;
+  /**
+   * Whether the menu opens on the first render that has content when `open` is `undefined`.
+   * @default false
+   */
+  readonly defaultOpen?: Signal<boolean>;
   /**
    * Whether the trigger is disabled.
    */
@@ -263,6 +288,11 @@ export interface NgpMenuTriggerProps<T = unknown> {
    * Whether the menu is modal. A menu opened on hover, or from a trigger group, is never modal.
    */
   readonly modal?: Signal<boolean>;
+
+  /**
+   * Called when the menu opens or closes, or, while `open` is bound, asks to.
+   */
+  readonly onOpenChange?: (open: boolean) => void;
 }
 
 export const [
@@ -273,6 +303,8 @@ export const [
 ] = createPrimitive(
   'NgpMenuTrigger',
   <T>({
+    open: _open,
+    defaultOpen: _defaultOpen,
     disabled: _disabled = signal(false),
     menu: _menu = signal<NgpOverlayContent<T> | undefined>(undefined),
     placement: _placement = signal('bottom-start' as NgpPlacement),
@@ -288,11 +320,13 @@ export const [
     showDelay = signal(0),
     hideDelay = signal(0),
     modal = signal(false),
+    onOpenChange,
   }: NgpMenuTriggerProps<T>) => {
     const element = injectElementRef();
     const injector = inject(Injector);
     const viewContainerRef = inject(ViewContainerRef);
     const directionality = inject(Directionality);
+    const inputModality = inject(InputModalityDetector);
     const disposables = injectDisposables();
 
     // Controlled properties
@@ -305,6 +339,7 @@ export const [
     const context = controlled(_context);
     const anchor = controlled<Element | null>(_anchor, null);
     const container = controlled(_container, 'body');
+    const defaultOpen = controlled(_defaultOpen, false);
 
     // Internal state
     const overlay = signal<NgpOverlay<T> | null>(null);
@@ -313,6 +348,27 @@ export const [
     const openOrigin = signal<FocusOrigin>('program');
     const openedOnHover = signal(false);
     const openFocus = signal<'first' | 'last'>('first');
+
+    // Two show() calls inside the show delay both settle when that single open
+    // completes, so track what has been announced rather than what was open per call.
+    let announcedOpen = false;
+
+    // Tearing the overlay down closes it, but a destroyed directive can no longer
+    // emit through `openChange` (Angular NG0953), so skip the notification.
+    let destroyed = false;
+
+    onDestroy(() => {
+      destroyed = true;
+    });
+
+    const openBinding = overlayOpenBinding({
+      open: _open,
+      defaultOpen,
+      hasContent: computed(() => !!menu()),
+      onOpenChange,
+      openOverlay,
+      closeOverlay: answering => closeOverlay({ immediate: true, fromOwner: answering }),
+    });
 
     // Track whether pointer is over trigger or content (for hover triggers)
     const pointerOverTrigger = signal(false);
@@ -405,6 +461,8 @@ export const [
         // A menu brought back on hover during its exit animation is a hover menu
         openedOnHover.set(true);
         overlay()?.cancelPendingClose();
+        // the pending close may have been an exit animation, already reported as a close
+        announceOpen();
         return;
       }
 
@@ -506,7 +564,7 @@ export const [
       if (event.key === 'Enter' && enabledTriggers.includes('enter')) {
         event.preventDefault();
         const origin: FocusOrigin = 'keyboard';
-        if (open()) {
+        if (pressCloses()) {
           hide(origin);
         } else {
           show(origin);
@@ -560,7 +618,7 @@ export const [
       const origin: FocusOrigin = event.detail === 0 ? 'keyboard' : 'mouse';
 
       // if the menu is open then hide it
-      if (open()) {
+      if (pressCloses()) {
         hide(origin);
       } else {
         show(origin, true);
@@ -595,18 +653,62 @@ export const [
         createOverlayInstance();
       }
 
-      // Show the overlay
-      overlay()?.show({ fromTriggerPress });
+      overlay()?.show({ fromTriggerPress }).then(announceOpen);
+    }
+
+    /**
+     * Whether a trigger press closes the menu. A bound menu that is animating out asks the
+     * binding to open it again instead, so the press is not lost.
+     */
+    function pressCloses(): boolean {
+      return openBinding.isOpenControlled() ? expanded() : open();
+    }
+
+    /**
+     * Report an open once. A show also settles when the menu was already open, or when a
+     * concurrent call opened it first.
+     */
+    function announceOpen(): void {
+      if (expanded() && !announcedOpen) {
+        announcedOpen = true;
+        openBinding.announce(true);
+      }
+    }
+
+    /** Open for the binding or `defaultOpen`: no delay, nothing to report. */
+    function openOverlay(answering: boolean): void {
+      // An open that answers a declined request keeps how the user asked for it. Any other
+      // starts fresh: the binding does not say how it was set, so take the input last used.
+      if (!answering) {
+        openOrigin.set(inputModality.mostRecentModality ?? 'program');
+        openedOnHover.set(false);
+        openFocus.set('first');
+      }
+
+      if (!overlay()) {
+        createOverlayInstance();
+      }
+
+      overlay()
+        ?.show({ immediate: true, fromOwner: answering })
+        .then(() => (announcedOpen ||= open()));
     }
 
     function hide(origin: FocusOrigin = 'program'): void {
-      const currentOverlay = overlay();
-      if (!currentOverlay) {
-        return;
-      }
+      closeOverlay({ origin });
+    }
 
-      // Hide the overlay
-      currentOverlay.hide({ origin });
+    /** Close the overlay unless it is already animating out, which would close it twice. */
+    function closeOverlay(options: {
+      origin?: FocusOrigin;
+      immediate?: boolean;
+      fromOwner?: boolean;
+    }): void {
+      const currentOverlay = overlay();
+
+      if (currentOverlay && !currentOverlay.isClosing()) {
+        currentOverlay.hide(options);
+      }
     }
 
     function createOverlayInstance(): void {
@@ -640,6 +742,14 @@ export const [
         // The pointer leaves a menu opened on hover, and a trigger group switches between its
         // menus, so neither can make the rest of the page inert.
         modal: computed(() => modal() && !openedOnHover() && !triggerGroup()),
+        requestOpenChange: openBinding.requestOpenChange,
+        isOpenControlled: openBinding.isOpenControlled,
+        onClose: () => {
+          announcedOpen = false;
+          if (!destroyed) {
+            openBinding.announce(false);
+          }
+        },
       };
 
       overlay.set(createOverlay(config));
@@ -679,6 +789,10 @@ export const [
 
     function setContainer(newContainer: HTMLElement | string | null): void {
       container.set(newContainer);
+    }
+
+    function setDefaultOpen(shouldOpen: boolean): void {
+      defaultOpen.set(shouldOpen);
     }
 
     /**
@@ -726,8 +840,10 @@ export const [
       setContext,
       setAnchor,
       setContainer,
+      setDefaultOpen,
       setPointerOverContent,
       triggerElement: () => element.nativeElement,
+      isOpenControlled: openBinding.isOpenControlled,
       flip,
       container: deprecatedSetter(container, 'setContainer', setContainer),
     } satisfies NgpMenuTriggerState<T>;
