@@ -237,7 +237,7 @@ export class NgpCombobox {
   // the value is empty: a parent can apply it later.
   private untickedLast = false;
 
-  private readonly hasValue = computed(() => !isEmptyValue(this.state.value()));
+  private readonly hasValue = computed(() => !this.isEmptyValue(this.state.value()));
 
   /** Whether the last open was reported and not yet taken back or closed. */
   private announcedOpen = false;
@@ -646,9 +646,16 @@ export class NgpCombobox {
     }
   }
 
+  /** Whether nothing is selected. With a single value, an array is itself a value. */
+  private isEmptyValue(value: T | undefined): boolean {
+    return this.state.multiple() && Array.isArray(value)
+      ? value.length === 0
+      : value === undefined || value === null;
+  }
+
   /** Set the value left once the user unticked an option. */
   private untick(value: T): void {
-    this.untickedLast = isEmptyValue(value);
+    this.untickedLast = this.isEmptyValue(value);
     this.state.value.set(value);
     this.valueChange.emit(value);
   }
@@ -1126,6 +1133,7 @@ export class NgpCombobox {
       return (
         index < 0 ||
         previousIndex < 0 ||
+        index >= values.length ||
         previousIndex >= this.previousValues.length ||
         !this.state.compareWith()(values[index], this.previousValues[previousIndex])
       );
@@ -1212,10 +1220,6 @@ export class NgpCombobox {
       { injector: this.injector },
     );
   }
-}
-
-function isEmptyValue(value: unknown): boolean {
-  return Array.isArray(value) ? value.length === 0 : value === undefined || value === null;
 }
 
 /**

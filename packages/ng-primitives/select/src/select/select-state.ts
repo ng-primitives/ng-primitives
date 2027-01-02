@@ -492,9 +492,10 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
       // until the value is empty: the select can be disabled in between.
       let untickedLast = false;
 
+      // With a single value, an array is itself a value.
       const hasValue = computed(() => {
         const current = value();
-        return Array.isArray(current)
+        return multiple() && Array.isArray(current)
           ? current.length > 0
           : current !== undefined && current !== null;
       });
@@ -619,6 +620,7 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
           return (
             index < 0 ||
             previousIndex < 0 ||
+            index >= values.length ||
             previousIndex >= previousValues.length ||
             !compareWith()(values[index], previousValues[previousIndex])
           );
@@ -1255,6 +1257,10 @@ export const [NgpSelectStateToken, ngpSelect, _injectSelectState, provideSelectS
       }
 
       function deferScrollTo(index: number): void {
+        if (index === -1) {
+          return;
+        }
+
         afterNextRender(
           {
             write: () => {

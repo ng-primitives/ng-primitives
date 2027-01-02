@@ -873,7 +873,8 @@ describe('NgpCombobox', () => {
         await browserUserEvent.keyboard('a');
         fixture.detectChanges();
         // typing activates the first option
-        const activeId = input.getAttribute('aria-activedescendant');
+        const activeId = screen.getAllByRole('option')[0].id;
+        expect(input).toHaveAttribute('aria-activedescendant', activeId);
 
         // answer "enabled" after 300 calls, so an endless search fails the test, not the browser
         let calls = 0;

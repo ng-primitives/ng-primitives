@@ -337,6 +337,19 @@ describe('NgpCombobox active option when options with an index only change order
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(search.value()).toBe('apple'));
   });
+
+  it('follows the option the user moved to', async () => {
+    const search = await renderSearch(IndexedSearch, s => s.filters.set(false));
+    await openWithArrowDown('banana');
+    await userEvent.keyboard('{ArrowDown}');
+    await waitFor(() => expect(active()).toBe('apple'));
+
+    search.options.set(['apple', 'banana', 'cherry']);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(listed()).toEqual(['apple', 'banana', 'cherry']));
+    await waitFor(() => expect(active()).toBe('apple'));
+  });
 });
 
 @Component({
@@ -555,12 +568,49 @@ describe('NgpCombobox active option in a virtual list', () => {
     host.items.set(items('a', 'b', 'c'));
     detectChanges();
     await waitFor(() => expect(listed()).toEqual(['a', 'b', 'c']));
+    // the scroll is deferred to after a render
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(host.scrolledTo).toEqual([]);
 
     host.items.set(items('new', 'a', 'b', 'c'));
     detectChanges();
     await waitFor(() => expect(host.scrolledTo).toEqual([0]));
     expect(active()).toBe('new');
+  });
+
+  it('recovers when a search has no results', async () => {
+    const { host, detectChanges } = await setup(items('a', 'b'));
+    await userEvent.keyboard('x');
+    host.scrolledTo.length = 0;
+
+    host.items.set([]);
+    detectChanges();
+    await waitFor(() => expect(listed()).toEqual([]));
+    // the scroll is deferred to after a render
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(host.scrolledTo).toEqual([]);
+
+    host.items.set(items('c', 'd'));
+    detectChanges();
+    await waitFor(() => expect(active()).toBe('c'));
+  });
+
+  it('does not scroll when the value is cleared as the options run out', async () => {
+    const { host, detectChanges } = await setup(items('a', 'b'));
+    host.value.set({ id: 'a' });
+    detectChanges();
+    // the scroll is deferred to after a render
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    host.scrolledTo.length = 0;
+
+    host.value.set(undefined);
+    host.items.set([]);
+    detectChanges();
+
+    await waitFor(() => expect(listed()).toEqual([]));
+    // the scroll is deferred to after a render
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(host.scrolledTo).toEqual([]);
   });
 
   it('keeps starting from the first option when the first results were disabled', async () => {
