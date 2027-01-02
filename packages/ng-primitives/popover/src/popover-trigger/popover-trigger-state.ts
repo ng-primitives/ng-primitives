@@ -20,6 +20,7 @@ import {
   NgpOverlayContent,
   NgpPlacement,
   NgpShift,
+  overlayOpenBinding,
 } from 'ng-primitives/portal';
 import {
   attrBinding,
@@ -183,6 +184,11 @@ export interface NgpPopoverTriggerState<T> {
   /** Set whether hiding the popover keeps its content mounted instead of destroying it. */
   setKeepMounted: (keepMounted: boolean) => void;
   /**
+   * Set whether the popover opens on the first render that has content when its open state is not
+   * bound.
+   */
+  setDefaultOpen: (defaultOpen: boolean) => void;
+  /**
    * Show the popover.
    * @returns A promise that resolves when the popover has been shown
    */
@@ -198,6 +204,15 @@ export interface NgpPopoverTriggerState<T> {
 export interface NgpPopoverTriggerProps<T> {
   /** Access the popover template ref. */
   readonly popover?: Signal<NgpOverlayContent<T> | undefined>;
+  /**
+   * Whether the popover is open. Leave `undefined` to let the trigger manage it.
+   */
+  readonly open?: Signal<boolean | undefined>;
+  /**
+   * Whether the popover opens on the first render that has content when `open` is `undefined`.
+   * @default false
+   */
+  readonly defaultOpen?: Signal<boolean>;
   /**
    * Define if the trigger should be disabled.
    * @default false
@@ -309,6 +324,8 @@ export const [
   'NgpPopoverTrigger',
   <T>({
     popover: _popover,
+    open: _open,
+    defaultOpen: _defaultOpen,
     disabled: _disabled,
     placement: _placement,
     offset: _offset,
@@ -355,6 +372,7 @@ export const [
     const trackPosition = controlled(_trackPosition, false);
     const cooldown = controlled(_cooldown, 0);
     const keepMounted = controlled(_keepMounted, false);
+    const defaultOpen = controlled(_defaultOpen, false);
 
     const overlay = signal<NgpOverlay<T> | null>(null);
     const open = computed(() => overlay()?.isOpen() ?? false);
@@ -390,6 +408,15 @@ export const [
       overlay()?.destroy();
     });
 
+    const openBinding = overlayOpenBinding({
+      open: _open,
+      defaultOpen,
+      hasContent: computed(() => !!popover()),
+      onOpenChange,
+      openOverlay,
+      closeOverlay: answering => overlay()?.hide({ immediate: true, fromOwner: answering }),
+    });
+
     function createOverlayInstance(): void {
       const popoverInstance = popover();
 
@@ -421,10 +448,12 @@ export const [
         overlayType: 'popover',
         cooldown: cooldown(),
         keepMounted: keepMounted,
+        requestOpenChange: openBinding.requestOpenChange,
+        isOpenControlled: openBinding.isOpenControlled,
         onClose: () => {
           announcedOpen = false;
           if (!destroyed) {
-            onOpenChange?.(false);
+            openBinding.announce(false);
           }
         },
       };
@@ -467,8 +496,19 @@ export const [
       // already open, or when a concurrent call opened it first.
       if (open() && !announcedOpen) {
         announcedOpen = true;
-        onOpenChange?.(true);
+        openBinding.announce(true);
       }
+    }
+
+    /** Open for the binding or `defaultOpen`: no delay, nothing to report, disabled or not. */
+    async function openOverlay(answering: boolean): Promise<void> {
+      if (!overlay()) {
+        createOverlayInstance();
+      }
+
+      // Only an open that answers a declined request takes the press that asked for it.
+      await overlay()?.show({ immediate: true, fromOwner: answering });
+      announcedOpen ||= open();
     }
 
     async function hide(origin: FocusOrigin = 'program'): Promise<void> {
@@ -553,6 +593,10 @@ export const [
       keepMounted.set(shouldKeepMounted);
     }
 
+    function setDefaultOpen(shouldOpen: boolean): void {
+      defaultOpen.set(shouldOpen);
+    }
+
     return {
       elementRef,
       popover: deprecatedSetter(popover, 'setPopover', setPopover),
@@ -597,6 +641,7 @@ export const [
       setTrackPosition,
       setCooldown,
       setKeepMounted,
+      setDefaultOpen,
       show,
       hide,
     } satisfies NgpPopoverTriggerState<T>;
