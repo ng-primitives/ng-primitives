@@ -248,3 +248,5 @@ A modal select makes the rest of the page `inert` while the dropdown is open, so
 - <kbd>End</kbd>: Move to the last option.
 
 When a search input (`ngpSelectInput`) has focus, <kbd>Home</kbd> and <kbd>End</kbd> keep their text editing behaviour and move the caret within the search term. <kbd>Space</kbd> types a space rather than toggling the dropdown.
+
+When the user types in the search input, the first option becomes active, and the first one stays active as results arrive until the user moves to another option. Clearing the value while the dropdown is open does the same. Otherwise, when options are added or removed while the dropdown is open, the active option stays active. If results can come back in a different order with no option added or removed, bind `ngpSelectOptionIndex` so that the new order is picked up. With `ngpSelectOptions`, options are matched with `ngpSelectCompareWith`, so set it when their values are objects that are created again.

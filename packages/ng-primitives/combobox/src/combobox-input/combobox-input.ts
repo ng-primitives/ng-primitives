@@ -156,6 +156,11 @@ export class NgpComboboxInput {
     }
   }
 
+  @HostListener('input')
+  protected handleInput(): void {
+    this.state().onSearchInput();
+  }
+
   @HostListener('blur', ['$event'])
   protected closeDropdown(event: FocusEvent): void {
     const relatedTarget = event.relatedTarget as HTMLElement;
