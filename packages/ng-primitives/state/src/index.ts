@@ -397,7 +397,8 @@ export interface ControlledStateOptions<T> {
    */
   readonly value: Signal<T | undefined>;
   /**
-   * The default value signal for uncontrolled mode.
+   * The default value signal for uncontrolled mode. Also used when a controlled
+   * value is set back to `undefined`.
    */
   readonly defaultValue?: Signal<T>;
   /**
@@ -444,12 +445,21 @@ export function controlledState<T>({
       isControlled = true;
       return v;
     }
+    // the parent cleared the value, so don't bring back what the user set before it was controlled
+    if (isControlled) {
+      return defaultValue?.();
+    }
     const uv = userValue();
     return uv !== UNSET ? (uv as T) : defaultValue?.();
   });
 
+  // latch even when nothing else reads the value before the parent clears it
+  effect(() => void resolved());
+
   function set(newValue: T, options?: SetterOptions) {
-    if (resolved() === newValue && options?.emit !== false) {
+    // the parent holds `undefined`, not the default shown in its place, so it still has to be told
+    const isCleared = isControlled && value() === undefined;
+    if (resolved() === newValue && !isCleared && options?.emit !== false) {
       return;
     }
     if (!isControlled) {

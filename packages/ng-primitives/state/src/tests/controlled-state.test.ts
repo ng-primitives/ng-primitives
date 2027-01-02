@@ -1,6 +1,6 @@
 import { Component, runInInjectionContext, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { controlledState } from 'ng-primitives/state';
+import { controlledState, ControlledStateOptions } from 'ng-primitives/state';
 import { firstValueFrom } from 'rxjs';
 import { take, toArray } from 'rxjs/operators';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -8,10 +8,10 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 @Component({ template: '', standalone: true })
 class NoopComponent {}
 
-function createControlledState<T>(...args: Parameters<typeof controlledState<T>>) {
+function createControlledState<T>(options: ControlledStateOptions<T>) {
   const fixture = TestBed.createComponent(NoopComponent);
   const injector = fixture.componentRef.injector;
-  const [value, set, change] = runInInjectionContext(injector, () => controlledState<T>(...args));
+  const [value, set, change] = runInInjectionContext(injector, () => controlledState<T>(options));
   return { value, set, change };
 }
 
@@ -248,7 +248,7 @@ describe('controlledState', () => {
       onChange.mockClear();
       result.set('attempted');
       expect(onChange).toHaveBeenCalledWith('attempted');
-      expect(result.value()).toBe('user'); // still the old internal, not 'attempted'
+      expect(result.value()).toBe('default'); // not 'user' nor 'attempted'
     });
   });
 
@@ -401,6 +401,62 @@ describe('controlledState', () => {
       result.change.subscribe(spy);
       defaultValue.set(true);
       expect(spy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('controlled value set back to undefined', () => {
+    it('should be undefined when there is no default value', () => {
+      const value = signal<string | undefined>('controlled');
+      const result = createControlledState<string>({ value });
+      expect(result.value()).toBe('controlled');
+
+      value.set(undefined);
+      expect(result.value()).toBeUndefined();
+    });
+
+    it('should use the default value when there is one', () => {
+      const value = signal<string[] | undefined>(['controlled']);
+      const result = createControlledState<string[]>({ value, defaultValue: signal([]) });
+      expect(result.value()).toEqual(['controlled']);
+
+      value.set(undefined);
+      expect(result.value()).toEqual([]);
+    });
+
+    it('should notify the parent when the user picks the default value', () => {
+      const value = signal<string | undefined>('controlled');
+      const onChange = vi.fn((newValue: string) => value.set(newValue));
+      const result = createControlledState<string>({
+        value,
+        defaultValue: signal('default'),
+        onChange,
+      });
+
+      value.set(undefined);
+      expect(result.value()).toBe('default');
+
+      result.set('default');
+      expect(onChange).toHaveBeenCalledExactlyOnceWith('default');
+      expect(value()).toBe('default');
+
+      result.set('default');
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not bring back what the user set before the value was controlled', () => {
+      const value = signal<string | undefined>(undefined);
+      const onChange = vi.fn((newValue: string) => value.set(newValue));
+      const result = createControlledState<string>({ value, onChange });
+
+      result.set('user');
+      // nothing reads the value here, only the effects run
+      TestBed.tick();
+      value.set(undefined);
+      expect(result.value()).toBeUndefined();
+
+      result.set('user');
+      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(result.value()).toBe('user');
     });
   });
 
