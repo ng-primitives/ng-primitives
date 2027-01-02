@@ -344,10 +344,10 @@ describe('NgpCombobox active option when options with an index only change order
     await userEvent.keyboard('{ArrowDown}');
     await waitFor(() => expect(active()).toBe('apple'));
 
-    search.options.set(['apple', 'banana', 'cherry']);
+    search.options.set(['cherry', 'banana', 'apple']);
     fixture.detectChanges();
 
-    await waitFor(() => expect(listed()).toEqual(['apple', 'banana', 'cherry']));
+    await waitFor(() => expect(listed()).toEqual(['cherry', 'banana', 'apple']));
     await waitFor(() => expect(active()).toBe('apple'));
   });
 });
