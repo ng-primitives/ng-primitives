@@ -478,12 +478,11 @@ export const [
 
       // Stops at the first match, so a Tab does not check every element of a large page.
       const findAfter = (from: Element): HTMLElement | null => {
-        for (const candidate of walkFlatTree(container, from, isInsideCard)) {
-          if (
-            candidate instanceof HTMLElement &&
-            interactivityChecker.isTabbable(candidate) &&
-            canTakeFocus(candidate)
-          ) {
+        for (const element of walkFlatTree(container, from, isInsideCard)) {
+          // an SVG element can be tabbable too, and has what the checks and focus() use
+          const candidate = element as HTMLElement;
+
+          if (interactivityChecker.isTabbable(candidate) && canTakeFocus(candidate)) {
             return candidate;
           }
         }

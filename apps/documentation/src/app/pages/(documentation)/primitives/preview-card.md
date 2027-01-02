@@ -221,5 +221,5 @@ Set `ngpPreviewCardTriggerTabIntoCard` (or `tabIntoCard` in the global configura
 
 The card is reached going forwards only: <kbd>Shift</kbd> + <kbd>Tab</kbd> from the element after the trigger lands on the trigger, not in the card. A screen reader does not announce the card, so a user who tabs into it reaches its controls without hearing that a card opened. Tab follows the card's DOM order. Positive `tabindex` values and a preview card nested in another one are not supported, nor are some controls at the edges of the card:
 
-- An iframe or a web component at the start or end of the card is skipped. Leaving the card also skips an iframe that follows the trigger.
+- An iframe, or the content of a web component's shadow root, at the start or end of the card is skipped. Leaving the card also skips an iframe that follows the trigger.
 - A radio group after the trigger is entered at its first radio rather than the checked one. Do not end the card with a radio group: Tab from a radio that is not the last one is left to the browser.

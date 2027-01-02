@@ -825,6 +825,20 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
       expect(getByTestId('after')).toHaveFocus();
     });
 
+    it('should move focus to an SVG element after the trigger', async () => {
+      const { getByTestId } = await openWithKeyboard('tab-out-to-svg', {
+        after: `
+          <svg tabindex="0" width="10" height="10" data-testid="after"></svg>
+          <button type="button">later</button>
+        `,
+      });
+
+      inCard('tab-out-to-svg', 'last').focus();
+      await userEvent.tab();
+
+      expect(getByTestId('after')).toHaveFocus();
+    });
+
     it('should not move focus back into the card when nothing tabbable follows the trigger', async () => {
       await openWithKeyboard('tab-out-nothing-after', { after: '' });
 
