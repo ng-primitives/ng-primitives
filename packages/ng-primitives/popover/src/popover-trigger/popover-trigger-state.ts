@@ -183,7 +183,10 @@ export interface NgpPopoverTriggerState<T> {
   setCooldown: (cooldown: number) => void;
   /** Set whether hiding the popover keeps its content mounted instead of destroying it. */
   setKeepMounted: (keepMounted: boolean) => void;
-  /** Set whether the popover opens on first render when its open state is not bound. */
+  /**
+   * Set whether the popover opens on the first render that has content when its open state is not
+   * bound.
+   */
   setDefaultOpen: (defaultOpen: boolean) => void;
   /**
    * Show the popover.
@@ -206,7 +209,7 @@ export interface NgpPopoverTriggerProps<T> {
    */
   readonly open?: Signal<boolean | undefined>;
   /**
-   * Whether the popover opens on first render when `open` is `undefined`.
+   * Whether the popover opens on the first render that has content when `open` is `undefined`.
    * @default false
    */
   readonly defaultOpen?: Signal<boolean>;

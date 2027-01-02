@@ -246,6 +246,30 @@ describe('NgpPopoverTrigger open binding', () => {
     });
   });
 
+  it('takes focus again when it reopens during its exit animation', async () => {
+    const { fixture, getByTestId } = await render(TwoWayComponent);
+    const host = fixture.componentInstance;
+    const outside = getByTestId('outside');
+    outside.focus();
+    host.open.set(true);
+    fixture.detectChanges();
+    await waitFor(() => expect(popover()?.contains(document.activeElement)).toBe(true));
+
+    const element = popover() as HTMLElement;
+    element.getAnimations = () => [pendingAnimation()];
+    fireEvent.keyDown(element, { key: 'Escape' });
+    await waitFor(() => expect(element).toHaveAttribute('data-exit'));
+
+    outside.focus();
+    host.open.set(true);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(element).not.toHaveAttribute('data-exit'));
+    await waitFor(() => expect(element.contains(document.activeElement)).toBe(true));
+    await userEvent.tab();
+    expect(element.contains(document.activeElement)).toBe(true);
+  });
+
   describe('the trigger press of a declined open', () => {
     it('returns focus to the trigger when the binding answers the press', async () => {
       const { fixture, getByRole } = await render(TwoWayComponent);
