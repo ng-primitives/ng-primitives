@@ -119,6 +119,7 @@ class UnboundComponent {
     <ng-template #menu>
       <div ngpMenu data-testid="menu">
         <button ngpMenuItem data-testid="rename">Rename</button>
+        <button ngpMenuItem data-testid="archive">Archive</button>
       </div>
     </ng-template>
   `,
@@ -295,6 +296,44 @@ class TwoWayModalComponent {
 class OneWayComponent {
   readonly open = signal(false);
   readonly changes: boolean[] = [];
+}
+
+@Component({
+  template: `
+    <button
+      [ngpMenuTrigger]="menu"
+      [ngpMenuTriggerOpen]="open()"
+      (ngpMenuTriggerOpenChange)="onOpenChange($event)"
+      data-testid="trigger"
+    >
+      Trigger
+    </button>
+
+    <ng-template #menu>
+      <div ngpMenu ngpMenuEscapeClosesOnlySubmenu data-testid="menu">
+        <button [ngpSubmenuTrigger]="submenu" ngpMenuItem data-testid="share">Share</button>
+      </div>
+    </ng-template>
+
+    <ng-template #submenu>
+      <div ngpMenu data-testid="submenu">
+        <button ngpMenuItem data-testid="email">Email</button>
+      </div>
+    </ng-template>
+  `,
+  imports: [NgpMenuTrigger, NgpMenu, NgpMenuItem, NgpSubmenuTrigger],
+})
+class EscapeClosesOnlySubmenuComponent {
+  readonly open = signal(false);
+  readonly changes: boolean[] = [];
+  declineClose = false;
+
+  onOpenChange(open: boolean): void {
+    this.changes.push(open);
+    if (open || !this.declineClose) {
+      this.open.set(open);
+    }
+  }
 }
 
 /** Counts how often the menu's overlay emits `closing`. */
@@ -538,6 +577,51 @@ describe('NgpMenuTrigger open binding, interactions', () => {
       expect(present('submenu')).toBe(true);
     });
 
+    describe('with ngpMenuEscapeClosesOnlySubmenu', () => {
+      it('closes only the submenu on Escape in it, without asking the binding', async () => {
+        const { fixture } = await render(EscapeClosesOnlySubmenuComponent);
+        await userEvent.click(byId('trigger'));
+        await openSubmenu();
+
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => expect(present('submenu')).toBe(false));
+        expect(present('menu')).toBe(true);
+        expect(document.activeElement).toBe(byId('share'));
+        expect(fixture.componentInstance.changes).toEqual([true]);
+      });
+
+      it('asks the binding once on Escape in the root menu', async () => {
+        const { fixture } = await render(EscapeClosesOnlySubmenuComponent);
+        await userEvent.click(byId('trigger'));
+        await openSubmenu();
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => expect(present('submenu')).toBe(false));
+
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => expect(present('menu')).toBe(false));
+        await waitFor(() => expect(document.activeElement).toBe(byId('trigger')));
+        expect(fixture.componentInstance.changes).toEqual([true, false]);
+      });
+
+      it('keeps the root menu open and focused when the binding declines the Escape', async () => {
+        const { fixture } = await render(EscapeClosesOnlySubmenuComponent, {
+          componentProperties: { declineClose: true },
+        });
+        await userEvent.click(byId('trigger'));
+        await waitFor(() => expect(present('menu')).toBe(true));
+        byId('share').focus();
+
+        await userEvent.keyboard('{Escape}');
+        await settle();
+
+        expect(present('menu')).toBe(true);
+        expect(document.activeElement).toBe(byId('share'));
+        expect(fixture.componentInstance.changes).toEqual([true, false]);
+      });
+    });
+
     it('unbound: closes the submenu at once on an item selection, and the root after its delay', async () => {
       await render(HideDelayWithSubmenuComponent);
       await userEvent.click(byId('trigger'));
@@ -682,6 +766,26 @@ describe('NgpMenuTrigger open binding, interactions', () => {
 
       await waitFor(() => expect(element).not.toHaveAttribute('data-exit'));
       expect(fixture.componentInstance.changes).toEqual([true, false, true]);
+    });
+
+    it('bound: takes focus again when reopened with Enter during the exit animation', async () => {
+      await render(TwoWayComponent, { componentProperties: { triggers: ['enter'] } });
+      byId('trigger').focus();
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(byId('menu').contains(document.activeElement)).toBe(true));
+      const element = holdExitAnimation();
+
+      fireEvent.keyDown(element, { key: 'Escape' });
+      await waitFor(() => expect(element).toHaveAttribute('data-exit'));
+      byId('trigger').focus();
+      await userEvent.keyboard('{Enter}');
+
+      await waitFor(() => expect(element).not.toHaveAttribute('data-exit'));
+      await waitFor(() => expect(element.contains(document.activeElement)).toBe(true));
+      const first = document.activeElement;
+      await userEvent.keyboard('{ArrowDown}');
+      expect(element.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement).not.toBe(first);
     });
 
     it('reports the close once when Escape is pressed again during the exit animation', async () => {
