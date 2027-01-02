@@ -225,7 +225,7 @@ export class NgpDialogManager implements OnDestroy {
 
     // Read now: a menu that closes on select is gone from the registry by the time the dialog
     // closes, and with it the item that opened the dialog.
-    const focusTargets = [originElement, ...this.getContainingTriggers(parentId)];
+    const resolveFocusTarget = this.captureFocusTarget(originElement, parentId);
 
     // Register with the overlay registry for centralized escape-key routing.
     // outsidePress is false because the NgpDialogOverlay directive handles its own backdrop clicks.
@@ -272,9 +272,7 @@ export class NgpDialogManager implements OnDestroy {
       this.outsideHiding.releaseExposed(dialogRef);
       this.refreshAssistiveTechnologyHiding();
 
-      // Focus the trigger element after exit animations complete, or, if it is gone, the
-      // trigger of the nearest menu or popover it sat in that is still in the page.
-      const focusTarget = focusTargets.find(element => element?.isConnected);
+      const focusTarget = resolveFocusTarget();
 
       if (restoreFocus && focusTarget) {
         // Its not great that we are relying on an internal API here, but we need to in order to
@@ -427,22 +425,37 @@ export class NgpDialogManager implements OnDestroy {
     this.scrollStrategy = null;
   }
 
-  /**
-   * The triggers of the overlay with the given id and of its ancestors, nearest first, up to the
-   * first dialog: a trigger outside that dialog is behind its focus trap.
-   */
-  private getContainingTriggers(id: string | null): HTMLElement[] {
+  /** Capture the trigger chain now, but check which elements and dialogs remain after exit. */
+  private captureFocusTarget(
+    origin: HTMLElement | null,
+    id: string | null,
+  ): () => HTMLElement | undefined {
     const entries = this.registry.getEntries();
-    const triggers: HTMLElement[] = [];
+    const triggers = origin ? [origin] : [];
     let entry = entries.find(e => e.id === id);
 
+    // A closed menu or popover may have taken the original trigger with it.
     while (entry && !(entry.overlay instanceof NgpDialogRef)) {
       triggers.push(entry.triggerElement);
       const parentId = entry.parentId;
       entry = entries.find(e => e.id === parentId);
     }
 
-    return triggers;
+    const parent = entry?.overlay instanceof NgpDialogRef ? entry.overlay : undefined;
+    // A modal parent restores focus itself. A non-modal parent leaves focus in its
+    // child, so the child must take over the parent's trigger chain if both close.
+    const fallback =
+      entry && parent && !isModal(parent.config)
+        ? this.captureFocusTarget(entry.triggerElement, entry.parentId)
+        : undefined;
+
+    return () => {
+      // The animations renderer can leave a closed dialog's nodes connected until it flushes.
+      if (parent && !this.openDialogs.includes(parent)) {
+        return fallback?.();
+      }
+      return triggers.find(trigger => trigger.isConnected);
+    };
   }
 
   /**
