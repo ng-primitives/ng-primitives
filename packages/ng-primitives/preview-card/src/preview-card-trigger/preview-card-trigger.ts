@@ -173,6 +173,17 @@ export class NgpPreviewCardTrigger<T = null> {
   });
 
   /**
+   * Whether Tab from the trigger moves focus into the open card, and Tab from the card's last
+   * focusable element continues to the element after the trigger. Keyboard focus on the trigger
+   * then opens the card without the show delay, so Tab always finds it open.
+   * @default false
+   */
+  readonly tabIntoCard = input<boolean, BooleanInput>(this.config.tabIntoCard, {
+    alias: 'ngpPreviewCardTriggerTabIntoCard',
+    transform: booleanAttribute,
+  });
+
+  /**
    * Emits when the preview card opens or closes. While `ngpPreviewCardTriggerOpen` is bound, it
    * emits when the card asks to open or close instead, and not for changes the binding made.
    */
@@ -196,6 +207,7 @@ export class NgpPreviewCardTrigger<T = null> {
     context: this.context,
     scrollBehavior: this.scrollBehavior,
     cooldown: this.cooldown,
+    tabIntoCard: this.tabIntoCard,
     onOpenChange: (value: boolean) => this.openChange.emit(value),
   });
 

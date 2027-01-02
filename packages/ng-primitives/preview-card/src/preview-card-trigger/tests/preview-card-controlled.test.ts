@@ -7,6 +7,7 @@ import {
   NgpPreviewCardTrigger,
 } from 'ng-primitives/preview-card';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 // The fixtures sit away from the viewport origin, where the headless browser parks its real
 // cursor - a trigger under it would get a genuine pointerenter at render time.
@@ -371,5 +372,73 @@ describe('NgpPreviewCardTrigger open binding', () => {
       expect(CountClosing.count).toBe(1);
       expect(card()).toBeInTheDocument();
     });
+  });
+});
+
+@Component({
+  template: `
+    <div style="padding: 200px">
+      <button data-testid="before">Before</button>
+      <a
+        [ngpPreviewCardTrigger]="card"
+        [ngpPreviewCardTriggerOpen]="open()"
+        (ngpPreviewCardTriggerOpenChange)="onOpenChange($event)"
+        href="https://angularprimitives.com"
+        ngpPreviewCardTriggerTabIntoCard
+        data-testid="trigger"
+      >
+        Angular Primitives
+      </a>
+      <button data-testid="after">After</button>
+    </div>
+
+    <ng-template #card>
+      <div ngpPreviewCard data-testid="card"><button data-testid="follow">Follow</button></div>
+    </ng-template>
+  `,
+  imports: [NgpPreviewCardTrigger, NgpPreviewCard],
+})
+class BoundTabIntoCardComponent {
+  readonly open = signal(false);
+  readonly accept = signal(true);
+  readonly changes: boolean[] = [];
+
+  onOpenChange(open: boolean): void {
+    this.changes.push(open);
+    if (this.accept()) {
+      this.open.set(open);
+    }
+  }
+}
+
+describe('NgpPreviewCardTrigger open binding with tabIntoCard', () => {
+  it('moves into the card and closes it from Escape, with focus back on the trigger', async () => {
+    const { fixture, getByTestId } = await render(BoundTabIntoCardComponent);
+
+    getByTestId('before').focus();
+    await userEvent.tab();
+    expect(getByTestId('trigger')).toHaveFocus();
+    await waitFor(() => expect(document.querySelector('[data-testid="card"]')).not.toBeNull());
+    await userEvent.tab();
+    expect(document.activeElement).toHaveAttribute('data-testid', 'follow');
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(document.querySelector('[data-testid="card"]')).toBeNull());
+    expect(getByTestId('trigger')).toHaveFocus();
+    expect(fixture.componentInstance.changes).toEqual([true, false]);
+  });
+
+  it('leaves Tab to the browser while the binding holds the card closed', async () => {
+    const { fixture, getByTestId } = await render(BoundTabIntoCardComponent);
+    fixture.componentInstance.accept.set(false);
+
+    getByTestId('before').focus();
+    await userEvent.tab();
+    await waitFor(() => expect(fixture.componentInstance.changes).toEqual([true]));
+    await userEvent.tab();
+
+    expect(getByTestId('after')).toHaveFocus();
+    expect(document.querySelector('[data-testid="card"]')).toBeNull();
   });
 });
