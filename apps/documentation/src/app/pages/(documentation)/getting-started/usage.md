@@ -78,6 +78,24 @@ export class MyButtonComponent {}
 
 This lets consumers bind to the `disabled` input just as if they were using `ngpButton` directly.
 
+## Controlled and Uncontrolled Values
+
+Many primitives that hold a value can manage it themselves or let you control it.
+
+Use the default value input to set the initial value and let the primitive manage it from there:
+
+```html
+<button ngpSwitch ngpSwitchDefaultChecked>...</button>
+```
+
+Use the value input to control the value yourself. The primitive emits each change, and the value only changes once you update it. A two-way binding does this for you:
+
+```html
+<button ngpSwitch [(ngpSwitchChecked)]="checked">...</button>
+```
+
+Use one or the other, not both. If you set both, the default value comes back when you set the controlled value to `undefined`.
+
 ## Limitations & Solutions
 
 ### Programmatically setting inputs

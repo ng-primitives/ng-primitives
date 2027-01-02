@@ -603,6 +603,21 @@ describe('NgpDatePicker', () => {
     });
   });
 
+  describe('two-way date', () => {
+    it('should clear the selection when the parent sets the date back to undefined', async () => {
+      const { fixture, rerender, grid, dayButton } = await setup();
+
+      dayButton(20)?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(grid.querySelectorAll('[data-selected]').length).toBeGreaterThan(0);
+
+      await rerender({ componentProperties: { date: undefined }, partialUpdate: true });
+      await fixture.whenStable();
+      expect(grid.querySelectorAll('[data-selected]')).toHaveLength(0);
+    });
+  });
+
   describe('defaultDate (uncontrolled)', () => {
     it('should select the default date on init', async () => {
       const { dayButton } = await renderCustomPicker('[ngpDatePickerDefaultDate]="defaultDate"', {
