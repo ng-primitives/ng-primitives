@@ -220,18 +220,24 @@ export class NgpCombobox {
   private previousOptions: NgpComboboxOption[] = [];
   private previousValues: T[] | undefined;
 
-  // Set when the next change of the options starts from the first one instead of following the
-  // active option, for as long as the active index is still `index`.
+  // Set while the first option is the active one whatever the options become, instead of following
+  // the active option. It ends once the active index is no longer `index`.
   private startOver: { index: number } | null = null;
 
   // Whether the dropdown is opening and has not chosen its active option yet.
   private opening = false;
 
-  // Whether the options that registered as typing opened the dropdown are still to be handled.
-  private awaitingFirstOptions = false;
-
   // Whether the values changed before the rows of a virtual list were rendered for them.
   private rowsMayBeStale = false;
+
+  // Whether there was a value the last time the options were handled.
+  private hadValue = false;
+
+  // Set when the user unticks the last option, which empties the value without clearing it, until
+  // the value is empty: a parent can apply it later.
+  private untickedLast = false;
+
+  private readonly hasValue = computed(() => !isEmptyValue(this.state.value()));
 
   /** Whether the last open was reported and not yet taken back or closed. */
   private announcedOpen = false;
@@ -308,6 +314,7 @@ export class NgpCombobox {
     effect(() => {
       const currentOptions = this.sortedOptions();
       const currentValues = this.state.allOptions();
+      const hasValue = this.hasValue();
 
       // the manager ignores activation while disabled, so keep the snapshot until re-enabled
       if (this.state.disabled()) {
@@ -320,9 +327,29 @@ export class NgpCombobox {
         const optionsChanged =
           !isVirtualScroll &&
           (currentOptions !== this.previousOptions || currentValues !== this.previousValues);
+        const cleared = this.hadValue && !hasValue && !this.untickedLast && !this.opening;
 
-        untracked(() => this.updateActiveOption(isVirtualScroll, optionsChanged));
+        untracked(() => {
+          if (cleared) {
+            this.startOver = { index: this.activeDescendantManager.index() };
+          }
+
+          // a value that was only set or unticked leaves the active option alone
+          if (cleared || optionsChanged || hasValue === this.hadValue) {
+            this.updateActiveOption(isVirtualScroll && !cleared, optionsChanged || cleared);
+          }
+
+          // the list can have been scrolled away from an option that was already active
+          if (cleared) {
+            this.deferScrollTo(this.activeDescendantManager.index());
+          }
+        });
       }
+
+      if (hasValue !== this.hadValue) {
+        this.untickedLast = false;
+      }
+      this.hadValue = hasValue;
 
       this.previousOptions = currentOptions;
       this.previousValues = currentValues;
@@ -383,7 +410,7 @@ export class NgpCombobox {
     }
 
     this.opening = true;
-    this.awaitingFirstOptions = false;
+    this.untickedLast = false;
 
     if (!this.announcedOpen) {
       this.announcedOpen = true;
@@ -415,8 +442,7 @@ export class NgpCombobox {
   }
 
   /**
-   * When typing opened the dropdown, start from the first option rather than the selected one. The
-   * first options may be those from before the search, so its results can still follow.
+   * When typing opened the dropdown, start from the first option rather than the selected one.
    */
   private activateForSearch(): boolean {
     if (!this.startOver) {
@@ -425,9 +451,6 @@ export class NgpCombobox {
 
     this.activeDescendantManager.first();
     this.startOver.index = this.activeDescendantManager.index();
-    this.awaitingFirstOptions =
-      this.previousOptions !== this.sortedOptions() ||
-      this.previousValues !== this.state.allOptions();
     return true;
   }
 
@@ -607,8 +630,7 @@ export class NgpCombobox {
         return; // Do nothing in single selection mode
       }
 
-      this.state.value.set([] as T);
-      this.valueChange.emit([] as T);
+      this.untick([] as T);
       return;
     }
 
@@ -617,13 +639,18 @@ export class NgpCombobox {
       const newValue = values.filter(v => !this.state.compareWith()(v, optionValue as T));
 
       // remove the option from the value
-      this.state.value.set(newValue as T);
-      this.valueChange.emit(newValue as T);
+      this.untick(newValue as T);
     } else {
       // in single selection mode with allowDeselect enabled, set value to undefined
-      this.state.value.set(undefined);
-      this.valueChange.emit(undefined);
+      this.untick(undefined);
     }
+  }
+
+  /** Set the value left once the user unticked an option. */
+  private untick(value: T): void {
+    this.untickedLast = isEmptyValue(value);
+    this.state.value.set(value);
+    this.valueChange.emit(value);
   }
 
   /**
@@ -674,8 +701,7 @@ export class NgpCombobox {
       // In single selection mode, check if deselection is allowed
       if (this.isOptionSelected(optionValue) && this.state.allowDeselect()) {
         // Deselect the option by setting value to undefined
-        this.state.value.set(undefined);
-        this.valueChange.emit(undefined);
+        this.untick(undefined);
       } else {
         // Select the option (works even if already selected to update the input)
         this.selectOption(option);
@@ -1042,10 +1068,17 @@ export class NgpCombobox {
   }
 
   /**
-   * Report that the user typed in the input: the options that answer it are a new search.
+   * Report that the user typed in the input: the first option becomes active, and stays so as the
+   * results arrive.
    * @internal
    */
   onSearchInput(): void {
+    this.untickedLast = false;
+
+    if (this.open() && !this.opening) {
+      this.activeDescendantManager.first();
+    }
+
     this.startOver = { index: this.activeDescendantManager.index() };
   }
 
@@ -1060,9 +1093,12 @@ export class NgpCombobox {
     this.rowsMayBeStale = optionsChanged;
     let expectedIndex = previousIndex;
     let needsScroll = false;
+    const startOver = this.startOver?.index === previousIndex ? this.startOver : null;
 
-    if (optionsChanged && this.startOver?.index === previousIndex) {
+    if (optionsChanged && startOver) {
       this.activeDescendantManager.first({ scroll: false });
+      // the same option can have been scrolled away from, e.g. to load more options
+      needsScroll = this.isActiveOptionReplaced(previousIndex);
     } else {
       needsScroll = this.restoreActiveOption();
       expectedIndex = this.activeDescendantManager.index();
@@ -1071,18 +1107,31 @@ export class NgpCombobox {
     this.activeDescendantManager.validate({ scroll: false });
     this.rowsMayBeStale = false;
 
-    if (optionsChanged && !this.opening) {
-      this.startOver =
-        this.startOver && this.awaitingFirstOptions
-          ? { index: this.activeDescendantManager.index() }
-          : null;
-      this.awaitingFirstOptions = false;
+    const index = this.activeDescendantManager.index();
+    if (startOver) {
+      startOver.index = index;
     }
 
-    const index = this.activeDescendantManager.index();
     if (!isVirtualScroll && index !== -1 && (needsScroll || index !== expectedIndex)) {
       this.deferScrollTo(index);
     }
+  }
+
+  /** Whether the option that is now active is not the one that was at `previousIndex`. */
+  private isActiveOptionReplaced(previousIndex: number): boolean {
+    const index = this.activeDescendantManager.index();
+    const values = this.state.allOptions();
+
+    if (values && this.previousValues) {
+      return (
+        index < 0 ||
+        previousIndex < 0 ||
+        previousIndex >= this.previousValues.length ||
+        !this.state.compareWith()(values[index], this.previousValues[previousIndex])
+      );
+    }
+
+    return this.sortedOptions()[index] !== this.previousOptions[previousIndex];
   }
 
   /** Follows the active option to its new index. Returns whether it still has to be scrolled to. */
@@ -1139,14 +1188,12 @@ export class NgpCombobox {
   }
 
   private getOptionAtIndex(index: number): NgpComboboxOption | undefined {
-    // if the option has an index, use that to get the option because this is required for virtual scrolling scenarios
-    const optionIndex = this.options().findIndex(opt => opt.index() === index);
+    // a virtual list gives its options an index, and may not render the one at this index
+    const options = this.options();
 
-    if (optionIndex !== -1) {
-      return this.options()[optionIndex];
-    }
-
-    return this.sortedOptions()[index];
+    return options.some(option => option.index() !== undefined)
+      ? options.find(option => option.index() === index)
+      : this.sortedOptions()[index];
   }
 
   private deferScrollTo(index: number): void {
@@ -1165,6 +1212,10 @@ export class NgpCombobox {
       { injector: this.injector },
     );
   }
+}
+
+function isEmptyValue(value: unknown): boolean {
+  return Array.isArray(value) ? value.length === 0 : value === undefined || value === null;
 }
 
 /**

@@ -98,6 +98,32 @@ class RenderedSearch extends Search {}
 })
 class VirtualSearch extends Search {}
 
+@Component({
+  template: `
+    <div
+      [ngpComboboxValue]="value()"
+      (ngpComboboxValueChange)="choose($any($event))"
+      (ngpComboboxOpenChange)="onOpenChange($event)"
+      ngpCombobox
+    >
+      <input [value]="query()" (input)="query.set($any($event.target).value)" ngpComboboxInput />
+      <div *ngpComboboxPortal ngpComboboxDropdown>
+        @for (option of filtered(); track option) {
+          <div
+            [ngpComboboxOptionValue]="option"
+            [ngpComboboxOptionIndex]="$index"
+            ngpComboboxOption
+          >
+            {{ option }}
+          </div>
+        }
+      </div>
+    </div>
+  `,
+  imports,
+})
+class IndexedSearch extends Search {}
+
 const input = () => screen.getByRole<HTMLInputElement>('combobox');
 const listed = () => screen.queryAllByRole('option').map(option => option.textContent?.trim());
 const active = () =>
@@ -136,7 +162,7 @@ describe.each([
     await waitFor(() => expect(listed()).toEqual(['apple', 'banana']));
     await waitFor(() => expect(active()).toBe('apple'));
     await userEvent.keyboard('{Enter}');
-    expect(search.value()).toBe('apple');
+    await waitFor(() => expect(search.value()).toBe('apple'));
   });
 
   it('activates the first match when typing keeps the option that was navigated to', async () => {
@@ -152,7 +178,7 @@ describe.each([
     await waitFor(() => expect(listed()).toEqual(['apple', 'apricot', 'avocado', 'almond']));
     await waitFor(() => expect(active()).toBe('apple'));
     await userEvent.keyboard('{Enter}');
-    expect(search.value()).toBe('apple');
+    await waitFor(() => expect(search.value()).toBe('apple'));
   });
 
   it('activates the first option when clearing the input widens the options around the value', async () => {
@@ -169,7 +195,7 @@ describe.each([
 
     await waitFor(() => expect(active()).toBe('alpha'));
     await userEvent.keyboard('{Enter}');
-    expect(search.value()).toBe('alpha');
+    await waitFor(() => expect(search.value()).toBe('alpha'));
   });
 
   it('activates the first option when the key that clears the input also opens the dropdown', async () => {
@@ -192,20 +218,58 @@ describe.each([
     await openWithArrowDown('banana');
     await userEvent.keyboard('{Enter}');
 
-    expect(search.value()).toBe('banana');
+    await waitFor(() => expect(search.value()).toBe('banana'));
   });
 
-  it('follows the active option again once the search was answered', async () => {
-    const search = await renderSearch(component);
+  it('keeps the first option active when a later batch of results ranks another one first', async () => {
+    const search = await renderSearch(component, s => s.filters.set(false));
     await openWithArrowDown('banana');
-    await userEvent.keyboard('a');
-    await waitFor(() => expect(active()).toBe('apple'));
+    await userEvent.keyboard('c');
+    search.options.set(['cherry']);
+    fixture.detectChanges();
+    await waitFor(() => expect(active()).toBe('cherry'));
 
-    search.options.set(['acerola', 'banana', 'apple']);
+    search.options.set(['cat', 'cherry']);
     fixture.detectChanges();
 
-    await waitFor(() => expect(listed()).toEqual(['acerola', 'apple', 'banana']));
-    expect(active()).toBe('apple');
+    await waitFor(() => expect(listed()).toEqual(['cat', 'cherry']));
+    await waitFor(() => expect(active()).toBe('cat'));
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(search.value()).toBe('cat'));
+  });
+
+  it('keeps the first option active when typing leaves the options unchanged', async () => {
+    const search = await renderSearch(component, s => s.filters.set(false));
+    await openWithArrowDown('banana');
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    await waitFor(() => expect(active()).toBe('cherry'));
+
+    await userEvent.keyboard('c');
+    await waitFor(() => expect(active()).toBe('banana'));
+    search.options.set(['cat', 'banana', 'apple', 'cherry']);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(listed()).toEqual(['cat', 'banana', 'apple', 'cherry']));
+    await waitFor(() => expect(active()).toBe('cat'));
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(search.value()).toBe('cat'));
+  });
+
+  it('activates the first option when the value is cleared while the dropdown is open', async () => {
+    const search = await renderSearch(component, s => {
+      s.options.set(['alpha', 'alphabet', 'beta', 'gamma']);
+      s.choose('beta');
+    });
+    await openWithArrowDown('beta');
+
+    search.value.set(undefined);
+    search.query.set('');
+    fixture.detectChanges();
+
+    await waitFor(() => expect(listed()).toEqual(['alpha', 'alphabet', 'beta', 'gamma']));
+    await waitFor(() => expect(active()).toBe('alpha'));
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(search.value()).toBe('alpha'));
   });
 
   it('follows the option navigated to while the results of a search are on their way', async () => {
@@ -254,6 +318,120 @@ describe.each([
   });
 });
 
+describe('NgpCombobox active option when options with an index only change order', () => {
+  afterEach(async () => {
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(listed()).toEqual([]));
+  });
+
+  it('keeps the first option active after typing', async () => {
+    const search = await renderSearch(IndexedSearch, s => s.filters.set(false));
+    await openWithArrowDown('banana');
+    await userEvent.keyboard('a');
+
+    search.options.set(['apple', 'banana', 'cherry']);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(listed()).toEqual(['apple', 'banana', 'cherry']));
+    await waitFor(() => expect(active()).toBe('apple'));
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(search.value()).toBe('apple'));
+  });
+});
+
+@Component({
+  template: `
+    <div
+      [ngpComboboxValue]="value()"
+      [ngpComboboxDisabled]="disabled()"
+      (ngpComboboxValueChange)="onValueChange($any($event))"
+      ngpCombobox
+      ngpComboboxMultiple
+    >
+      <input ngpComboboxInput />
+      <div *ngpComboboxPortal ngpComboboxDropdown>
+        @for (option of options; track option) {
+          <div [ngpComboboxOptionValue]="option" ngpComboboxOption>{{ option }}</div>
+        }
+      </div>
+    </div>
+  `,
+  imports,
+})
+class MultipleValues {
+  readonly options = ['apple', 'banana', 'cherry'];
+  readonly value = signal<string[]>(['banana']);
+  readonly disabled = signal(false);
+  apply: (value: string[]) => void = value => this.value.set(value);
+
+  onValueChange(value: string[]): void {
+    this.apply(value);
+  }
+}
+
+describe('NgpCombobox active option when a multiple value becomes empty', () => {
+  afterEach(async () => {
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(listed()).toEqual([]));
+  });
+
+  it('keeps the active option when the user unticks the last one', async () => {
+    const { fixture } = await render(MultipleValues);
+    await openWithArrowDown('banana');
+
+    await userEvent.keyboard('{Enter}');
+
+    await waitFor(() => expect(fixture.componentInstance.value()).toEqual([]));
+    await fixture.whenStable();
+    expect(active()).toBe('banana');
+  });
+
+  it('keeps the active option when the parent applies the untick later', async () => {
+    const { fixture } = await render(MultipleValues);
+    const host = fixture.componentInstance;
+    const pending: string[][] = [];
+    host.apply = value => pending.push(value);
+    await openWithArrowDown('banana');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(pending).toEqual([[]]));
+    await fixture.whenStable();
+
+    host.value.set(pending[0]);
+    fixture.detectChanges();
+
+    await fixture.whenStable();
+    expect(active()).toBe('banana');
+  });
+
+  it('starts over when the value is cleared after an untick', async () => {
+    const { fixture } = await render(MultipleValues);
+    const host = fixture.componentInstance;
+    await openWithArrowDown('banana');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(host.value()).toEqual([]));
+    await fixture.whenStable();
+    host.value.set(['banana']);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    host.value.set([]);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(active()).toBe('apple'));
+  });
+
+  it('activates the first option when the value is cleared from outside', async () => {
+    const { fixture } = await render(MultipleValues);
+    await openWithArrowDown('banana');
+    await waitFor(() => expect(fixture.componentInstance.value()).toEqual(['banana']));
+
+    fixture.componentInstance.value.set([]);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(active()).toBe('apple'));
+  });
+});
+
 interface Item {
   id: string;
   disabled?: boolean;
@@ -261,7 +439,13 @@ interface Item {
 
 @Component({
   template: `
-    <div [ngpComboboxOptions]="items()" [ngpComboboxCompareWith]="sameId" ngpCombobox>
+    <div
+      [ngpComboboxOptions]="items()"
+      [ngpComboboxValue]="value()"
+      [ngpComboboxCompareWith]="sameId"
+      [ngpComboboxScrollToOption]="scrollTo"
+      ngpCombobox
+    >
       <input ngpComboboxInput />
       <div *ngpComboboxPortal ngpComboboxDropdown>
         @for (item of items().slice(from(), from() + 4); track item.id) {
@@ -281,7 +465,10 @@ interface Item {
 })
 class WindowedItems {
   readonly items = signal<Item[]>([]);
+  readonly value = signal<Item | undefined>(undefined);
   readonly from = signal(0);
+  readonly scrolledTo: number[] = [];
+  readonly scrollTo = (index: number) => void this.scrolledTo.push(index);
   // reads its arguments without a guard, as most consumers do
   readonly sameId = (a: Item, b: Item) => a.id === b.id;
 }
@@ -307,15 +494,86 @@ describe('NgpCombobox active option in a virtual list', () => {
 
   it('keeps the active option when the list scrolls after typing', async () => {
     const { host, detectChanges } = await setup(items('a', 'b', 'c', 'd', 'e', 'f'));
-    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    await userEvent.keyboard('x{ArrowDown}{ArrowDown}');
     await waitFor(() => expect(active()).toBe('c'));
-    await userEvent.keyboard('x');
 
     host.from.set(2);
     detectChanges();
 
     await waitFor(() => expect(listed()).toEqual(['c', 'd', 'e', 'f']));
     expect(active()).toBe('c');
+  });
+
+  it('scrolls back to the first option when the user types after scrolling away', async () => {
+    const { host, detectChanges } = await setup(items('a', 'b', 'c', 'd', 'e', 'f'));
+    host.from.set(2);
+    detectChanges();
+    await waitFor(() => expect(listed()).toEqual(['c', 'd', 'e', 'f']));
+    host.scrolledTo.length = 0;
+
+    await userEvent.keyboard('x');
+
+    await waitFor(() => expect(host.scrolledTo).toEqual([0]));
+  });
+
+  it('scrolls back to the first option when the first row in view is disabled', async () => {
+    const { host, detectChanges } = await setup([
+      ...items('a', 'b'),
+      { id: 'c', disabled: true },
+      ...items('d', 'e', 'f'),
+    ]);
+    host.from.set(2);
+    detectChanges();
+    await waitFor(() => expect(listed()).toEqual(['c', 'd', 'e', 'f']));
+    host.scrolledTo.length = 0;
+
+    await userEvent.keyboard('x');
+
+    await waitFor(() => expect(host.scrolledTo).toEqual([0]));
+  });
+
+  it('scrolls back to the first option when its value is cleared after scrolling away', async () => {
+    const { host, detectChanges } = await setup(items('a', 'b', 'c', 'd', 'e', 'f'));
+    host.value.set({ id: 'a' });
+    host.from.set(2);
+    detectChanges();
+    await waitFor(() => expect(listed()).toEqual(['c', 'd', 'e', 'f']));
+    host.scrolledTo.length = 0;
+
+    host.value.set(undefined);
+    detectChanges();
+
+    await waitFor(() => expect(host.scrolledTo).toEqual([0]));
+  });
+
+  it('scrolls to the first result only when it is another option', async () => {
+    const { host, detectChanges } = await setup(items('a', 'b'));
+    await userEvent.keyboard('x');
+    await waitFor(() => expect(host.scrolledTo).toContain(0));
+    host.scrolledTo.length = 0;
+
+    host.items.set(items('a', 'b', 'c'));
+    detectChanges();
+    await waitFor(() => expect(listed()).toEqual(['a', 'b', 'c']));
+    expect(host.scrolledTo).toEqual([]);
+
+    host.items.set(items('new', 'a', 'b', 'c'));
+    detectChanges();
+    await waitFor(() => expect(host.scrolledTo).toEqual([0]));
+    expect(active()).toBe('new');
+  });
+
+  it('keeps starting from the first option when the first results were disabled', async () => {
+    const { host, detectChanges } = await setup(items('x', 'y'));
+    await userEvent.keyboard('a');
+    host.items.set([{ id: 'a', disabled: true }, { id: 'ab' }]);
+    detectChanges();
+    await waitFor(() => expect(active()).toBe('ab'));
+
+    host.items.set(items('abc', 'ab'));
+    detectChanges();
+
+    await waitFor(() => expect(active()).toBe('abc'));
   });
 
   it('follows the active option to an index where a disabled option was', async () => {
