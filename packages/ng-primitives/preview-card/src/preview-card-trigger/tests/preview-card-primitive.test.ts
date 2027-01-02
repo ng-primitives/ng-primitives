@@ -1,4 +1,4 @@
-import { Component, Directive, ViewEncapsulation } from '@angular/core';
+import { booleanAttribute, Component, Directive, input, ViewEncapsulation } from '@angular/core';
 import { ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { fireEvent, render, waitFor } from '@testing-library/angular';
@@ -1049,6 +1049,179 @@ describe('NgpPreviewCardTrigger (primitive)', () => {
       await userEvent.tab({ shift: true });
 
       expect(shadowRoot.activeElement).toBe(trigger);
+    });
+
+    describe('from a trigger in a shadow root', () => {
+      const label = 'tab-out-to-shadow-trigger';
+
+      @Component({
+        selector: 'shadow-preview-card',
+        imports: [NgpPreviewCardTrigger, NgpPreviewCard],
+        encapsulation: ViewEncapsulation.ShadowDom,
+        template: `
+          @if (before()) {
+            <button type="button" data-testid="inner-before">before</button>
+          }
+          <slot name="start"></slot>
+          <a
+            [ngpPreviewCardTrigger]="card"
+            href="https://angularprimitives.com"
+            data-testid="trigger"
+            ngpPreviewCardTriggerShowDelay="0"
+            ngpPreviewCardTriggerHideDelay="0"
+            ngpPreviewCardTriggerTabIntoCard
+          >
+            Angular Primitives
+          </a>
+          <slot name="end"></slot>
+          @if (sibling()) {
+            <button type="button" data-testid="sibling">sibling</button>
+          }
+
+          <ng-template #card>
+            <div ngpPreviewCard>
+              <span>tab-out-to-shadow-trigger</span>
+              <a href="#" data-testid="last">last</a>
+            </div>
+          </ng-template>
+        `,
+      })
+      class ShadowPreviewCard {
+        readonly before = input(false, { transform: booleanAttribute });
+        readonly sibling = input(false, { transform: booleanAttribute });
+      }
+
+      /** Forwards its content to the slot before the trigger. */
+      @Component({
+        selector: 'forwarding-preview-card',
+        imports: [ShadowPreviewCard],
+        encapsulation: ViewEncapsulation.ShadowDom,
+        template: `
+          <shadow-preview-card><slot slot="start"></slot></shadow-preview-card>
+        `,
+      })
+      class ForwardingPreviewCard {}
+
+      function findShadowCard(root: ParentNode): Element | null | undefined {
+        return (
+          root.querySelector('shadow-preview-card') ??
+          root
+            .querySelector('forwarding-preview-card')
+            ?.shadowRoot?.querySelector('shadow-preview-card')
+        );
+      }
+
+      /** Renders `page`, opens the card of the trigger in it, and tabs out of the card. */
+      async function tabOutOfCard(page: string) {
+        const result = await render(wrap(page), {
+          imports: [ShadowPreviewCard, ForwardingPreviewCard, NgpFocusTrap],
+        });
+        const shadowRoot = findShadowCard(result.container)?.shadowRoot;
+        const trigger = shadowRoot?.querySelector<HTMLElement>('[data-testid="trigger"]');
+
+        if (!shadowRoot || !trigger) {
+          throw new Error('The trigger did not render in a shadow root');
+        }
+
+        fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+        await waitFor(() => expect(card(label)).toBeInTheDocument());
+        inCard(label, 'last').focus();
+        await userEvent.tab();
+
+        return { ...result, shadowRoot, trigger };
+      }
+
+      it('should move focus to the next element in the shadow root', async () => {
+        const { shadowRoot } = await tabOutOfCard(`<shadow-preview-card sibling /> ${afterButton}`);
+
+        expect(shadowRoot.activeElement).toHaveAttribute('data-testid', 'sibling');
+      });
+
+      it('should move focus to the element after the host', async () => {
+        const { getByTestId } = await tabOutOfCard(`<shadow-preview-card /> ${afterButton}`);
+
+        expect(getByTestId('after')).toHaveFocus();
+      });
+
+      it('should move focus to the element after the host inside a focus trap', async () => {
+        const { getByTestId } = await tabOutOfCard(
+          `<div ngpFocusTrap><shadow-preview-card /> ${afterButton}</div>`,
+        );
+
+        expect(getByTestId('after')).toHaveFocus();
+      });
+
+      it('should wrap to the start of a focus trap around the host', async () => {
+        const { getByTestId } = await tabOutOfCard(`
+          <div ngpFocusTrap>
+            <button type="button" data-testid="before">before</button>
+            <shadow-preview-card />
+          </div>
+          ${afterButton}
+        `);
+
+        expect(getByTestId('before')).toHaveFocus();
+      });
+
+      it('should return focus to the trigger when it is alone in a focus trap', async () => {
+        const { shadowRoot, trigger } = await tabOutOfCard(
+          `<div ngpFocusTrap><shadow-preview-card /></div> ${afterButton}`,
+        );
+
+        expect(shadowRoot.activeElement).toBe(trigger);
+      });
+
+      it('should wrap to an element before the trigger in its own shadow root', async () => {
+        const { shadowRoot } = await tabOutOfCard(
+          `<div ngpFocusTrap><shadow-preview-card before /></div> ${afterButton}`,
+        );
+
+        expect(shadowRoot.activeElement).toHaveAttribute('data-testid', 'inner-before');
+      });
+
+      it('should move focus past content forwarded to a slot before the trigger', async () => {
+        const { getByTestId } = await tabOutOfCard(`
+          <forwarding-preview-card>
+            <button type="button" data-testid="slotted">slotted</button>
+          </forwarding-preview-card>
+          ${afterButton}
+        `);
+
+        expect(getByTestId('after')).toHaveFocus();
+      });
+
+      it('should move focus into the shadow root of the element after the host', async () => {
+        const { container } = await tabOutOfCard(
+          `<shadow-preview-card /> <shadow-preview-card before id="next" />`,
+        );
+
+        expect(container.querySelector('#next')?.shadowRoot?.activeElement).toHaveAttribute(
+          'data-testid',
+          'inner-before',
+        );
+      });
+
+      it('should skip content slotted before the trigger', async () => {
+        const { getByTestId } = await tabOutOfCard(`
+          <shadow-preview-card>
+            <button type="button" data-testid="slotted" slot="start">slotted</button>
+          </shadow-preview-card>
+          ${afterButton}
+        `);
+
+        expect(getByTestId('after')).toHaveFocus();
+      });
+
+      it('should move focus to content slotted after the trigger', async () => {
+        const { getByTestId } = await tabOutOfCard(`
+          <shadow-preview-card sibling>
+            <span slot="end"><button type="button" data-testid="slotted">slotted</button></span>
+          </shadow-preview-card>
+          ${afterButton}
+        `);
+
+        expect(getByTestId('slotted')).toHaveFocus();
+      });
     });
 
     it('should move focus back through the card on Shift+Tab', async () => {

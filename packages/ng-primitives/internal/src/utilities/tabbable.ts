@@ -1,32 +1,70 @@
 import type { InteractivityChecker } from '@angular/cdk/a11y';
 
 /**
- * Walks the elements in `container` that CDK's `isTabbable()` accepts, in DOM order, starting after
- * `from`. Not all of them can take focus: filter them with `createFocusFilter`. Positive `tabindex`
- * values and shadow roots are not taken into account.
+ * The elements in `container` that CDK's `isTabbable()` accepts, in DOM order. Not all of them can
+ * take focus: filter them with `createFocusFilter`. Positive `tabindex` values and shadow roots are
+ * not taken into account.
  */
-export function* walkTabbableCandidates(
-  container: HTMLElement,
-  checker: InteractivityChecker,
-  from: Node = container,
-): Generator<HTMLElement> {
-  const walker = container.ownerDocument.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
-    acceptNode: (node: HTMLElement) =>
-      checker.isTabbable(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
-  });
-  walker.currentNode = from;
-
-  while (walker.nextNode()) {
-    yield walker.currentNode as HTMLElement;
-  }
-}
-
-/** All the elements `walkTabbableCandidates` finds in `container`. */
 export function getTabbableCandidates(
   container: HTMLElement,
   checker: InteractivityChecker,
 ): HTMLElement[] {
-  return [...walkTabbableCandidates(container, checker)];
+  const walker = container.ownerDocument.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
+    acceptNode: (node: HTMLElement) =>
+      checker.isTabbable(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+  });
+  const candidates: HTMLElement[] = [];
+
+  while (walker.nextNode()) {
+    candidates.push(walker.currentNode as HTMLElement);
+  }
+
+  return candidates;
+}
+
+/**
+ * Walks the elements in `container` that come after `from` in the flat tree, the order Tab follows:
+ * through open shadow roots, and through slotted content where its slot is. Elements `skip` accepts
+ * are left out with everything in them.
+ */
+export function* walkFlatTree(
+  container: Element,
+  from: Element,
+  skip: (element: Element) => boolean,
+): Generator<Element> {
+  let node = getFirstFlatTreeChild(from) ?? getFlatTreeFollowing(from, container);
+
+  while (node) {
+    if (skip(node)) {
+      node = getFlatTreeFollowing(node, container);
+    } else {
+      yield node;
+      node = getFirstFlatTreeChild(node) ?? getFlatTreeFollowing(node, container);
+    }
+  }
+}
+
+function getFirstFlatTreeChild(node: Element): Element | null {
+  const assigned = node instanceof HTMLSlotElement ? node.assignedElements() : [];
+  return assigned[0] ?? (node.shadowRoot ?? node).firstElementChild;
+}
+
+/** The first element in `container` after `node` and everything in it. */
+function getFlatTreeFollowing(node: Element, container: Element): Element | null {
+  for (let current: Element | null = node; current && current !== container; ) {
+    const slotted: Element[] | undefined = current.assignedSlot?.assignedElements();
+    const sibling: Element | null | undefined = slotted
+      ? slotted[slotted.indexOf(current) + 1]
+      : current.nextElementSibling;
+
+    if (sibling) {
+      return sibling;
+    }
+
+    current = getFlatTreeParent(current);
+  }
+
+  return null;
 }
 
 /**
@@ -99,7 +137,7 @@ function isModalDialog(node: Element): node is HTMLDialogElement {
  * Returns the parent in the flat tree: the slot a node is assigned to, else its parent, else the
  * host of the shadow root it sits in.
  */
-function getFlatTreeParent(node: Element): Element | null {
+export function getFlatTreeParent(node: Element): Element | null {
   if (node.assignedSlot) {
     return node.assignedSlot;
   }

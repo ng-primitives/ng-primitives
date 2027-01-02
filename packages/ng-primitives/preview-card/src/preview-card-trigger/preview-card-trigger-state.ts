@@ -4,7 +4,8 @@ import {
   createFocusFilter,
   createHoverBridge,
   getTabbableCandidates,
-  walkTabbableCandidates,
+  getFlatTreeParent,
+  walkFlatTree,
   injectElementRef,
 } from 'ng-primitives/internal';
 import {
@@ -464,21 +465,25 @@ export const [
     }
 
     /**
-     * The first tabbable element after the trigger in DOM order, outside the card. Controls
-     * nested in the trigger come first, as they would without the card. In a focus trap, the
-     * search stays inside it and wraps to its start, as the trap's own Tab does. Positive
-     * `tabindex` values are not taken into account.
+     * The first tabbable element after the trigger, outside the card. Controls nested in the
+     * trigger come first, as they would without the card. In a focus trap, the search stays inside
+     * it and wraps to its start, as the trap's own Tab does. Positive `tabindex` values are not
+     * taken into account.
      */
     function getTabbableAfterTrigger(): HTMLElement | null {
       const trigger = elementRef.nativeElement;
-      const focusTrap = trigger.closest<HTMLElement>('[data-focus-trap]');
-      const canTakeFocus = createFocusFilter(interactivityChecker, trigger);
+      const focusTrap = getFocusTrap();
       const container = focusTrap ?? trigger.ownerDocument.body;
+      const canTakeFocus = createFocusFilter(interactivityChecker, trigger);
 
       // Stops at the first match, so a Tab does not check every element of a large page.
-      const findAfter = (from: Node): HTMLElement | null => {
-        for (const candidate of walkTabbableCandidates(container, interactivityChecker, from)) {
-          if (!isInsideCard(candidate) && canTakeFocus(candidate)) {
+      const findAfter = (from: Element): HTMLElement | null => {
+        for (const candidate of walkFlatTree(container, from, isInsideCard)) {
+          if (
+            candidate instanceof HTMLElement &&
+            interactivityChecker.isTabbable(candidate) &&
+            canTakeFocus(candidate)
+          ) {
             return candidate;
           }
         }
@@ -486,6 +491,17 @@ export const [
       };
 
       return findAfter(trigger) ?? (focusTrap ? findAfter(focusTrap) : null);
+    }
+
+    /** The nearest focus trap around the trigger, across shadow roots. */
+    function getFocusTrap(): HTMLElement | null {
+      for (let node: Element | null = elementRef.nativeElement; node; ) {
+        if (node instanceof HTMLElement && node.hasAttribute('data-focus-trap')) {
+          return node;
+        }
+        node = getFlatTreeParent(node);
+      }
+      return null;
     }
 
     /** Whether `node` comes after `reference` in DOM order. */
